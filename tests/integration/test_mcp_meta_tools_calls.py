@@ -29,7 +29,7 @@ from tests.mcp_meta_tools_support import (
 )
 
 # ---------------------------------------------------------------------------
-# discover_axmem_tools
+# discover_aximem_tools
 # ---------------------------------------------------------------------------
 
 
@@ -37,12 +37,12 @@ async def test_discover_returns_the_payload_and_logs_the_request_and_the_count(c
     caplog.set_level(logging.INFO, logger=META_LOGGER)
 
     async with Client(mounted_server(build_registry())) as client:
-        result = await client.call_tool("discover_axmem_tools", {})
+        result = await client.call_tool("discover_aximem_tools", {})
 
     assert result.structured_content == build_discovery_payload(build_registry(), {"get_memory", "create_memory", "link_memories"})
     assert meta_records(caplog) == [
-        (META_LOGGER, logging.INFO, "discover_axmem_tools: category=None"),
-        (META_LOGGER, logging.INFO, "discover_axmem_tools: returned 3 tools"),
+        (META_LOGGER, logging.INFO, "discover_aximem_tools: category=None"),
+        (META_LOGGER, logging.INFO, "discover_aximem_tools: returned 3 tools"),
     ]
 
 
@@ -50,13 +50,13 @@ async def test_discover_filters_by_category_and_logs_it(caplog):
     caplog.set_level(logging.INFO, logger=META_LOGGER)
 
     async with Client(mounted_server(build_registry())) as client:
-        result = await client.call_tool("discover_axmem_tools", {"category": "linking"})
+        result = await client.call_tool("discover_aximem_tools", {"category": "linking"})
 
     assert payload_names(result.structured_content) == ["link_memories"]
     assert result.structured_content["filtered_by"] == "linking"
     assert meta_records(caplog) == [
-        (META_LOGGER, logging.INFO, "discover_axmem_tools: category='linking'"),
-        (META_LOGGER, logging.INFO, "discover_axmem_tools: returned 1 tools"),
+        (META_LOGGER, logging.INFO, "discover_aximem_tools: category='linking'"),
+        (META_LOGGER, logging.INFO, "discover_aximem_tools: returned 1 tools"),
     ]
 
 
@@ -64,7 +64,7 @@ async def test_discover_shows_only_the_tools_the_scopes_permit():
     server = mounted_server(build_registry(), permitted={"get_memory"}, scopes=frozenset({"read"}))
 
     async with Client(server) as client:
-        result = await client.call_tool("discover_axmem_tools", {})
+        result = await client.call_tool("discover_aximem_tools", {})
 
     assert payload_names(result.structured_content) == ["get_memory"]
     assert result.structured_content["total_count"] == 1
@@ -73,16 +73,16 @@ async def test_discover_shows_only_the_tools_the_scopes_permit():
 async def test_discover_refuses_an_unknown_category_with_the_list_of_valid_ones():
     async with Client(mounted_server(build_registry())) as client:
         with pytest.raises(ToolError) as caught:
-            await client.call_tool("discover_axmem_tools", {"category": "nothing"})
+            await client.call_tool("discover_aximem_tools", {"category": "nothing"})
 
     assert str(caught.value) == "Invalid category 'nothing'. Available categories: memory, linking"
 
 
 async def test_discover_refuses_a_category_longer_than_one_hundred_characters():
     async with Client(mounted_server(build_registry())) as client:
-        accepted = await client.call_tool("discover_axmem_tools", {"category": "memory"})
+        accepted = await client.call_tool("discover_aximem_tools", {"category": "memory"})
         with pytest.raises(ToolError) as caught:
-            await client.call_tool("discover_axmem_tools", {"category": "x" * 101})
+            await client.call_tool("discover_aximem_tools", {"category": "x" * 101})
 
     assert accepted.structured_content["filtered_by"] == "memory"
     assert str(caught.value) == "category must be at most 100 characters"
@@ -104,17 +104,17 @@ async def test_discover_reports_a_failure_with_only_the_client_safe_detail_and_l
 
     async with Client(mounted_server(registry)) as client:
         with pytest.raises(ToolError) as caught:
-            await client.call_tool("discover_axmem_tools", {})
+            await client.call_tool("discover_aximem_tools", {})
 
     assert str(caught.value) == f"Failed to discover tools: {detail}"
     failure = logged_errors(caplog)
-    assert [record.getMessage() for record in failure] == [f"discover_axmem_tools failed: {error!r}"]
+    assert [record.getMessage() for record in failure] == [f"discover_aximem_tools failed: {error!r}"]
     assert failure[0].exc_info is not None
     assert failure[0].exc_info[1] is error
 
 
 # ---------------------------------------------------------------------------
-# how_to_use_axmem_tool
+# how_to_use_aximem_tool
 # ---------------------------------------------------------------------------
 
 
@@ -123,12 +123,12 @@ async def test_how_to_use_returns_the_documentation_and_logs_the_request(caplog)
     registry = build_registry()
 
     async with Client(mounted_server(registry)) as client:
-        result = await client.call_tool("how_to_use_axmem_tool", {"tool_name": "get_memory"})
+        result = await client.call_tool("how_to_use_aximem_tool", {"tool_name": "get_memory"})
 
     assert result.structured_content == registry.get_tool("get_memory").metadata.to_detailed_dict()
     assert meta_records(caplog) == [
-        (META_LOGGER, logging.INFO, "how_to_use_axmem_tool: tool_name='get_memory'"),
-        (META_LOGGER, logging.INFO, "how_to_use_axmem_tool: returned docs for 'get_memory'"),
+        (META_LOGGER, logging.INFO, "how_to_use_aximem_tool: tool_name='get_memory'"),
+        (META_LOGGER, logging.INFO, "how_to_use_aximem_tool: returned docs for 'get_memory'"),
     ]
 
 
@@ -137,7 +137,7 @@ async def test_how_to_use_refuses_a_tool_the_scopes_do_not_permit():
 
     async with Client(server) as client:
         with pytest.raises(ToolError) as caught:
-            await client.call_tool("how_to_use_axmem_tool", {"tool_name": "create_memory"})
+            await client.call_tool("how_to_use_aximem_tool", {"tool_name": "create_memory"})
 
     assert str(caught.value) == "Tool 'create_memory' is not permitted under current scopes. Required scope: 'write:memories'"
 
@@ -145,9 +145,9 @@ async def test_how_to_use_refuses_a_tool_the_scopes_do_not_permit():
 async def test_how_to_use_refuses_an_unknown_tool_and_a_name_over_one_hundred_characters():
     async with Client(mounted_server(build_registry())) as client:
         with pytest.raises(ToolError) as unknown:
-            await client.call_tool("how_to_use_axmem_tool", {"tool_name": "missing"})
+            await client.call_tool("how_to_use_aximem_tool", {"tool_name": "missing"})
         with pytest.raises(ToolError) as too_long:
-            await client.call_tool("how_to_use_axmem_tool", {"tool_name": "x" * 101})
+            await client.call_tool("how_to_use_aximem_tool", {"tool_name": "x" * 101})
 
     assert str(unknown.value) == (
         "Tool 'missing' not found in registry. Available tools (first 10): get_memory, create_memory, link_memories"
@@ -171,17 +171,17 @@ async def test_how_to_use_reports_a_failure_with_only_the_client_safe_detail_and
 
     async with Client(mounted_server(registry)) as client:
         with pytest.raises(ToolError) as caught:
-            await client.call_tool("how_to_use_axmem_tool", {"tool_name": "get_memory"})
+            await client.call_tool("how_to_use_aximem_tool", {"tool_name": "get_memory"})
 
     assert str(caught.value) == f"Failed to get documentation for 'get_memory': {detail}"
     failure = logged_errors(caplog)
-    assert [record.getMessage() for record in failure] == [f"how_to_use_axmem_tool failed for 'get_memory': {error!r}"]
+    assert [record.getMessage() for record in failure] == [f"how_to_use_aximem_tool failed for 'get_memory': {error!r}"]
     assert failure[0].exc_info is not None
     assert failure[0].exc_info[1] is error
 
 
 # ---------------------------------------------------------------------------
-# execute_axmem_tool
+# execute_aximem_tool
 # ---------------------------------------------------------------------------
 
 
@@ -191,7 +191,7 @@ async def test_execute_runs_the_tool_with_the_arguments_and_the_request_context_
 
     async with Client(mounted_server(build_registry())) as client:
         result = await client.call_tool(
-            "execute_axmem_tool", {"tool_name": "get_memory", "arguments": {"memory_id": MEMORY_ID}},
+            "execute_aximem_tool", {"tool_name": "get_memory", "arguments": {"memory_id": MEMORY_ID}},
         )
 
     assert result.structured_content == {"called_with": ["ctx", "memory_id"]}
@@ -199,8 +199,8 @@ async def test_execute_runs_the_tool_with_the_arguments_and_the_request_context_
     assert CALLS[0]["memory_id"] == MEMORY_ID
     assert isinstance(CALLS[0]["ctx"], Context)
     assert meta_records(caplog) == [
-        (META_LOGGER, logging.INFO, "execute_axmem_tool: 'get_memory', args=['memory_id']"),
-        (META_LOGGER, logging.INFO, "execute_axmem_tool: 'get_memory' executed successfully"),
+        (META_LOGGER, logging.INFO, "execute_aximem_tool: 'get_memory', args=['memory_id']"),
+        (META_LOGGER, logging.INFO, "execute_aximem_tool: 'get_memory' executed successfully"),
     ]
 
 
@@ -216,7 +216,7 @@ async def test_execute_hands_the_tool_name_to_the_registry_by_keyword(monkeypatc
     monkeypatch.setattr(registry, "execute", _spy)
 
     async with Client(mounted_server(registry)) as client:
-        await client.call_tool("execute_axmem_tool", {"tool_name": "get_memory", "arguments": {}})
+        await client.call_tool("execute_aximem_tool", {"tool_name": "get_memory", "arguments": {}})
 
     assert seen == [((), ["arguments", "name"])]
 
@@ -227,7 +227,7 @@ async def test_execute_refuses_a_tool_outside_the_scopes_without_running_it():
 
     async with Client(server) as client:
         with pytest.raises(ToolError) as caught:
-            await client.call_tool("execute_axmem_tool", {"tool_name": "create_memory", "arguments": {"title": "t"}})
+            await client.call_tool("execute_aximem_tool", {"tool_name": "create_memory", "arguments": {"title": "t"}})
 
     assert str(caught.value) == "Tool 'create_memory' is not permitted under current scopes. Required scope: 'write:memories'"
     assert CALLS == []
@@ -237,11 +237,11 @@ async def test_execute_refuses_an_unknown_tool_a_long_name_and_an_argument_name_
     CALLS.clear()
     async with Client(mounted_server(build_registry())) as client:
         with pytest.raises(ToolError) as unknown:
-            await client.call_tool("execute_axmem_tool", {"tool_name": "missing", "arguments": {}})
+            await client.call_tool("execute_aximem_tool", {"tool_name": "missing", "arguments": {}})
         with pytest.raises(ToolError) as too_long:
-            await client.call_tool("execute_axmem_tool", {"tool_name": "x" * 101, "arguments": {}})
+            await client.call_tool("execute_aximem_tool", {"tool_name": "x" * 101, "arguments": {}})
         with pytest.raises(ToolError) as bad_name:
-            await client.call_tool("execute_axmem_tool", {"tool_name": "get_memory", "arguments": {"a b": 1}})
+            await client.call_tool("execute_aximem_tool", {"tool_name": "get_memory", "arguments": {"a b": 1}})
 
     assert str(unknown.value) == (
         "Tool 'missing' not found in registry. Available tools (first 10): get_memory, create_memory, link_memories"
@@ -259,10 +259,10 @@ async def test_execute_logs_which_tool_was_called_with_an_argument_name_it_refus
 
     async with Client(mounted_server(build_registry())) as client:
         with pytest.raises(ToolError):
-            await client.call_tool("execute_axmem_tool", {"tool_name": "get_memory", "arguments": {"a b": 1}})
+            await client.call_tool("execute_aximem_tool", {"tool_name": "get_memory", "arguments": {"a b": 1}})
 
     assert meta_records(caplog) == [
-        (META_LOGGER, logging.WARNING, "execute_axmem_tool: 'get_memory' rejected, invalid argument name"),
+        (META_LOGGER, logging.WARNING, "execute_aximem_tool: 'get_memory' rejected, invalid argument name"),
     ]
 
 
@@ -287,11 +287,11 @@ async def test_execute_reports_a_tool_failure_with_only_the_client_safe_detail_a
 
     async with Client(mounted_server(registry)) as client:
         with pytest.raises(ToolError) as caught:
-            await client.call_tool("execute_axmem_tool", {"tool_name": "get_memory", "arguments": {}})
+            await client.call_tool("execute_aximem_tool", {"tool_name": "get_memory", "arguments": {}})
 
     assert str(caught.value) == f"Failed to execute 'get_memory': {detail}"
     failure = logged_errors(caplog)
-    assert [record.getMessage() for record in failure] == [f"execute_axmem_tool failed for 'get_memory': {error!r}"]
+    assert [record.getMessage() for record in failure] == [f"execute_aximem_tool failed for 'get_memory': {error!r}"]
     assert failure[0].exc_info is not None
     assert failure[0].exc_info[1] is error
 
@@ -308,6 +308,6 @@ async def test_execute_keeps_the_message_of_a_tool_error_the_tool_raised():
 
     async with Client(mounted_server(registry)) as client:
         with pytest.raises(ToolError) as caught:
-            await client.call_tool("execute_axmem_tool", {"tool_name": "get_recent_memories", "arguments": {}})
+            await client.call_tool("execute_aximem_tool", {"tool_name": "get_recent_memories", "arguments": {}})
 
     assert str(caught.value) == "importance_min must be an integer between 1 and 10"

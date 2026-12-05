@@ -42,15 +42,15 @@ DISCOVER_VERBOSE_TAIL = (
     "\n"
     "\n"
     "    ## Workflow\n"
-    "    1. Call discover_axmem_tools() to see this catalog\n"
-    "    2. Call execute_axmem_tool(tool_name, {args}) to run any tool\n"
-    "    3. If needed, call how_to_use_axmem_tool(tool_name) for full parameter docs\n"
+    "    1. Call discover_aximem_tools() to see this catalog\n"
+    "    2. Call execute_aximem_tool(tool_name, {args}) to run any tool\n"
+    "    3. If needed, call how_to_use_aximem_tool(tool_name) for full parameter docs\n"
     "    "
 )
 DISCOVER_COMPACT = (
-    "Discover available Axmem tools, optionally filtered by category.\n"
+    "Discover available Aximem tools, optionally filtered by category.\n"
     "\n"
-    "    Use this tool to list the available inner tools. Call how_to_use_axmem_tool(tool_name)\n"
+    "    Use this tool to list the available inner tools. Call how_to_use_aximem_tool(tool_name)\n"
     "    for full parameter documentation and examples before uncommon or write operations.\n"
     "\n"
     "    Args:\n"
@@ -62,7 +62,7 @@ DISCOVER_COMPACT = (
     "    "
 )
 EXECUTE_VERBOSE_HEAD = (
-    "Execute any registered tool dynamically. Axmem is a semantic memory system for LLMs.\n"
+    "Execute any registered tool dynamically. Aximem is a semantic memory system for LLMs.\n"
 )
 EXECUTE_VERBOSE_TAIL = (
     "\n"
@@ -75,7 +75,7 @@ EXECUTE_VERBOSE_TAIL = (
     "    ## Tool Categories\n"
     "    memory | linking\n"
     "\n"
-    "    Use discover_axmem_tools(category?) for full parameter details and optional params.\n"
+    "    Use discover_aximem_tools(category?) for full parameter details and optional params.\n"
     "\n"
     "    ---\n"
     "\n"
@@ -89,12 +89,12 @@ EXECUTE_VERBOSE_TAIL = (
     "    "
 )
 EXECUTE_COMPACT = (
-    "Execute any registered Axmem inner tool by name.\n"
+    "Execute any registered Aximem inner tool by name.\n"
     "\n"
     "    Typical flow:\n"
-    "    1. Call discover_axmem_tools(category?) to find tool names.\n"
-    "    2. Call how_to_use_axmem_tool(tool_name) for full schemas and examples.\n"
-    "    3. Call execute_axmem_tool(tool_name, arguments) to run the selected tool.\n"
+    "    1. Call discover_aximem_tools(category?) to find tool names.\n"
+    "    2. Call how_to_use_aximem_tool(tool_name) for full schemas and examples.\n"
+    "    3. Call execute_aximem_tool(tool_name, arguments) to run the selected tool.\n"
     "\n"
     "    Tool categories: memory | linking\n"
     "\n"
@@ -176,17 +176,17 @@ async def test_a_client_is_shown_the_three_tools_with_their_descriptions(monkeyp
     async with Client(mounted_server(build_registry())) as client:
         tools = {tool.name: tool for tool in await client.list_tools()}
 
-    assert list(tools) == ["discover_axmem_tools", "how_to_use_axmem_tool", "execute_axmem_tool"]
-    assert tools["discover_axmem_tools"].description == inspect.cleandoc(discover)
-    assert tools["how_to_use_axmem_tool"].description == HOW_TO_USE_DESCRIPTION
-    assert tools["execute_axmem_tool"].description == inspect.cleandoc(execute)
+    assert list(tools) == ["discover_aximem_tools", "how_to_use_aximem_tool", "execute_aximem_tool"]
+    assert tools["discover_aximem_tools"].description == inspect.cleandoc(discover)
+    assert tools["how_to_use_aximem_tool"].description == HOW_TO_USE_DESCRIPTION
+    assert tools["execute_aximem_tool"].description == inspect.cleandoc(execute)
     # FastMCP 3.4 copies the text of each argument from the docstring into the input schema
-    assert tools["discover_axmem_tools"].inputSchema["properties"] == {
+    assert tools["discover_aximem_tools"].inputSchema["properties"] == {
         "category": {
             "anyOf": [{"type": "string"}, {"type": "null"}],
             "default": None,
             "description": "Optional category filter (memory, linking)",
         },
     }
-    assert tools["how_to_use_axmem_tool"].inputSchema["required"] == ["tool_name"]
-    assert tools["execute_axmem_tool"].inputSchema["required"] == ["tool_name", "arguments"]
+    assert tools["how_to_use_aximem_tool"].inputSchema["required"] == ["tool_name"]
+    assert tools["execute_aximem_tool"].inputSchema["required"] == ["tool_name", "arguments"]

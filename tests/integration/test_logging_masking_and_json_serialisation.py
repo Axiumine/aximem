@@ -91,7 +91,7 @@ def _record_with_exception(message: str = "failed") -> logging.LogRecord:
         raise ValueError("boom")  # noqa: TRY301 - the test needs a live exception to take its info from
     except ValueError:
         return logging.LogRecord(
-            "axmem.test", logging.ERROR, __file__, 1, message, None, sys.exc_info(),
+            "aximem.test", logging.ERROR, __file__, 1, message, None, sys.exc_info(),
         )
 
 
@@ -232,7 +232,7 @@ def test_the_legacy_settings_warning_is_not_garbled_by_the_filter(monkeypatch, c
     """The names of old settings contain PASSWORD and TOKEN: a ``NAME: advice`` listing lost a word of the advice."""
     from app.config import legacy_settings
 
-    monkeypatch.setattr(legacy_settings.settings, "AXMEM_SCOPES", "read")
+    monkeypatch.setattr(legacy_settings.settings, "AXIMEM_SCOPES", "read")
     with caplog.at_level(logging.WARNING, logger=legacy_settings.logger.name):
         legacy_settings.warn_about_legacy_settings(
             environ={"POSTGRES_PASSWORD": "x", "FORGETFUL_TOKEN": "y"}, dotenv_paths=[],
@@ -242,7 +242,7 @@ def test_the_legacy_settings_warning_is_not_garbled_by_the_filter(monkeypatch, c
 
     message = record.getMessage()
     assert "POSTGRES_PASSWORD (Qdrant is the only store" in message
-    assert "FORGETFUL_TOKEN (the product was renamed: the variable is AXMEM_TOKEN now)" in message
+    assert "FORGETFUL_TOKEN (the product was renamed: the variable is AXIMEM_TOKEN now)" in message
     assert "***" not in message
 
 

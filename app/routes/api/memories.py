@@ -34,7 +34,7 @@ from app.routes.api.access import rest_route
 from app.routes.api.query_params import parse_int_param
 from app.routes.api.request_utils import path_id, read_json_object
 from app.routes.api.validation import validation_error_response
-from app.routes.server_state import AxmemMCP
+from app.routes.server_state import AximemMCP
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +56,7 @@ def _uuid_or_none(value: object) -> UUID | None:
         return None
 
 
-def register(mcp: AxmemMCP) -> None:  # noqa: C901, PLR0915 - route closures, each its own unit
+def register(mcp: AximemMCP) -> None:  # noqa: C901, PLR0915 - route closures, each its own unit
     """Register memory REST routes with FastMCP"""
 
     @rest_route(mcp, "GET", "/api/v1/memories")

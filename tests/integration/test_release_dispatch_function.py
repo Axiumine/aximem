@@ -68,9 +68,9 @@ rf_pypi_state() {
   echo "a.whl"
   return "${next:-4}"
 }
-GH_REPO=o/r RELEASE_SHA=abc TAG=v1.2.3 VERSION=1.2.3 PKG=axmem RELEASE_REMOTE=axiumine REPO_ROOT=/r
+GH_REPO=o/r RELEASE_SHA=abc TAG=v1.2.3 VERSION=1.2.3 PKG=aximem RELEASE_REMOTE=axiumine REPO_ROOT=/r
 RF_TMP=/tmp/rf MANIFEST=/r/release-digests.json PUBLISH_WORKFLOW=publish.yml PUBLISH_ENVIRONMENT=pypi
-PYPI_JSON_URL=https://pypi.org/pypi/axmem/json
+PYPI_JSON_URL=https://pypi.org/pypi/aximem/json
 RF_PYPI_LAG_S="${LAG:-90}" RELEASE_POLL_INTERVAL_S=30 RELEASE_WAIT_TIMEOUT_S=600
 RF_DEADLINE="${DEADLINE-}" RF_GREEN_AT="${GREEN_AT-}"
 """
@@ -363,7 +363,7 @@ class TestTheWaitForPypi:
         ran = _run(tmp_path, "rf_wait_pypi", states="4\n1\n", GREEN_AT="1000")
 
         assert ran.done.returncode == 1
-        assert "ERROR: axmem 1.2.3 is on PyPI with other bytes than the manifest's" in ran.done.stderr
+        assert "ERROR: aximem 1.2.3 is on PyPI with other bytes than the manifest's" in ran.done.stderr
         assert "that version is spent" in ran.done.stderr
         assert "a.whl" in ran.done.stderr, "the lines the state printed are shown"
         assert ran.calls("sleep") == ["sleep 30"], "no further read after the state 1"
@@ -374,7 +374,7 @@ class TestTheWaitForPypi:
         assert ran.done.returncode == 0, ran.done.stderr
         assert ran.calls("load") == ["load"] * 4
         assert ran.calls("state") == ["state 4", "state 0"], "a failed read is not asked what it holds"
-        assert ran.done.stderr.count("WARNING: could not read https://pypi.org/pypi/axmem/json") == 2
+        assert ran.done.stderr.count("WARNING: could not read https://pypi.org/pypi/aximem/json") == 2
 
     def test_reads_that_keep_failing_end_it_like_absence_with_the_command_that_resumes(self, tmp_path: Path) -> None:
         ran = _run(tmp_path, "rf_wait_pypi", loads="1\n" * 10, GREEN_AT="1000")

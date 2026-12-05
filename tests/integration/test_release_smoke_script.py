@@ -5,7 +5,7 @@
 
 The real script runs in a scratch world (``tests/release_support/smoke_script.py``): a repository with the tag ``v0.2.0`` and
 its ``release-digests.json``, a fake index (TestPyPI and PyPI), and fake ``curl``, ``uv``, ``docker``, ``nvidia-smi`` and
-installed ``axmem`` put first on ``PATH``. Nothing needs a GPU, Docker or the network; the script is run as an executable, from
+installed ``aximem`` put first on ``PATH``. Nothing needs a GPU, Docker or the network; the script is run as an executable, from
 a directory outside the repository. This file holds the text of the script (its hosts, image and extra index are the ones of the
 release flow, the test suites and ``pyproject.toml`` and are written once) and what it refuses before it starts anything:
 arguments, version, index, tools, GPU, Docker, tag and manifest. ``test_release_smoke_script_index.py`` holds what it refuses
@@ -90,7 +90,7 @@ class TestTheConstants:
             "PYPI_FILES_HOST": facts.INDEXES["pypi"].file_host,
             "NVIDIA_INDEX": nvidia["url"],
             "QDRANT_IMAGE": IMAGE,
-            "CONTAINER_LABEL": "axmem-wheelsmoke=1",
+            "CONTAINER_LABEL": "aximem-wheelsmoke=1",
             "PKG": project["PKG"],
         }
 
@@ -249,4 +249,4 @@ class TestTheRefusalsBeforeAnythingStarts:
         done = world.run(VERSION, cwd=elsewhere)
 
         assert done.returncode == 0, out(done)
-        assert done.stdout.splitlines()[-1] == f"testpypi install and server check passed: axmem {VERSION}"
+        assert done.stdout.splitlines()[-1] == f"testpypi install and server check passed: aximem {VERSION}"

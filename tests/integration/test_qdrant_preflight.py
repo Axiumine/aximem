@@ -113,7 +113,7 @@ def test_a_machine_without_docker_ends_the_run_with_the_cause_instead_of_skippin
 
 def test_a_server_that_already_runs_needs_no_docker_at_all(tmp_path):
     result, calls = _run_preflight(
-        tmp_path, image="absent", pull="fails", environment={"AXMEM_TEST_QDRANT_URL": "http://127.0.0.1:6333"},
+        tmp_path, image="absent", pull="fails", environment={"AXIMEM_TEST_QDRANT_URL": "http://127.0.0.1:6333"},
     )
 
     assert result.returncode == 0
@@ -136,7 +136,7 @@ def test_the_pull_may_take_as_long_as_a_slow_registry_needs():
 def test_every_suite_of_the_pre_push_gates_ends_the_run_when_docker_is_missing(tmp_path, path, marker):
     empty = tmp_path / "no-commands"
     empty.mkdir()
-    environment = {name: value for name, value in os.environ.items() if name != "AXMEM_TEST_QDRANT_URL"}
+    environment = {name: value for name, value in os.environ.items() if name != "AXIMEM_TEST_QDRANT_URL"}
 
     result = subprocess.run(  # noqa: S603 - a program of the test setup, run without a shell
         [sys.executable, "-m", "pytest", path, "-p", "no:cacheprovider", *marker],

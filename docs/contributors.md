@@ -1,7 +1,7 @@
-# Contributing to Axmem
+# Contributing to Aximem
 
 This guide covers testing and CI workflows for contributors. How to report a bug, send a pull request and which hardware
-Axmem supports (NVIDIA only; Apple silicon only as a pull request of an MLX backend) is in
+Aximem supports (NVIDIA only; Apple silicon only as a pull request of an MLX backend) is in
 [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Architecture
@@ -97,8 +97,8 @@ All of this, including the gate list, scoping rules and the cost of the mutation
 Clone the repository and install the locked dependencies (Python 3.14 and [uv](https://docs.astral.sh/uv/)):
 
 ```bash
-git clone https://github.com/Axiumine/axmem.git
-cd axmem
+git clone https://github.com/Axiumine/aximem.git
+cd aximem
 uv sync --locked --all-extras --dev
 AUTH_MODE=none uv run main.py   # the server refuses to start without AUTH_MODE, and needs a Qdrant node (QDRANT_URL)
 ```
@@ -197,7 +197,7 @@ fails if the guard recorded anything.
 Memories live in Qdrant, so the suites need a real server (version 1.19.0 or newer; the tests pin `qdrant/qdrant:v1.19.2`).
 `tests/qdrant_support.py` starts it through Docker on a random loopback port with an API key, once per pytest process, and
 removes the container at the end. The preflight pulls the image (`qdrant/qdrant:v1.19.2`) when it is not local; a run that
-cannot start it (no Docker, an unreachable registry) ends with exit code 2 and the cause, it never skips. `AXMEM_TEST_QDRANT_URL` (with `AXMEM_TEST_QDRANT_API_KEY`) points the suites at
+cannot start it (no Docker, an unreachable registry) ends with exit code 2 and the cause, it never skips. `AXIMEM_TEST_QDRANT_URL` (with `AXIMEM_TEST_QDRANT_API_KEY`) points the suites at
 a server that already runs instead; the tests then work in collections under a prefix of their own and delete them afterwards.
 
 Tests share the node's collections and stay apart by tenant: the `qdrant_env` fixture gives every test a tenant namespace of
@@ -276,7 +276,7 @@ code only the cluster run reaches is left untested.
 #### Backup and recovery tests
 
 These tests use the real Qdrant node. They check that a snapshot backup restores memories, metadata, links, obsolete state and
-searchable vectors, that an export imports into an empty instance and can be imported twice, and that `axmem re-embed` leaves the
+searchable vectors, that an export imports into an empty instance and can be imported twice, and that `aximem re-embed` leaves the
 live generation untouched when the embedding provider fails after a saved batch or during the final search check.
 
 The embedding provider is the real TensorRT embedder; a wrapper around it makes the provider fail on cue in the child process.
@@ -311,7 +311,7 @@ only the checks that need neither; the rest runs in the `pre-push` hook (see
    `tests/architecture/`), then the `ruff` gate. The TensorRT libraries are left out of its environment
    (`--no-install-package tensorrt-cu13-libs`).
 2. `smoke-test` (hosted runner, after `lint`): the `package` gate, then the `wheel` gate: it builds the wheel, installs
-   the locked dependencies without the TensorRT libraries and the wheel on top, checks that `axmem --help` works, and
+   the locked dependencies without the TensorRT libraries and the wheel on top, checks that `aximem --help` works, and
    resolves the wheel's metadata with the NVIDIA index that the README documents for pip and `uv tool install` (the
    three TensorRT packages must come from that index).
 
@@ -347,7 +347,7 @@ for `scorecard.yml` below says.
 
 **Triggers**: A push to `main`, and manual dispatch
 
-**Purpose**: Publish the [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/Axiumine/axmem) result of the
+**Purpose**: Publish the [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/Axiumine/aximem) result of the
 default branch, which the badge in the README reads. It runs on a hosted runner with a read-only token (the Scorecard job
 alone may write the code scanning results and request the OIDC token that signs the result) and holds no secret. It
 publishes a result for readers and is not a quality gate, but it is not free of consequence: `scripts/release/ci_green.py`
@@ -384,7 +384,7 @@ checks, a merge commit made by GitHub), then tags the merge commit, waits for th
 checks what PyPI serves. Nothing is pushed to `main`: the rules for `main` refuse a direct push from anyone, the maintainer
 included, and the script has no flag that would push there. Do not tag by hand and do not publish a GitHub release by hand: a
 hand-made release publishes nothing, and a tag pushed by hand starts `release.yml` without the release commit and the manifest
-that it needs. The setup, the steps and what to do when one stops are in [Releasing Axmem](release.md). Before the real upload,
+that it needs. The setup, the steps and what to do when one stops are in [Releasing Aximem](release.md). Before the real upload,
 `scripts/release-testpypi.sh <version>` rehearses the same signed files on TestPyPI; it is optional and advisory, makes no
 release, and is described there too. Once a version is on an index, `scripts/smoke-release.sh --index testpypi|pypi <version>`
 installs its files from there and uses the server they start, on this machine's GPU, Docker and models; it is advisory too.

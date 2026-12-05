@@ -7,7 +7,7 @@
 sdist. It is a CycloneDX 1.5 document of what ``pip install`` of the wheel brings: the dependencies
 of ``[project]`` and the extras it declares (there are none today), and what they need in turn, as
 ``uv.lock`` locks them. No dependency group (``dev``, ``harness``) is in it: a user of the wheel
-never installs one. Axmem itself is the root component, with the version of the release. The
+never installs one. Aximem itself is the root component, with the version of the release. The
 version is not in ``pyproject.toml`` (hatch-vcs takes it from the tag), so the caller names it, and
 ``release.yml`` passes the one of ``release-digests.json``.
 
@@ -239,7 +239,7 @@ def normalise(
     except (KeyError, TypeError, AttributeError) as exc:
         raise SbomError(f"uv export printed another shape than this module reads: {exc!r}") from exc
     body = render({key: value for key, value in document.items() if key != "serialNumber"})
-    name = "urn:axmem:sbom:" + hashlib.sha256(body.encode()).hexdigest()
+    name = "urn:aximem:sbom:" + hashlib.sha256(body.encode()).hexdigest()
     document["serialNumber"] = f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, name)}"
     return document
 
@@ -430,7 +430,7 @@ def _generate(args: argparse.Namespace) -> int:
         return 1
     out.write_bytes(render(document).encode("utf-8"))
     count = len(document["components"])
-    print(f"Wrote {out.name}: {count} components, axmem {args.version}, CycloneDX {SPEC_VERSION}")
+    print(f"Wrote {out.name}: {count} components, aximem {args.version}, CycloneDX {SPEC_VERSION}")
     return 0
 
 
@@ -440,7 +440,7 @@ def _verify(args: argparse.Namespace) -> int:
     for problem in found:
         print(f"ERROR: {problem}", file=sys.stderr)
     if not found:
-        print(f"OK: {name} is a CycloneDX {SPEC_VERSION} SBOM of axmem {args.version} and its lock")
+        print(f"OK: {name} is a CycloneDX {SPEC_VERSION} SBOM of aximem {args.version} and its lock")
     return 1 if found else 0
 
 

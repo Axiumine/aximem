@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only AND MIT
 
-# The UAT walkthrough container: opencode + agent-shell + the locked axmem deps.
+# The UAT walkthrough container: opencode + agent-shell + the locked aximem deps.
 # The working-tree wheel installs --no-deps at container start (see container.py), so
 # a code change never needs an image rebuild - only a dependency change does, and
 # ensure_image() detects that automatically: its hash label covers requirements.lock,
@@ -22,7 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         curl \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# uv manages Python 3.14 since Debian bookworm only ships 3.11 (axmem needs 3.14+).
+# uv manages Python 3.14 since Debian bookworm only ships 3.11 (aximem needs 3.14+).
 # Download-then-run (not curl|sh) so a failed download fails the build.
 RUN curl -LsSf https://astral.sh/uv/install.sh -o /tmp/uv-install.sh && \
     env UV_INSTALL_DIR=/usr/local/bin sh /tmp/uv-install.sh && \

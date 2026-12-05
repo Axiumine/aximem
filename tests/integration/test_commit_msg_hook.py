@@ -37,7 +37,7 @@ def _run(tmp_path, message, skip=None):
     "test(cli): bound in-process server shutdown\n",
     "🤖 docs(readme): credit the upstream project (MIT)\n",
     "docs: connectivity guide for Claude Code\n\nCovers Claude Desktop too.\n",
-    "Merge branch 'main' into axmem\n",
+    "Merge branch 'main' into aximem\n",
     'Revert "fix: x"\n',
     "fixup! fix: x\n",
     "fix: x\n\nSigned-off-by: Jo <jo@example.com>\n",

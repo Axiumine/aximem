@@ -15,7 +15,7 @@ async def test_health_endpoint_accessible(mcp_client):
     # The fact that we have a connected mcp_client proves the app initialized successfully
     # against Qdrant. We can verify by calling a simple tool.
     result = await mcp_client.call_tool(
-        "execute_axmem_tool",
+        "execute_aximem_tool",
         {
             "tool_name": "get_recent_memories",
             "arguments": {},

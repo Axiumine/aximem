@@ -134,7 +134,7 @@ def test_the_security_headers_are_outermost_and_follow_the_tls_and_cors_settings
     monkeypatch.setattr(settings, "SERVER_SSL_CERTFILE", "")
     plain = main._http_middleware()
     monkeypatch.setattr(settings, "CORS_ENABLED", True)
-    monkeypatch.setattr(settings, "SERVER_SSL_CERTFILE", "/etc/axmem/server.pem")
+    monkeypatch.setattr(settings, "SERVER_SSL_CERTFILE", "/etc/aximem/server.pem")
     served_tls = main._http_middleware()
 
     assert [entry.cls.__name__ for entry in plain] == ["SecurityHeadersMiddleware", "LoopbackGuardMiddleware", "BodyLimitMiddleware"]
@@ -292,7 +292,7 @@ def _hsts_app(tls):
     return Starlette(routes=[Route("/", ping)], middleware=[Middleware(SecurityHeadersMiddleware, tls=tls)])
 
 
-@pytest.mark.parametrize("host", ["axmem.example", "axmem.example:8443", "203.0.113.7:8020", "[2001:db8::1]:8020"])
+@pytest.mark.parametrize("host", ["aximem.example", "aximem.example:8443", "203.0.113.7:8020", "[2001:db8::1]:8020"])
 async def test_a_server_that_serves_tls_sends_hsts_to_a_host_that_is_not_loopback(host):
     async with _client(_hsts_app(tls=True), base_url=f"https://{host}") as client:
         response = await client.get("/")
@@ -308,7 +308,7 @@ async def test_hsts_is_withheld_from_a_loopback_host_because_a_browser_pins_the_
     assert HSTS not in response.headers
 
 
-@pytest.mark.parametrize("host", ["axmem.example", "127.0.0.1:8020"])
+@pytest.mark.parametrize("host", ["aximem.example", "127.0.0.1:8020"])
 async def test_a_server_that_does_not_serve_tls_never_sends_hsts(host):
     async with _client(_hsts_app(tls=False), base_url=f"http://{host}") as client:
         response = await client.get("/")

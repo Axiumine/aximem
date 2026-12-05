@@ -191,7 +191,7 @@ class TestWhatCannotBeRead:
         [
             pytest.param("<html><body><h1>Maintenance</h1></body></html>", id="a page that is no JSON"),
             pytest.param('{"message": "Service Unavailable"}', id="JSON that is no project"),
-            pytest.param('{"info": {"name": "axmem"}, "releases": []}', id="releases that is no object"),
+            pytest.param('{"info": {"name": "aximem"}, "releases": []}', id="releases that is no object"),
             pytest.param(fakes.pypi_json({names("0.3.9")[0]: "a" * 64}, "other"), id="the project of another name"),
         ],
     )

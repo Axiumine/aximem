@@ -35,7 +35,7 @@ def recorded_runners(monkeypatch):
 
 
 def _invoke(monkeypatch, argv):
-    monkeypatch.setattr(sys, "argv", ["axmem", *argv])
+    monkeypatch.setattr(sys, "argv", ["aximem", *argv])
     return main.cli()
 
 
@@ -92,10 +92,10 @@ def test_version_flag_prints_version_and_exits_zero(monkeypatch, recorded_runner
 
 
 def test_top_level_help_advertises_subcommands(monkeypatch, recorded_runners, capsys):
-    """`axmem --help` must reveal the subcommands, not only the legacy flags.
+    """`aximem --help` must reveal the subcommands, not only the legacy flags.
 
     --help isn't a KNOWN token, so it falls through to the legacy launcher; the
-    launcher's epilog is the only place a bare `axmem --help` can list the new verbs.
+    launcher's epilog is the only place a bare `aximem --help` can list the new verbs.
     """
     with pytest.raises(SystemExit) as excinfo:
         _invoke(monkeypatch, ["--help"])

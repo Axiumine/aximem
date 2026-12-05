@@ -68,11 +68,11 @@ def test_a_file_that_pypi_holds_already_is_left_out_of_the_upload_and_one_it_hol
     assert step["id"] == "held"
     assert names.index("Check the files are the ones that were verified") < names.index(step["name"]) < names.index("Publish to PyPI")
     assert "curl -sSL --globoff --proto =https --proto-redir =https" in flat
-    assert '"https://pypi.org/pypi/axmem/json"' in flat
+    assert '"https://pypi.org/pypi/aximem/json"' in flat
     assert '404) : >"$json" ;;' in step["run"]  # a project PyPI does not know yet holds nothing
     assert '*) echo "::error::PyPI answered' in step["run"]
     assert (
-        'python3 -m scripts.release.guard pypi-missing --json "$json" --package axmem --version "${GITHUB_REF_NAME#v}" --dist '
+        'python3 -m scripts.release.guard pypi-missing --json "$json" --package aximem --version "${GITHUB_REF_NAME#v}" --dist '
         'dist'
     ) in flat
     assert 'echo "remaining=$(find dist -type f | wc -l)" >>"$GITHUB_OUTPUT"' in step["run"]

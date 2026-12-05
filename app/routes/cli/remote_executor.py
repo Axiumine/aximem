@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only AND MIT
 
-"""Remote ToolExecutor: drives a deployed Axmem server through fastmcp.Client.
+"""Remote ToolExecutor: drives a deployed Aximem server through fastmcp.Client.
 
 execute()/list_tools()/tool_info() proxy the server's meta-tools, so the tenant and
 scopes are enforced server-side from the token and help text always matches the
@@ -84,7 +84,7 @@ def client_timeouts() -> dict[str, float]:
 
 
 def bearer_token_from_env() -> str | None:
-    """The bearer token from AXMEM_TOKEN, normalised, or None.
+    """The bearer token from AXIMEM_TOKEN, normalised, or None.
 
     Secrets pasted into env files, CI variables or k8s mounts often carry a trailing
     newline or spaces; sent as-is they make the HTTP layer reject the header with an
@@ -93,12 +93,12 @@ def bearer_token_from_env() -> str | None:
     holds control or non-ASCII characters can never be a valid header value: reject it
     with a fixed message that does not repeat the secret.
     """
-    token = (os.environ.get("AXMEM_TOKEN") or "").strip()
+    token = (os.environ.get("AXIMEM_TOKEN") or "").strip()
     if not token:
         return None
     if not (token.isascii() and token.isprintable()):
         raise ValueError(
-            "AXMEM_TOKEN contains control or non-ASCII characters; "
+            "AXIMEM_TOKEN contains control or non-ASCII characters; "
             "fix the value or unset it",
         )
     return token
@@ -129,7 +129,7 @@ class RemoteExecutor:
             return result.data
 
         # Bare arrays/scalars produce no MCP structured content (object root required)
-        # and execute_axmem_tool declares no output schema, so .data is None; the
+        # and execute_aximem_tool declares no output schema, so .data is None; the
         # value survives only as JSON text in the single content block.
         for block in result.content or []:
             text = getattr(block, "text", None)
@@ -142,17 +142,17 @@ class RemoteExecutor:
 
     async def execute(self, tool_name: str, arguments: dict[str, Any]) -> Any:
         return await self._call(
-            "execute_axmem_tool",
+            "execute_aximem_tool",
             {"tool_name": tool_name, "arguments": arguments},
         )
 
     async def list_tools(self, category: str | None = None) -> dict[str, Any]:
         payload = {"category": category} if category else {}
-        tools: dict[str, Any] = await self._call("discover_axmem_tools", payload)
+        tools: dict[str, Any] = await self._call("discover_aximem_tools", payload)
         return tools
 
     async def tool_info(self, tool_name: str) -> dict[str, Any]:
-        info: dict[str, Any] = await self._call("how_to_use_axmem_tool", {"tool_name": tool_name})
+        info: dict[str, Any] = await self._call("how_to_use_aximem_tool", {"tool_name": tool_name})
         return info
 
     async def close(self) -> None:

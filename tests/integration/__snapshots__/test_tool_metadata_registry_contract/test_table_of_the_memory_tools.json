@@ -3,7 +3,7 @@
     "category": "memory",
     "description": "Create atomic memory with auto-linking and lifecycle management. Stores single concepts (<400 words).",
     "examples": [
-      "execute_axmem_tool(\"create_memory\", {\"title\": \"FastAPI auth pattern\", \"content\": \"Use JWT with httponly cookies...\", \"context\": \"Security decision\", \"keywords\": [\"auth\", \"jwt\"], \"tags\": [\"security\"], \"importance\": 9})"
+      "execute_aximem_tool(\"create_memory\", {\"title\": \"FastAPI auth pattern\", \"content\": \"Use JWT with httponly cookies...\", \"context\": \"Security decision\", \"keywords\": [\"auth\", \"jwt\"], \"tags\": [\"security\"], \"importance\": 9})"
     ],
     "mutates": true,
     "name": "create_memory",
@@ -67,7 +67,7 @@
       {
         "default": null,
         "description": "Optional free-form project scope label (max 500 characters); created on first use",
-        "example": "axmem",
+        "example": "aximem",
         "name": "project",
         "required": false,
         "type": "Optional[str]"
@@ -75,7 +75,7 @@
       {
         "default": null,
         "description": "Repository/project source (e.g., 'owner/repo') for provenance tracking",
-        "example": "axiumine/axmem",
+        "example": "axiumine/aximem",
         "name": "source_repo",
         "required": false,
         "type": "Optional[str]"
@@ -159,8 +159,8 @@
     "category": "memory",
     "description": "Semantic search across memories to find relevant information",
     "examples": [
-      "execute_axmem_tool(\"query_memory\", {\"query\": \"authentication patterns\", \"query_context\": \"building API login\", \"k\": 5})",
-      "execute_axmem_tool(\"query_memory\", {\"query\": \"database design\", \"query_context\": \"schema review\", \"importance_threshold\": 8, \"k\": 3})"
+      "execute_aximem_tool(\"query_memory\", {\"query\": \"authentication patterns\", \"query_context\": \"building API login\", \"k\": 5})",
+      "execute_aximem_tool(\"query_memory\", {\"query\": \"database design\", \"query_context\": \"schema review\", \"importance_threshold\": 8, \"k\": 3})"
     ],
     "mutates": false,
     "name": "query_memory",
@@ -220,7 +220,7 @@
       {
         "default": null,
         "description": "Only search memories in this project scope",
-        "example": "axmem",
+        "example": "aximem",
         "name": "project",
         "required": false,
         "type": "Optional[str]"
@@ -246,8 +246,8 @@
     "category": "memory",
     "description": "Update existing memory fields using PATCH semantics (only specified fields are updated)",
     "examples": [
-      "execute_axmem_tool(\"update_memory\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"importance\": 9})",
-      "execute_axmem_tool(\"update_memory\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"content\": \"Updated content\", \"tags\": [\"revised\", \"important\"]})"
+      "execute_aximem_tool(\"update_memory\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"importance\": 9})",
+      "execute_aximem_tool(\"update_memory\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"content\": \"Updated content\", \"tags\": [\"revised\", \"important\"]})"
     ],
     "mutates": true,
     "name": "update_memory",
@@ -322,7 +322,7 @@
       {
         "default": null,
         "description": "New project scope label - replaces the existing one; an empty string clears it (optional)",
-        "example": "axmem",
+        "example": "aximem",
         "name": "project",
         "required": false,
         "type": "Optional[str]"
@@ -330,7 +330,7 @@
       {
         "default": null,
         "description": "New repository/project source. Unchanged if null.",
-        "example": "axiumine/axmem",
+        "example": "axiumine/aximem",
         "name": "source_repo",
         "required": false,
         "type": "Optional[str]"
@@ -414,9 +414,9 @@
     "category": "memory",
     "description": "Manually create bidirectional links between memories (symmetric linking). Accepts memory_id + related_ids (or aliases source_id + target_id/target_ids, memory_ids=[src, tgt])",
     "examples": [
-      "execute_axmem_tool(\"link_memories\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"related_ids\": [\"018f2c3e-0000-7000-8000-000000000010\", \"018f2c3e-0000-7000-8000-000000000015\"]})",
-      "execute_axmem_tool(\"link_memories\", {\"source_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"target_id\": \"018f2c3e-0000-7000-8000-000000000057\"})",
-      "execute_axmem_tool(\"link_memories\", {\"memory_ids\": [\"018f2c3e-0000-7000-8000-000000000042\", \"018f2c3e-0000-7000-8000-000000000057\"]})"
+      "execute_aximem_tool(\"link_memories\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"related_ids\": [\"018f2c3e-0000-7000-8000-000000000010\", \"018f2c3e-0000-7000-8000-000000000015\"]})",
+      "execute_aximem_tool(\"link_memories\", {\"source_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"target_id\": \"018f2c3e-0000-7000-8000-000000000057\"})",
+      "execute_aximem_tool(\"link_memories\", {\"memory_ids\": [\"018f2c3e-0000-7000-8000-000000000042\", \"018f2c3e-0000-7000-8000-000000000057\"]})"
     ],
     "mutates": true,
     "name": "link_memories",
@@ -457,10 +457,10 @@
     "category": "memory",
     "description": "Remove bidirectional link(s) between memories. Accepts source_id + target_id (or aliases memory_id + related_id, target_ids, related_ids, memory_ids=[src, tgt, ...])",
     "examples": [
-      "execute_axmem_tool(\"unlink_memories\", {\"source_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"target_id\": \"018f2c3e-0000-7000-8000-000000000057\"})",
-      "execute_axmem_tool(\"unlink_memories\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"related_id\": \"018f2c3e-0000-7000-8000-000000000057\"})",
-      "execute_axmem_tool(\"unlink_memories\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"related_ids\": [\"018f2c3e-0000-7000-8000-000000000057\", \"018f2c3e-0000-7000-8000-000000000058\"]})",
-      "execute_axmem_tool(\"unlink_memories\", {\"memory_ids\": [\"018f2c3e-0000-7000-8000-000000000042\", \"018f2c3e-0000-7000-8000-000000000057\", \"018f2c3e-0000-7000-8000-000000000058\"]})"
+      "execute_aximem_tool(\"unlink_memories\", {\"source_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"target_id\": \"018f2c3e-0000-7000-8000-000000000057\"})",
+      "execute_aximem_tool(\"unlink_memories\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"related_id\": \"018f2c3e-0000-7000-8000-000000000057\"})",
+      "execute_aximem_tool(\"unlink_memories\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"related_ids\": [\"018f2c3e-0000-7000-8000-000000000057\", \"018f2c3e-0000-7000-8000-000000000058\"]})",
+      "execute_aximem_tool(\"unlink_memories\", {\"memory_ids\": [\"018f2c3e-0000-7000-8000-000000000042\", \"018f2c3e-0000-7000-8000-000000000057\", \"018f2c3e-0000-7000-8000-000000000058\"]})"
     ],
     "mutates": true,
     "name": "unlink_memories",
@@ -498,7 +498,7 @@
     "category": "memory",
     "description": "Retrieve complete memory details by ID",
     "examples": [
-      "execute_axmem_tool(\"get_memory\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\"})"
+      "execute_aximem_tool(\"get_memory\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\"})"
     ],
     "mutates": false,
     "name": "get_memory",
@@ -528,7 +528,7 @@
     "category": "memory",
     "description": "Mark a memory as obsolete (soft delete with audit trail). Restore with unobsolete_memory.",
     "examples": [
-      "execute_axmem_tool(\"mark_memory_obsolete\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"reason\": \"Outdated approach\", \"superseded_by\": \"018f2c3e-0000-7000-8000-000000000100\"})"
+      "execute_aximem_tool(\"mark_memory_obsolete\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\", \"reason\": \"Outdated approach\", \"superseded_by\": \"018f2c3e-0000-7000-8000-000000000100\"})"
     ],
     "mutates": true,
     "name": "mark_memory_obsolete",
@@ -574,7 +574,7 @@
     "category": "memory",
     "description": "Restore a memory previously marked obsolete (undo soft delete)",
     "examples": [
-      "execute_axmem_tool(\"unobsolete_memory\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\"})"
+      "execute_aximem_tool(\"unobsolete_memory\", {\"memory_id\": \"018f2c3e-0000-7000-8000-000000000042\"})"
     ],
     "mutates": true,
     "name": "unobsolete_memory",
@@ -604,10 +604,10 @@
     "category": "memory",
     "description": "Retrieve most recent memories sorted by creation timestamp (newest first by default)",
     "examples": [
-      "execute_axmem_tool(\"get_recent_memories\", {\"limit\": 5})",
-      "execute_axmem_tool(\"get_recent_memories\", {\"limit\": 10, \"project\": \"axmem\"})",
-      "execute_axmem_tool(\"get_recent_memories\", {\"tags\": [\"ai-champion\"], \"limit\": 20})",
-      "execute_axmem_tool(\"get_recent_memories\", {\"importance_min\": 8, \"created_since\": \"2026-08-01T00:00:00Z\", \"sort_by\": \"importance\"})"
+      "execute_aximem_tool(\"get_recent_memories\", {\"limit\": 5})",
+      "execute_aximem_tool(\"get_recent_memories\", {\"limit\": 10, \"project\": \"aximem\"})",
+      "execute_aximem_tool(\"get_recent_memories\", {\"tags\": [\"ai-champion\"], \"limit\": 20})",
+      "execute_aximem_tool(\"get_recent_memories\", {\"importance_min\": 8, \"created_since\": \"2026-08-01T00:00:00Z\", \"sort_by\": \"importance\"})"
     ],
     "mutates": false,
     "name": "get_recent_memories",
@@ -637,7 +637,7 @@
       {
         "default": null,
         "description": "Optional filter to one project scope",
-        "example": "axmem",
+        "example": "aximem",
         "name": "project",
         "required": false,
         "type": "Optional[str]"
@@ -705,9 +705,9 @@
     "category": "memory",
     "description": "Rebuild embeddings for a tenant-scoped subset of memories without resetting global vector storage. Targets explicit memory ids, a single project scope, or all caller-owned memories.",
     "examples": [
-      "execute_axmem_tool(\"rebuild_embeddings\", {\"memory_ids\": [\"018f2c3e-0000-7000-8000-000000000123\", \"018f2c3e-0000-7000-8000-000000000124\"]})",
-      "execute_axmem_tool(\"rebuild_embeddings\", {\"project\": \"axmem\"})",
-      "execute_axmem_tool(\"rebuild_embeddings\", {})"
+      "execute_aximem_tool(\"rebuild_embeddings\", {\"memory_ids\": [\"018f2c3e-0000-7000-8000-000000000123\", \"018f2c3e-0000-7000-8000-000000000124\"]})",
+      "execute_aximem_tool(\"rebuild_embeddings\", {\"project\": \"aximem\"})",
+      "execute_aximem_tool(\"rebuild_embeddings\", {})"
     ],
     "mutates": true,
     "name": "rebuild_embeddings",
@@ -732,7 +732,7 @@
       {
         "default": null,
         "description": "Restrict the rebuild to memories in this project scope of the caller",
-        "example": "axmem",
+        "example": "aximem",
         "name": "project",
         "required": false,
         "type": "Optional[str]"

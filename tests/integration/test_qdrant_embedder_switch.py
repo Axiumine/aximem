@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""A server that keeps running while ``axmem re-embed`` moves the memories to another embedder refuses to write.
+"""A server that keeps running while ``aximem re-embed`` moves the memories to another embedder refuses to write.
 
 ``ensure`` checks the embedder when a process starts. These tests change the live generation under a repository
 that is already running (the alias moves to a generation that records another model) and show that the write paths

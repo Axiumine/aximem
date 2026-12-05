@@ -1,6 +1,6 @@
-# Axmem MCP Server - Complete Tool Reference
+# Aximem MCP Server - Complete Tool Reference
 
-This guide documents the ten tools of the Axmem MCP server: `create_memory`, `query_memory`, `get_memory`,
+This guide documents the ten tools of the Aximem MCP server: `create_memory`, `query_memory`, `get_memory`,
 `update_memory`, `link_memories`, `unlink_memories`, `mark_memory_obsolete`, `unobsolete_memory`,
 `get_recent_memories` and `rebuild_embeddings`.
 
@@ -18,13 +18,13 @@ This guide documents the ten tools of the Axmem MCP server: `create_memory`, `qu
 
 ## Meta-Tools Pattern
 
-Axmem uses a **meta-tools pattern** to preserve your LLM's context window. Only
+Aximem uses a **meta-tools pattern** to preserve your LLM's context window. Only
 **3 meta-tools** are visible to MCP clients; the inner tool catalog depends on the permitted
 scopes.
 
 ### The Three Meta-Tools
 
-#### 1. `discover_axmem_tools`
+#### 1. `discover_aximem_tools`
 List available tools, optionally filtered by category.
 
 **Parameters:**
@@ -39,13 +39,13 @@ List available tools, optionally filtered by category.
 **Example:**
 ```python
 # Discover all memory tools
-discover_axmem_tools(category="memory")
+discover_aximem_tools(category="memory")
 
 # Discover all available tools
-discover_axmem_tools()
+discover_aximem_tools()
 ```
 
-#### 2. `how_to_use_axmem_tool`
+#### 2. `how_to_use_aximem_tool`
 Get detailed documentation for a specific tool.
 
 **Parameters:**
@@ -56,10 +56,10 @@ Get detailed documentation for a specific tool.
 
 **Example:**
 ```python
-how_to_use_axmem_tool(tool_name="create_memory")
+how_to_use_aximem_tool(tool_name="create_memory")
 ```
 
-#### 3. `execute_axmem_tool`
+#### 3. `execute_aximem_tool`
 Execute any registered tool dynamically.
 
 **Parameters:**
@@ -79,7 +79,7 @@ Execute any registered tool dynamically.
 
 **Example:**
 ```python
-execute_axmem_tool(
+execute_aximem_tool(
     tool_name="create_memory",
     arguments={
         "title": "Database choice: Qdrant",
@@ -98,7 +98,7 @@ execute_axmem_tool(
 
 The catalog covers memories only: tools to store, search, link and retire them. Every tool
 acts on the memories of the calling tenant and no other (see [Tenants](#tenants)). Call
-`discover_axmem_tools()` for the exact catalog exposed by the running server.
+`discover_aximem_tools()` for the exact catalog exposed by the running server.
 
 ### Tenants
 
@@ -120,7 +120,7 @@ creation order but are otherwise opaque.
 
 ## Memory Tools
 
-The core of Axmem - atomic knowledge storage and semantic retrieval.
+The core of Aximem - atomic knowledge storage and semantic retrieval.
 
 ### `create_memory`
 
@@ -159,7 +159,7 @@ encoded as UTF-8 (for example a lone surrogate).
 
 **Example:**
 ```python
-memory = execute_axmem_tool(
+memory = execute_aximem_tool(
     "create_memory",
     {
         "title": "API rate limiting: 100 req/min per user",
@@ -177,7 +177,7 @@ memory = execute_axmem_tool(
 **Example with provenance:**
 ```python
 # Memory created by AI agent with source tracking
-memory = execute_axmem_tool(
+memory = execute_aximem_tool(
     "create_memory",
     {
         "title": "FastAPI dependency injection pattern",
@@ -220,7 +220,7 @@ Semantic search across all memories with context-aware ranking.
 
 **Example:**
 ```python
-results = execute_axmem_tool(
+results = execute_aximem_tool(
     "query_memory",
     {
         "query": "how do we handle authentication",
@@ -245,7 +245,7 @@ Retrieve complete memory details by ID.
 
 **Example:**
 ```python
-memory = execute_axmem_tool("get_memory", {"memory_id": "3f2b8c1e-5d4a-4e7b-9c6a-1b2d3e4f5a6b"})
+memory = execute_aximem_tool("get_memory", {"memory_id": "3f2b8c1e-5d4a-4e7b-9c6a-1b2d3e4f5a6b"})
 ```
 
 ### `update_memory`
@@ -276,7 +276,7 @@ Update existing memory fields (PATCH semantics - only updates provided fields).
 
 **Example:**
 ```python
-execute_axmem_tool(
+execute_aximem_tool(
     "update_memory",
     {
         "memory_id": "3f2b8c1e-5d4a-4e7b-9c6a-1b2d3e4f5a6b",
@@ -289,7 +289,7 @@ execute_axmem_tool(
 **Example - Adding provenance after creation:**
 ```python
 # Add provenance to an existing memory
-execute_axmem_tool(
+execute_aximem_tool(
     "update_memory",
     {
         "memory_id": "3f2b8c1e-5d4a-4e7b-9c6a-1b2d3e4f5a6b",
@@ -315,7 +315,7 @@ Manually create bidirectional links between memories.
 **Examples:**
 ```python
 # Standard syntax
-execute_axmem_tool(
+execute_aximem_tool(
     "link_memories",
     {
         "memory_id": "3f2b8c1e-5d4a-4e7b-9c6a-1b2d3e4f5a6b",  # Rate limiting decision
@@ -324,7 +324,7 @@ execute_axmem_tool(
 )
 
 # Alias syntax with source_id and target_id
-execute_axmem_tool(
+execute_aximem_tool(
     "link_memories",
     {
         "source_id": "3f2b8c1e-5d4a-4e7b-9c6a-1b2d3e4f5a6b",
@@ -333,7 +333,7 @@ execute_axmem_tool(
 )
 
 # Pair list syntax
-execute_axmem_tool(
+execute_aximem_tool(
     "link_memories",
     {
         "memory_ids": ["3f2b8c1e-5d4a-4e7b-9c6a-1b2d3e4f5a6b", "7a9d0e12-3b4c-4d5e-8f60-718293a4b5c6"]
@@ -357,7 +357,7 @@ Remove bidirectional link(s) between memories.
 
 **Examples:**
 ```python
-execute_axmem_tool(
+execute_aximem_tool(
     "unlink_memories",
     {
         "source_id": "3f2b8c1e-5d4a-4e7b-9c6a-1b2d3e4f5a6b",
@@ -365,7 +365,7 @@ execute_axmem_tool(
     }
 )
 
-execute_axmem_tool(
+execute_aximem_tool(
     "unlink_memories",
     {
         "memory_id": "3f2b8c1e-5d4a-4e7b-9c6a-1b2d3e4f5a6b",
@@ -373,7 +373,7 @@ execute_axmem_tool(
     }
 )
 
-execute_axmem_tool(
+execute_aximem_tool(
     "unlink_memories",
     {
         "memory_ids": ["3f2b8c1e-5d4a-4e7b-9c6a-1b2d3e4f5a6b", "7a9d0e12-3b4c-4d5e-8f60-718293a4b5c6", "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f"]
@@ -399,7 +399,7 @@ Soft delete a memory with audit trail and supersession tracking.
 
 **Example:**
 ```python
-execute_axmem_tool(
+execute_aximem_tool(
     "mark_memory_obsolete",
     {
         "memory_id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",  # Old "Docker Swarm deployment" memory
@@ -423,7 +423,7 @@ Restore a memory previously marked obsolete (undo `mark_memory_obsolete`).
 
 **Example:**
 ```python
-execute_axmem_tool(
+execute_aximem_tool(
     "unobsolete_memory",
     {"memory_id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"},
 )
@@ -452,7 +452,7 @@ Retrieve memories newest first by default, with pagination, sorting and filters.
 
 **Example:**
 ```python
-result = execute_axmem_tool(
+result = execute_aximem_tool(
     "get_recent_memories",
     {"limit": 10, "project": "api-gateway"}
 )
@@ -480,7 +480,7 @@ total = result["total_count"]   # how many matched in total
 Embed memories of the calling tenant again with the configured embedder, and refresh their automatic links, without
 touching any other tenant and without switching the vector collection. Use it to repair a memory whose embedding or
 links are missing or stale (for example one that `create_memory` stored but could not link); the operator command
-`axmem re-embed` is the whole-store migration that this tool is not.
+`aximem re-embed` is the whole-store migration that this tool is not.
 
 **Parameters:**
 - `memory_ids` (optional, List[UUID string]): Memories to rebuild. A list must not be empty; leave it out (or `null`) to rebuild the project or the whole tenant
@@ -497,8 +497,8 @@ the batch is reported in `failed` at once instead of being retried one by one.
 
 **Example:**
 ```python
-execute_axmem_tool("rebuild_embeddings", {"memory_ids": ["3f2b8c1e-5d4a-4e7b-9c6a-1b2d3e4f5a6b"]})
-execute_axmem_tool("rebuild_embeddings", {"project": "api-gateway"})
+execute_aximem_tool("rebuild_embeddings", {"memory_ids": ["3f2b8c1e-5d4a-4e7b-9c6a-1b2d3e4f5a6b"]})
+execute_aximem_tool("rebuild_embeddings", {"project": "api-gateway"})
 # Returns: {"rebuilt_ids": ["3f2b8c1e-..."], "skipped_ids": [], "failed": []}
 ```
 
@@ -519,7 +519,7 @@ There are no project tools (`create_project`, `list_projects`, `get_project`, `u
 - The REST list route takes `?project=<label>`, and the CLI takes `-p/--project <label>`.
 
 ```python
-execute_axmem_tool(
+execute_aximem_tool(
     "create_memory",
     {
         "title": "Invoice rounding rule",
@@ -532,7 +532,7 @@ execute_axmem_tool(
     }
 )
 
-execute_axmem_tool(
+execute_aximem_tool(
     "query_memory",
     {"query": "how do we round invoices", "query_context": "Fixing a rounding bug", "project": "billing"}
 )
@@ -553,7 +553,7 @@ Real-world scenarios demonstrating how tools work together.
 project = "authentication-v2"
 
 # 2. Store the key decision as an atomic memory
-decision_memory = execute_axmem_tool(
+decision_memory = execute_aximem_tool(
     "create_memory",
     {
         "title": "Auth strategy: OAuth2 for third-party + JWT for sessions",
@@ -567,7 +567,7 @@ decision_memory = execute_axmem_tool(
 )
 
 # 3. Store the supporting detail as a second atomic memory and link the two
-middleware_memory = execute_axmem_tool(
+middleware_memory = execute_aximem_tool(
     "create_memory",
     {
         "title": "JWT middleware: validate the bearer token in a FastAPI dependency",
@@ -579,13 +579,13 @@ middleware_memory = execute_axmem_tool(
         "project": project
     }
 )
-execute_axmem_tool(
+execute_aximem_tool(
     "link_memories",
     {"memory_id": decision_memory["id"], "related_ids": [middleware_memory["id"]]}
 )
 
 # 4. Later, query everything about auth
-results = execute_axmem_tool(
+results = execute_aximem_tool(
     "query_memory",
     {
         "query": "authentication implementation",
@@ -602,7 +602,7 @@ results = execute_axmem_tool(
 
 ```python
 # 1. Create onboarding memory
-onboarding_memory = execute_axmem_tool(
+onboarding_memory = execute_aximem_tool(
     "create_memory",
     {
         "title": "Jordan Taylor joined - Payments team focus areas",
@@ -615,7 +615,7 @@ onboarding_memory = execute_axmem_tool(
 )
 
 # 2. Query existing payment system memories
-payment_memories = execute_axmem_tool(
+payment_memories = execute_aximem_tool(
     "query_memory",
     {
         "query": "payment gateway stripe paypal",
@@ -625,7 +625,7 @@ payment_memories = execute_axmem_tool(
 )
 
 # 3. Link the relevant ones to the onboarding memory
-execute_axmem_tool(
+execute_aximem_tool(
     "link_memories",
     {
         "memory_id": onboarding_memory["id"],
@@ -640,7 +640,7 @@ execute_axmem_tool(
 
 ```python
 # 1. Create incident memory
-incident = execute_axmem_tool(
+incident = execute_aximem_tool(
     "create_memory",
     {
         "title": "Redis failover incident - memory exhaustion",
@@ -653,7 +653,7 @@ incident = execute_axmem_tool(
 )
 
 # 2. Record the follow-up as a memory
-followup = execute_axmem_tool(
+followup = execute_aximem_tool(
     "create_memory",
     {
         "title": "Implemented Redis memory monitoring",
@@ -666,7 +666,7 @@ followup = execute_axmem_tool(
 )
 
 # 3. Link the follow-up to the incident memory
-execute_axmem_tool(
+execute_aximem_tool(
     "link_memories",
     {"memory_id": incident["id"], "related_ids": [followup["id"]]}
 )
@@ -681,7 +681,7 @@ execute_axmem_tool(
 project = "database-evaluation-2025"
 
 # 2. Capture atomic insights as memories
-insight1 = execute_axmem_tool(
+insight1 = execute_aximem_tool(
     "create_memory",
     {
         "title": "pgvector: Best for existing PostgreSQL setups",
@@ -694,7 +694,7 @@ insight1 = execute_axmem_tool(
     }
 )
 
-insight2 = execute_axmem_tool(
+insight2 = execute_aximem_tool(
     "create_memory",
     {
         "title": "Qdrant: Best performance for large-scale vector search",
@@ -708,26 +708,26 @@ insight2 = execute_axmem_tool(
 )
 
 # 3. Make decision and create decision memory
-decision = execute_axmem_tool(
+decision = execute_aximem_tool(
     "create_memory",
     {
         "title": "Decision: Qdrant for the memory store",
         "content": "Selected Qdrant because it holds vectors and payload together and needs no SQL database next to it.",
         "context": "Final decision from the vector database evaluation",
         "keywords": ["qdrant", "vector-database", "database-decision"],
-        "tags": ["decision", "database", "qdrant", "axmem"],
+        "tags": ["decision", "database", "qdrant", "aximem"],
         "importance": 10,
         "project": project
     }
 )
 
 # 4. Manually link related insights to decision
-execute_axmem_tool(
+execute_aximem_tool(
     "link_memories",
     {"memory_id": decision["id"], "related_ids": [insight1["id"]]}
 )
 
-execute_axmem_tool(
+execute_aximem_tool(
     "link_memories",
     {"memory_id": decision["id"], "related_ids": [insight2["id"]]}
 )
@@ -769,7 +769,7 @@ execute_axmem_tool(
 
 ## Token Budget & Performance
 
-Axmem protects your LLM context window with configurable token budgets:
+Aximem protects your LLM context window with configurable token budgets:
 
 - **Default: 8,000 tokens** per query result
 - **Max 20 memories** returned per query
@@ -794,4 +794,4 @@ MEMORY_MAX_MEMORIES=20
 ---
 
 **Last Updated:** 2025-01-22
-**Axmem Version:** 0.1.x
+**Aximem Version:** 0.1.x

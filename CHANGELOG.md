@@ -1,12 +1,13 @@
 # Changelog
 
-All notable changes to Axmem are recorded here. Axmem is derived from
+All notable changes to Aximem are recorded here. Aximem is derived from
 [Forgetful](https://github.com/ScottRBK/forgetful) by Scott Raisbeck (MIT), forked at upstream commit
 `6d0199ed` (2026-10-18), plus the fork work on top of it. Upstream's later commits are not merged. The reason
 behind each change is in [docs/changes-from-forgetful.md](docs/changes-from-forgetful.md).
 
 The format follows [Keep a Changelog](https://keepachangelog.com/). The first release is [v0.6.0rc1] (commit
-`16e8ec8`), a release candidate that is on PyPI; changes after it go under [Unreleased] until the next release stamps them.
+`16e8ec8`), a release candidate that was published on PyPI as `axmem`, the earlier name of this project (the first release
+as `aximem` is pending); changes after it go under [Unreleased] until the next release stamps them.
 Entries marked **(planned)** are decided but have not landed; each is moved to its section
 without the mark, with the commit that landed it, in the commit that lands it.
 
@@ -14,6 +15,45 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Changed
 
+- **Breaking: the product is renamed from Axmem to Aximem** (owner decision 2026-12-05, with the GitHub repository, now
+  `Axiumine/aximem`). The rename is hard: there are no aliases, no deprecation period and no fallback, and nothing reads the
+  old names. Only two release candidates exist and nothing is deployed, so the cost of a clean break is the lowest it will
+  ever be. What changes for a user:
+  - the distribution and the console script are `aximem` (`uv tool install ... aximem`, `uvx aximem`); the module is still
+    `main` and the Python package `app`;
+  - the variables are `AXIMEM_SERVER`, `AXIMEM_TOKEN`, `AXIMEM_SCOPES` and `AXIMEM_ALLOWED_HOSTS` (and `AXIMEM_VERSION` for the
+    Nix build); a variable of the old names is ignored, so an `AXMEM_SCOPES` that is no longer read leaves the instance
+    ceiling at `*`: rename it before the first start;
+  - the folders are `~/.config/aximem` (the settings file that `aximem auth login` writes) and `~/.local/share/aximem` (the
+    models, the engine cache and the backups), and the default `QDRANT_COLLECTION_PREFIX` is `aximem`, so a server that
+    starts with the new default opens collections of its own and finds none of the old memories;
+  - the three MCP meta-tools are `discover_aximem_tools`, `how_to_use_aximem_tool` and `execute_aximem_tool`, the default
+    `SERVICE_NAME` is `Aximem`, and a client that registered the server as `axmem` has to register it again under the new
+    name (its tools were `mcp__axmem__...`);
+  - the metadata key under which a memory collection records its embedder is `aximem_embedder` (it was `axmem_embedder`), and
+    the format name of an export file is `aximem-export` (it was `axmem-export`);
+  - the skills are `aximem-cli-setup`, `aximem-context-gather`, `aximem-encode-repo`, `aximem-explore`, `aximem-mcp-setup`,
+    `aximem-recall` and `aximem-remember`, the client guides and their `aximem-setup` commands follow, and so do the README
+    title, the badges and the URLs (`github.com/Axiumine/aximem`);
+  - the repository's own names follow: the semgrep rule ids (`aximem-...`) and `.semgrep/aximem.yml`,
+    `security/aximem.openvex.json` (the VEX product is `pkg:pypi/aximem`), the Docker labels and names of the test harness, and
+    the SBOM and provenance file names (`aximem-<version>.cdx.json`, `aximem-artefacts.intoto.jsonl`).
+
+  To keep existing data, before the first start of the new version:
+  - set `QDRANT_COLLECTION_PREFIX=axmem` (the collections keep their names). The first start logs that the memory collection
+    "did not record which embedder made its vectors" and records the configured one under the new key, so keep the embedder
+    settings as they were until then;
+  - move `~/.local/share/axmem` to `~/.local/share/aximem`, or set `EMBEDDING_MODEL_DIR`, `EMBEDDING_ENGINE_CACHE_DIR`,
+    `RERANKING_MODEL_DIR`, `RERANKING_ENGINE_CACHE_DIR` and `BACKUP_DIR` to the old folders;
+  - move the settings file `~/.config/axmem/.env` to `~/.config/aximem/.env` and rename `AXMEM_SERVER`, `AXMEM_TOKEN`,
+    `AXMEM_SCOPES` and `AXMEM_ALLOWED_HOSTS` wherever they are set (a shell profile, a unit file, a client configuration);
+  - to import an export file written before this change, change the value of `format` in its first line to `aximem-export`.
+
+  The old PyPI project `axmem` holds `0.6.0rc1` and `0.6.0rc2`; the first `aximem` release is pending, and until it exists the
+  README tells how to install from a checkout. The two old versions are to be yanked with the reason "renamed to aximem".
+  `release-digests.json`, `release-superseded.json` and the sections of this changelog for `v0.6.0rc1` and `v0.6.0rc2` keep the
+  name they were published under. The change was made by a rename script that is kept outside the repository, so that a branch
+  cut before it can run it again and have its conflicts resolved.
 - Dependabot pull requests #24 and #23 are merged through the local gates. `pyproject.toml` pins `openai` 3.57.0 (was 3.41.0),
   `platformdirs` 4.14.8 (was 4.14.5) and `pydantic` 2.14.4 (was 2.14.3); the `dev` group: `import-linter` 2.17 and `ruff` 0.17.6.
   `uv.lock` also moves `pydantic-core` to 2.50.5. The test harness image installs `opencode-ai` 1.19.6 (was 1.19.5).
@@ -44,12 +84,12 @@ without the mark, with the commit that landed it, in the commit that lands it.
   - The OpenAI and Azure embeddings clients (`openai` 3) use `httpx2` and verify the TLS certificate of the provider against the
     operating system's trust store, where `openai` 2 used the `certifi` bundle; `SSL_CERT_FILE` and `SSL_CERT_DIR` are still
     honoured. A host with no system CA certificates can no longer reach an HTTPS `OPENAI_BASE_URL` or Azure endpoint. The text
-    of an SDK error is shorter (`Error code: 401 - ...`); the lines Axmem prints for an operator are the same.
+    of an SDK error is shorter (`Error code: 401 - ...`); the lines Aximem prints for an operator are the same.
   - `uvicorn` 0.53 trusts `X-Forwarded-*` from `::1` as well as `127.0.0.1` by default (`FORWARDED_ALLOW_IPS`), so a reverse
-    proxy on the IPv6 loopback address is now trusted. Axmem's own code reads neither the client address nor those headers.
+    proxy on the IPv6 loopback address is now trusted. Aximem's own code reads neither the client address nor those headers.
     Since 0.48 uvicorn's own default cipher string is `None` and no longer `TLSv1`; the HTTPS option passes its own
     `TLS_CIPHERS`, so the ciphers offered are the same.
-  - `google-genai` 2 changes nothing for the Gemini embeddings adapter (the 2.0 breaking changes are in an API that Axmem does
+  - `google-genai` 2 changes nothing for the Gemini embeddings adapter (the 2.0 breaking changes are in an API that Aximem does
     not call). An environment with `GOOGLE_GENAI_USE_ENTERPRISE=true` now switches the client to Vertex mode, as
     `GOOGLE_GENAI_USE_VERTEXAI` already did.
   - `tokenizers` 0.23 ships its own type information, so the `type: ignore` on `load_tokenizer` and the `tokenizers.*` entry of
@@ -81,7 +121,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   with several hosts) and GHSA-gj4f-r7mf-jjxh (an unbounded exponent in the validation of a `Fraction`), both fixed in 2.14.0,
   and GHSA-3r8g-cqwr-jr29 (a validation bypass of aliased fields in a `TypedDict` or dataclass that allows extra data), fixed in
   2.14.2. The release notes of 2.14.2 also name GHSA-qpmf-fgh3-ff25 (JSON validation of extra keys), which affects 2.13.0 and later
-  only. `uv.lock` locks `pydantic-core` at 2.50.2 with it. Whether Axmem is reachable through them was not examined beyond a search of its
+  only. `uv.lock` locks `pydantic-core` at 2.50.2 with it. Whether Aximem is reachable through them was not examined beyond a search of its
   own code: its four `TypedDict` types (in `app/models/tool_registry_models.py` and `app/repositories/embeddings/embedding_adapter.py`)
   are type hints for internal tables and keyword arguments and none has an alias, and it has no pydantic alias and no `Fraction`;
   FastMCP and the MCP SDK validate with pydantic too.

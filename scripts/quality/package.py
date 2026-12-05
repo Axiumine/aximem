@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""Package gate: the wheel and the sdist hold Axmem's source and nothing else.
+"""Package gate: the wheel and the sdist hold Aximem's source and nothing else.
 
 The AGPL release is the Python source. The model weights, the TensorRT engines built from them and the NVIDIA
 libraries have licenses of their own (docs/gpu-models.md, "Licenses of the models and libraries"): the user fetches
@@ -233,7 +233,7 @@ def gate_package(ctx: Ctx) -> tuple[bool, str]:
         raise Skip("no staged file that goes into the package")
     if shutil.which("uv") is None:
         raise MissingToolError("uv is not installed, and the gate builds the package with it")
-    with tempfile.TemporaryDirectory(prefix="axmem-package-") as work:
+    with tempfile.TemporaryDirectory(prefix="aximem-package-") as work:
         built, log = build(ROOT, Path(work))
         problems = check_dist(Path(work) / "dist", load_layout(ROOT)) if built else []
     if not built:

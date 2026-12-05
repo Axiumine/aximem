@@ -34,7 +34,7 @@ HIDE_AND_RUN = textwrap.dedent(
                 raise ModuleNotFoundError(f"No module named {{name!r}} (hidden by the test)", name=name)
 
     sys.meta_path.insert(0, Hidden())
-    sys.argv = ["axmem", *{argv!r}]
+    sys.argv = ["aximem", *{argv!r}]
     import main
     raise SystemExit(main.cli())
     """,
@@ -185,7 +185,7 @@ def test_a_start_on_another_embedder_than_the_stored_one_is_refused(qdrant_serve
     assert second.returncode == 1
     assert "model first-model" in second.stderr + second.stdout
     assert "model second-model" in second.stderr + second.stdout
-    assert "axmem re-embed" in second.stderr + second.stdout
+    assert "aximem re-embed" in second.stderr + second.stdout
     assert "Traceback" not in second.stderr
 
 

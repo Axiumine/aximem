@@ -42,7 +42,7 @@ IMPORT_MODULES = ("main",)
 # The 3.8 GB of TensorRT libraries: no check loads them, and PyPI holds a placeholder that fetches them.
 LIBRARIES = "tensorrt-cu13-libs"
 # The wheel names the TensorRT packages without an index: the dependencies come from uv.lock (NVIDIA's index for them),
-# without the libraries, which `axmem --help` never loads. The wheel goes on top of them alone.
+# without the libraries, which `aximem --help` never loads. The wheel goes on top of them alone.
 LOCKED_SYNC = ["uv", "sync", "--locked", "--no-dev", "--no-install-project", "--no-install-package", LIBRARIES]
 # The copy that the gate builds has no git history to read the version from.
 VERSION_ENV = {"SETUPTOOLS_SCM_PRETEND_VERSION": "0.0.0"}
@@ -149,7 +149,7 @@ def check_wheel(dist: Path, project: Path, work: Path) -> tuple[bool, str]:
 
 def check_built_dist(dist: Path) -> tuple[bool, str]:
     """The checks on a ``dist/`` built elsewhere, installed by the lock of this checkout."""
-    with tempfile.TemporaryDirectory(prefix="axmem-wheel-") as work:
+    with tempfile.TemporaryDirectory(prefix="aximem-wheel-") as work:
         return check_wheel(dist, ROOT, Path(work))
 
 
@@ -158,7 +158,7 @@ def gate_wheel(ctx: Ctx) -> tuple[bool, str]:
         raise Skip("no staged file that goes into the wheel or decides how it installs")
     if shutil.which("uv") is None:
         raise MissingToolError("uv is not installed, and the gate builds and installs the wheel with it")
-    with tempfile.TemporaryDirectory(prefix="axmem-wheel-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="aximem-wheel-") as tmp:
         work = Path(tmp)
         built, log = package.build(ROOT, work)
         return check_wheel(work / "dist", work / "source", work) if built else (False, log)

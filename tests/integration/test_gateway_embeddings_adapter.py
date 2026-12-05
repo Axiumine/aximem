@@ -91,7 +91,7 @@ def gateway_settings(monkeypatch):
         "GATEWAY_TENANT": "",
         "GATEWAY_BACKEND": "local",
         "GATEWAY_MODEL": "embed-small",
-        "GATEWAY_AGENT_ID": "axmem",
+        "GATEWAY_AGENT_ID": "aximem",
         "GATEWAY_METADATA": "{}",
         "GATEWAY_SUPPORTS_DIMENSIONS": False,
         "EMBEDDING_DIMENSIONS": WIDTH,
@@ -121,7 +121,7 @@ async def test_single_text_returns_its_vector_and_sends_the_contract_body():
     body = gateway.bodies[0]
     assert uuid.UUID(body.pop("request_id"))
     assert body == {
-        "agent_id": "axmem", "backend": "local", "model": "embed-small", "input": ["hello"], "metadata": {},
+        "agent_id": "aximem", "backend": "local", "model": "embed-small", "input": ["hello"], "metadata": {},
     }
 
 

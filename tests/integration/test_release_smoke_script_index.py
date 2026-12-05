@@ -42,8 +42,8 @@ LINKS = {
 }
 FILE_SETS: dict[str, Callable[[list[dict[str, Any]]], object]] = {
     "a-file-missing": lambda urls: urls.pop(),
-    "an-extra-file": lambda urls: urls.append({**urls[0], "filename": "axmem-0.2.0-py2-none-any.whl"}),
-    "another-name": lambda urls: urls[0].update(filename="axmem-0.2.1-py3-none-any.whl"),
+    "an-extra-file": lambda urls: urls.append({**urls[0], "filename": "aximem-0.2.0-py2-none-any.whl"}),
+    "another-name": lambda urls: urls[0].update(filename="aximem-0.2.1-py3-none-any.whl"),
     "no-file": lambda urls: urls.clear(),
 }
 
@@ -63,7 +63,7 @@ class TestTheRefusalsOnceTheIndexIsRead:
 
         done = world.run("--index", index, VERSION)
 
-        refused(done, f"{host} does not serve axmem {VERSION} (is it uploaded?)")
+        refused(done, f"{host} does not serve aximem {VERSION} (is it uploaded?)")
         nothing_started(world)
 
     def test_an_index_that_answers_for_another_version_is_refused(self, world: SmokeWorld, index: str) -> None:

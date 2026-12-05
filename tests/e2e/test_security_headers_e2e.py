@@ -183,6 +183,6 @@ async def test_the_event_stream_keeps_its_own_cache_control_and_gets_the_other_h
 
 async def test_an_mcp_client_session_works_through_the_middleware(monkeypatch, embedding_adapter, reranker_adapter):
     async with streaming(monkeypatch, embedding_adapter, reranker_adapter) as app, AuthStack(app).mcp(ALICE) as session:
-        result = await session.call_tool("execute_axmem_tool", {"tool_name": "get_recent_memories", "arguments": {}})
+        result = await session.call_tool("execute_aximem_tool", {"tool_name": "get_recent_memories", "arguments": {}})
 
     assert result.data == {"memories": [], "total_count": 0}

@@ -43,7 +43,7 @@ class SnapshotCounter:
 
     async def create_backup(self, timestamp: str) -> BackupResult:
         self.created.append(timestamp)
-        return BackupResult(directory=Path(f"axmem-backup-{timestamp}"))
+        return BackupResult(directory=Path(f"aximem-backup-{timestamp}"))
 
 
 class FixedInspector:

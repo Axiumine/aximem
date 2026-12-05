@@ -21,13 +21,13 @@ import pytest
 
 from scripts.release import sdist
 
-ROOT_DIR = "axmem-0.1.0"
-SDIST_NAME = "axmem-0.1.0.tar.gz"
+ROOT_DIR = "aximem-0.1.0"
+SDIST_NAME = "aximem-0.1.0.tar.gz"
 TRACKED = {
     "app/__init__.py": b"",
-    "main.py": b"print('axmem')\n",
+    "main.py": b"print('aximem')\n",
     "pyproject.toml": b"[project]\n",
-    "README.md": b"Axmem\n",
+    "README.md": b"Aximem\n",
 }
 GIT = shutil.which("git")
 
@@ -62,7 +62,7 @@ def a_repo(path, files=None):
 
 
 def an_sdist(dist, members, name=SDIST_NAME):
-    """A tarball of ``members`` (name to bytes, or to None for a directory) under the ``axmem-0.1.0/`` root."""
+    """A tarball of ``members`` (name to bytes, or to None for a directory) under the ``aximem-0.1.0/`` root."""
     dist.mkdir(exist_ok=True)
     path = dist / name
     with tarfile.open(path, "w:gz") as archive:
@@ -106,7 +106,7 @@ def test_an_sdist_of_tracked_files_passes(capsys, repo, dist):
 def test_the_files_that_the_build_writes_need_no_tracking(capsys, repo, dist):
     """``PKG-INFO`` and the version file that hatch-vcs writes are in the sdist and never in git."""
     assert {"PKG-INFO", "app/_version.py"} == sdist.GENERATED
-    an_sdist(dist, TRACKED | {"PKG-INFO": b"Name: axmem\n", "app/_version.py": b"version = '0.1.0'\n"})
+    an_sdist(dist, TRACKED | {"PKG-INFO": b"Name: aximem\n", "app/_version.py": b"version = '0.1.0'\n"})
 
     assert check(capsys, repo, dist)[0] == 0
 
@@ -126,7 +126,7 @@ def test_directory_entries_are_not_files_and_are_not_checked(capsys, repo, dist)
 
 def test_a_wheel_next_to_the_sdist_is_not_read(capsys, repo, dist):
     an_sdist(dist, TRACKED)
-    (dist / "axmem-0.1.0-py3-none-any.whl").write_bytes(b"not a zip")
+    (dist / "aximem-0.1.0-py3-none-any.whl").write_bytes(b"not a zip")
 
     assert check(capsys, repo, dist)[0] == 0
 
@@ -218,12 +218,12 @@ def test_a_directory_that_is_not_a_repository_tracks_nothing(capsys, tmp_path, d
 
 def test_two_sdists_are_an_error_that_names_both(repo, dist):
     an_sdist(dist, TRACKED)
-    an_sdist(dist, TRACKED, name="axmem-0.1.1.tar.gz")
+    an_sdist(dist, TRACKED, name="aximem-0.1.1.tar.gz")
 
     with pytest.raises(SystemExit) as raised:
         sdist.main(["--dist", str(dist), "--repo", str(repo)])
 
-    assert raised.value.code == f"ERROR: expected exactly one sdist in {dist}, found: {SDIST_NAME}, axmem-0.1.1.tar.gz"
+    assert raised.value.code == f"ERROR: expected exactly one sdist in {dist}, found: {SDIST_NAME}, aximem-0.1.1.tar.gz"
 
 
 def test_no_sdist_is_an_error(repo, dist):

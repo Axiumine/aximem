@@ -26,7 +26,7 @@ def test_flags_map_to_config_fields():
         "--agent", "claude_code",
         "--model", "sonnet",
         "--effort", "medium",
-        "--skills", "axmem-recall,axmem-remember",
+        "--skills", "aximem-recall,aximem-remember",
         "--timeout", "120",
     ])
 
@@ -34,8 +34,8 @@ def test_flags_map_to_config_fields():
     assert config.agent_type == "claude_code"
     assert config.model == "sonnet"
     assert config.effort == "medium"
-    assert config.skills == ["axmem-remember", "axmem-recall"]
-    assert config.timeout_for("axmem-recall") == 120
+    assert config.skills == ["aximem-remember", "aximem-recall"]
+    assert config.timeout_for("aximem-recall") == 120
 
 
 def test_rebuild_image_flag():

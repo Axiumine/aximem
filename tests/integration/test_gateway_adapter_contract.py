@@ -61,7 +61,7 @@ def gateway_settings(monkeypatch, caplog):
         "GATEWAY_TENANT": "",
         "GATEWAY_BACKEND": "local",
         "GATEWAY_MODEL": "embed-small",
-        "GATEWAY_AGENT_ID": "axmem",
+        "GATEWAY_AGENT_ID": "aximem",
         "GATEWAY_METADATA": "{}",
         "GATEWAY_SUPPORTS_DIMENSIONS": False,
         "EMBEDDING_DIMENSIONS": WIDTH,

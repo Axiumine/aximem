@@ -33,14 +33,14 @@ _INTEGER, _FLOAT, _TEXT, _LIST = 2, 3, 4, 5
 
 @contextlib.contextmanager
 def isolated_settings() -> Iterator[None]:
-    """Import ``app`` as if the machine held no setting of Axmem.
+    """Import ``app`` as if the machine held no setting of Aximem.
 
     ``app.config.settings`` reads the environment, a dotenv file in the working directory and
     the settings file of the user when it is imported. A harness must give the same result on
     every machine, and must neither depend on nor fail because of the configuration of the
     person who runs it.
     """
-    with tempfile.TemporaryDirectory(prefix="axmem-fuzz-") as home:
+    with tempfile.TemporaryDirectory(prefix="aximem-fuzz-") as home:
         clean = {name: os.environ[name] for name in _KEPT if name in os.environ}
         clean.update(HOME=home, XDG_CONFIG_HOME=home, XDG_DATA_HOME=home)
         with mock.patch.dict(os.environ, clean, clear=True), contextlib.chdir(home):

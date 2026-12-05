@@ -43,10 +43,10 @@ DIFFERENCES = [
     ),
     ("publish-${{ github.ref }}", "publish-testpypi-${{ github.ref }}", 1),
     ("gh workflow run publish.yml --ref", "gh workflow run publish-testpypi.yml --ref", 1),
-    ("### axmem ${TAG} to PyPI", "### axmem ${TAG} to TestPyPI (rehearsal, PyPI is not touched)", 1),
+    ("### aximem ${TAG} to PyPI", "### aximem ${TAG} to TestPyPI (rehearsal, PyPI is not touched)", 1),
     ("Leave out the files that PyPI already holds", "Leave out the files that TestPyPI already holds", 1),
     ("${RUNNER_TEMP}/pypi.json", "${RUNNER_TEMP}/testpypi.json", 1),
-    ('"https://pypi.org/pypi/axmem/json"', '"https://test.pypi.org/pypi/axmem/json"', 1),
+    ('"https://pypi.org/pypi/aximem/json"', '"https://test.pypi.org/pypi/aximem/json"', 1),
     ("PyPI could not be asked what it holds", "TestPyPI could not be asked what it holds", 1),
     ("PyPI answered ${code} to the read", "TestPyPI answered ${code} to the read", 1),
     ("guard pypi-missing", "guard testpypi-missing", 1),
@@ -301,8 +301,8 @@ def test_the_files_already_on_testpypi_are_read_from_testpypi_and_the_guard_leav
     run = step["run"]
 
     assert step["id"] == "held"
-    assert re.findall(r"https?://[^\s\"')]+", run) == ["https://test.pypi.org/pypi/axmem/json"]
-    assert 'python3 -m scripts.release.guard testpypi-missing --json "$json" --package axmem' in run
+    assert re.findall(r"https?://[^\s\"')]+", run) == ["https://test.pypi.org/pypi/aximem/json"]
+    assert 'python3 -m scripts.release.guard testpypi-missing --json "$json" --package aximem' in run
     assert "pypi-missing" not in run.replace("testpypi-missing", "")
     assert "--proto =https --proto-redir =https" in run
     assert "skip-existing" not in run
@@ -319,7 +319,7 @@ def test_the_files_that_are_uploaded_are_the_ones_the_verify_job_checked():
 def test_the_summary_says_testpypi_so_that_a_reviewer_cannot_take_it_for_the_upload_to_pypi():
     run = _step("verify", "Summarise what will be published")["run"]
 
-    assert 'echo "### axmem ${TAG} to TestPyPI (rehearsal, PyPI is not touched)"' in run
+    assert 'echo "### aximem ${TAG} to TestPyPI (rehearsal, PyPI is not touched)"' in run
     assert "to PyPI" not in run.replace("to TestPyPI", "")
 
 

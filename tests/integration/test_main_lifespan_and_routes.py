@@ -247,7 +247,7 @@ async def test_the_credential_modes_need_no_loopback_guard(monkeypatch, mode):
 
     served = await _serve_and_capture(monkeypatch, host="0.0.0.0")  # noqa: S104 - a credential mode may bind anywhere
 
-    async with _client(served["app"], host="axmem.example.test") as client:
+    async with _client(served["app"], host="aximem.example.test") as client:
         response = await client.get(PUBLIC_ROUTE, headers={"Origin": "https://app.example"})
 
     assert response.status_code == 200
@@ -285,11 +285,11 @@ def test_the_guard_of_a_server_without_cors_names_no_origin(monkeypatch):
     assert guard.kwargs == {"allowed_origins": [], "allowed_hosts": []}
 
 
-async def test_a_host_named_in_axmem_allowed_hosts_is_served_by_the_credential_free_server(monkeypatch):
+async def test_a_host_named_in_aximem_allowed_hosts_is_served_by_the_credential_free_server(monkeypatch):
     """A client in a container on this machine reaches the server as host.docker.internal."""
     monkeypatch.setattr(settings, "AUTH_MODE", "none")
     monkeypatch.setattr(settings, "CORS_ENABLED", False)
-    monkeypatch.setattr(settings, "AXMEM_ALLOWED_HOSTS", ["host.docker.internal"])
+    monkeypatch.setattr(settings, "AXIMEM_ALLOWED_HOSTS", ["host.docker.internal"])
 
     served = await _serve_and_capture(monkeypatch)
 

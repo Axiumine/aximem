@@ -197,7 +197,7 @@ def test_serve_refuses_one_line_before_it_builds_any_model(empty_cache, hanging_
 async def test_a_command_that_runs_in_process_prints_the_cause_without_the_prefix_of_serve(
     empty_cache, hanging_download, monkeypatch, capsys,
 ):
-    """``axmem memory``, ``axmem call`` and ``axmem tools`` build the runtime themselves and print the cause as it is."""
+    """``aximem memory``, ``aximem call`` and ``aximem tools`` build the runtime themselves and print the cause as it is."""
     monkeypatch.setattr(settings, "TIKTOKEN_LOAD_TIMEOUT_SECONDS", 0.3)
     monkeypatch.setattr(bootstrap, "get_embedding_adapter", lambda: pytest.fail("the embedder was built first"))
     monkeypatch.setattr(bootstrap, "get_reranker_adapter", lambda: pytest.fail("the reranker was built first"))

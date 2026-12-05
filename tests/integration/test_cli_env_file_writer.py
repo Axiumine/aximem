@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""Regression tests for upsert_env_var, the writer behind `axmem auth login`.
+"""Regression tests for upsert_env_var, the writer behind `aximem auth login`.
 
-The user config file (~/.config/axmem/.env) also holds unrelated settings and
+The user config file (~/.config/aximem/.env) also holds unrelated settings and
 secrets, so the writer must read it as UTF-8 like settings does, leave every other
 line untouched, update every duplicate assignment of the key, and never leave a
 truncated file behind when a write fails.
@@ -29,7 +29,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL = (
     "POSTGRES_PASSWORD=s3cret\n"
     "OPENAI_API_KEY=sk-abc\n"
-    "AXMEM_SERVER=http://old:1/mcp\n"
+    "AXIMEM_SERVER=http://old:1/mcp\n"
 )
 
 # Characters str.splitlines() treats as line boundaries but dotenv does not.
@@ -54,7 +54,7 @@ def _leftover_temp_files(directory: Path, keep: str = ".env") -> list[str]:
 
 def _effective_server(dotenv_path: Path) -> str | None:
     # The real Settings class reading only this dotenv file, as the CLI does at startup.
-    return Settings(_env_file=str(dotenv_path)).AXMEM_SERVER
+    return Settings(_env_file=str(dotenv_path)).AXIMEM_SERVER
 
 
 class _ToolListClient:
@@ -85,40 +85,40 @@ def test_unrelated_values_with_unicode_separators_are_preserved(tmp_path, name):
     original = f'API_KEY="abc{sep}def"\nOTHER=1\n'
     env_file.write_bytes(original.encode())
 
-    auth_commands.upsert_env_var(env_file, "AXMEM_SERVER", "https://example.test/mcp")
+    auth_commands.upsert_env_var(env_file, "AXIMEM_SERVER", "https://example.test/mcp")
 
     after = env_file.read_bytes().decode()
-    assert after == original + "AXMEM_SERVER=https://example.test/mcp\n"
+    assert after == original + "AXIMEM_SERVER=https://example.test/mcp\n"
     values = dotenv_values(env_file)
     assert values["API_KEY"] == f"abc{sep}def"
-    assert values["AXMEM_SERVER"] == "https://example.test/mcp"
+    assert values["AXIMEM_SERVER"] == "https://example.test/mcp"
 
 
 def test_crlf_line_endings_of_unrelated_and_replaced_lines_are_kept(tmp_path):
     env_file = tmp_path / ".env"
-    env_file.write_bytes(b"A=1\r\nAXMEM_SERVER=http://old/mcp\r\nB=2\r\n")
+    env_file.write_bytes(b"A=1\r\nAXIMEM_SERVER=http://old/mcp\r\nB=2\r\n")
 
-    auth_commands.upsert_env_var(env_file, "AXMEM_SERVER", "http://new/mcp")
+    auth_commands.upsert_env_var(env_file, "AXIMEM_SERVER", "http://new/mcp")
 
-    assert env_file.read_bytes() == b"A=1\r\nAXMEM_SERVER=http://new/mcp\r\nB=2\r\n"
+    assert env_file.read_bytes() == b"A=1\r\nAXIMEM_SERVER=http://new/mcp\r\nB=2\r\n"
 
 
 def test_appended_line_follows_the_crlf_endings_of_the_file(tmp_path):
     env_file = tmp_path / ".env"
     env_file.write_bytes(b"A=1\r\nB=2\r\n")
 
-    auth_commands.upsert_env_var(env_file, "AXMEM_SERVER", "http://new/mcp")
+    auth_commands.upsert_env_var(env_file, "AXIMEM_SERVER", "http://new/mcp")
 
-    assert env_file.read_bytes() == b"A=1\r\nB=2\r\nAXMEM_SERVER=http://new/mcp\r\n"
+    assert env_file.read_bytes() == b"A=1\r\nB=2\r\nAXIMEM_SERVER=http://new/mcp\r\n"
 
 
 def test_file_without_trailing_newline_gets_one(tmp_path):
     env_file = tmp_path / ".env"
     env_file.write_bytes(b"A=1")
 
-    auth_commands.upsert_env_var(env_file, "AXMEM_SERVER", "http://new/mcp")
+    auth_commands.upsert_env_var(env_file, "AXIMEM_SERVER", "http://new/mcp")
 
-    assert env_file.read_bytes() == b"A=1\nAXMEM_SERVER=http://new/mcp\n"
+    assert env_file.read_bytes() == b"A=1\nAXIMEM_SERVER=http://new/mcp\n"
 
 
 # =============================================================================
@@ -126,24 +126,24 @@ def test_file_without_trailing_newline_gets_one(tmp_path):
 # =============================================================================
 
 DUPLICATED = (
-    "AXMEM_SERVER=http://old/mcp\n"
+    "AXIMEM_SERVER=http://old/mcp\n"
     "FOO=1\n"
-    "AXMEM_SERVER=http://older/mcp\n"
+    "AXIMEM_SERVER=http://older/mcp\n"
 )
 
 
 def test_upsert_updates_every_duplicate_so_the_new_value_is_effective(tmp_path, monkeypatch):
-    monkeypatch.delenv("AXMEM_SERVER", raising=False)
+    monkeypatch.delenv("AXIMEM_SERVER", raising=False)
     env_file = tmp_path / ".env"
     env_file.write_text(DUPLICATED)
     assert _effective_server(env_file) == "http://older/mcp"  # the last duplicate wins
 
-    auth_commands.upsert_env_var(env_file, "AXMEM_SERVER", "http://new:8020/mcp")
+    auth_commands.upsert_env_var(env_file, "AXIMEM_SERVER", "http://new:8020/mcp")
 
     assert env_file.read_text() == (
-        "AXMEM_SERVER=http://new:8020/mcp\n"
+        "AXIMEM_SERVER=http://new:8020/mcp\n"
         "FOO=1\n"
-        "AXMEM_SERVER=http://new:8020/mcp\n"
+        "AXIMEM_SERVER=http://new:8020/mcp\n"
     )
     assert _effective_server(env_file) == "http://new:8020/mcp"
 
@@ -153,7 +153,7 @@ async def test_login_with_duplicate_server_lines_makes_the_new_server_effective(
     monkeypatch,
     capsys,
 ):
-    monkeypatch.delenv("AXMEM_SERVER", raising=False)
+    monkeypatch.delenv("AXIMEM_SERVER", raising=False)
     env_file = tmp_path / ".env"
     env_file.write_text(DUPLICATED)
 
@@ -186,9 +186,9 @@ def test_utf8_dotenv_survives_upsert_under_simulated_cp1252_locale(tmp_path, mon
     env_file = tmp_path / ".env"
     env_file.write_bytes(UTF8_CONTENT)
 
-    auth_commands.upsert_env_var(env_file, "AXMEM_SERVER", "https://x/mcp")
+    auth_commands.upsert_env_var(env_file, "AXIMEM_SERVER", "https://x/mcp")
 
-    assert env_file.read_bytes() == UTF8_CONTENT + b"AXMEM_SERVER=https://x/mcp\n"
+    assert env_file.read_bytes() == UTF8_CONTENT + b"AXIMEM_SERVER=https://x/mcp\n"
 
 
 def _run_in_legacy_locale(code: str, *args: Path, cwd: Path) -> subprocess.CompletedProcess:
@@ -218,7 +218,7 @@ def test_utf8_dotenv_and_utf8_server_survive_upsert_under_a_real_ascii_locale(tm
         sys.path.insert(0, sys.argv[1])
         from app.routes.cli.auth_commands import upsert_env_var
 
-        upsert_env_var(Path(sys.argv[2]), "AXMEM_SERVER", "https://b\\u00fccher.example/mcp")
+        upsert_env_var(Path(sys.argv[2]), "AXIMEM_SERVER", "https://b\\u00fccher.example/mcp")
         """,
     )
 
@@ -226,7 +226,7 @@ def test_utf8_dotenv_and_utf8_server_survive_upsert_under_a_real_ascii_locale(tm
 
     assert proc.returncode == 0, proc.stderr
     assert env_file.read_bytes() == (
-        UTF8_CONTENT + "AXMEM_SERVER=https://bücher.example/mcp\n".encode()
+        UTF8_CONTENT + "AXIMEM_SERVER=https://bücher.example/mcp\n".encode()
     )
 
 
@@ -241,7 +241,7 @@ def test_unencodable_value_leaves_the_original_file_untouched(tmp_path):
 
     with pytest.raises(UnicodeEncodeError):
         # A lone surrogate (e.g. from an undecodable argv byte) cannot be encoded.
-        auth_commands.upsert_env_var(env_file, "AXMEM_SERVER", "http://bad\udcff.example/mcp")
+        auth_commands.upsert_env_var(env_file, "AXIMEM_SERVER", "http://bad\udcff.example/mcp")
 
     assert env_file.read_text(encoding="utf-8") == ORIGINAL
     assert _leftover_temp_files(tmp_path) == []
@@ -251,7 +251,7 @@ def test_unencodable_value_does_not_create_a_missing_file(tmp_path):
     env_file = tmp_path / "config" / ".env"
 
     with pytest.raises(UnicodeEncodeError):
-        auth_commands.upsert_env_var(env_file, "AXMEM_SERVER", "http://bad\udcff.example/mcp")
+        auth_commands.upsert_env_var(env_file, "AXIMEM_SERVER", "http://bad\udcff.example/mcp")
 
     assert not env_file.exists()
 
@@ -266,7 +266,7 @@ def test_disk_full_while_writing_leaves_original_and_no_temp_file(tmp_path, monk
     monkeypatch.setattr(os, "fsync", disk_full)
 
     with pytest.raises(OSError, match="No space left"):
-        auth_commands.upsert_env_var(env_file, "AXMEM_SERVER", "http://new:2/mcp")
+        auth_commands.upsert_env_var(env_file, "AXIMEM_SERVER", "http://new:2/mcp")
 
     assert env_file.read_text(encoding="utf-8") == ORIGINAL
     assert _leftover_temp_files(tmp_path) == []
@@ -282,7 +282,7 @@ def test_failure_replacing_the_file_leaves_original_and_no_temp_file(tmp_path, m
     monkeypatch.setattr(os, "replace", replace_denied)
 
     with pytest.raises(PermissionError):
-        auth_commands.upsert_env_var(env_file, "AXMEM_SERVER", "http://new:2/mcp")
+        auth_commands.upsert_env_var(env_file, "AXIMEM_SERVER", "http://new:2/mcp")
 
     assert env_file.read_text(encoding="utf-8") == ORIGINAL
     assert _leftover_temp_files(tmp_path) == []
@@ -292,7 +292,7 @@ def test_successful_write_leaves_no_temp_file(tmp_path):
     env_file = tmp_path / ".env"
     env_file.write_text(ORIGINAL, encoding="utf-8")
 
-    auth_commands.upsert_env_var(env_file, "AXMEM_SERVER", "http://new:2/mcp")
+    auth_commands.upsert_env_var(env_file, "AXIMEM_SERVER", "http://new:2/mcp")
 
     assert _leftover_temp_files(tmp_path) == []
 
@@ -308,7 +308,7 @@ posix_only = pytest.mark.skipif(os.name != "posix", reason="POSIX file modes and
 def test_new_file_is_private_to_the_user(tmp_path):
     env_file = tmp_path / "config" / ".env"
 
-    auth_commands.upsert_env_var(env_file, "AXMEM_SERVER", "http://new:2/mcp")
+    auth_commands.upsert_env_var(env_file, "AXIMEM_SERVER", "http://new:2/mcp")
 
     assert stat.S_IMODE(env_file.stat().st_mode) == 0o600
 
@@ -320,7 +320,7 @@ def test_existing_file_keeps_its_permissions(tmp_path, mode):
     env_file.write_text(ORIGINAL, encoding="utf-8")
     env_file.chmod(mode)
 
-    auth_commands.upsert_env_var(env_file, "AXMEM_SERVER", "http://new:2/mcp")
+    auth_commands.upsert_env_var(env_file, "AXIMEM_SERVER", "http://new:2/mcp")
 
     assert stat.S_IMODE(env_file.stat().st_mode) == mode
 
@@ -333,7 +333,7 @@ def test_read_only_env_file_is_not_silently_replaced(tmp_path):
     env_file.chmod(0o400)
 
     with pytest.raises(PermissionError):
-        auth_commands.upsert_env_var(env_file, "AXMEM_SERVER", "http://new:2/mcp")
+        auth_commands.upsert_env_var(env_file, "AXIMEM_SERVER", "http://new:2/mcp")
 
     assert env_file.read_text(encoding="utf-8") == ORIGINAL
     assert stat.S_IMODE(env_file.stat().st_mode) == 0o400
@@ -344,17 +344,17 @@ def test_read_only_env_file_is_not_silently_replaced(tmp_path):
 def test_symlinked_env_file_stays_a_symlink_and_updates_its_target(tmp_path):
     dotfiles = tmp_path / "dotfiles"
     dotfiles.mkdir()
-    target = dotfiles / "axmem.env"
+    target = dotfiles / "aximem.env"
     target.write_text(ORIGINAL, encoding="utf-8")
     config = tmp_path / "config"
     config.mkdir()
     link = config / ".env"
     link.symlink_to(target)
 
-    auth_commands.upsert_env_var(link, "AXMEM_SERVER", "http://new:2/mcp")
+    auth_commands.upsert_env_var(link, "AXIMEM_SERVER", "http://new:2/mcp")
 
     assert link.is_symlink()
     assert target.read_text(encoding="utf-8") == (
-        "POSTGRES_PASSWORD=s3cret\nOPENAI_API_KEY=sk-abc\nAXMEM_SERVER=http://new:2/mcp\n"
+        "POSTGRES_PASSWORD=s3cret\nOPENAI_API_KEY=sk-abc\nAXIMEM_SERVER=http://new:2/mcp\n"
     )
-    assert sorted(p.name for p in dotfiles.iterdir()) == ["axmem.env"]
+    assert sorted(p.name for p in dotfiles.iterdir()) == ["aximem.env"]

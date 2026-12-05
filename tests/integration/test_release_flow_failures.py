@@ -20,7 +20,7 @@ from tests.release_support.script import run_functions
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 
-SDIST = "axmem-1.2.3.tar.gz"
+SDIST = "aximem-1.2.3.tar.gz"
 URL = f"https://files.pythonhosted.org/packages/{SDIST}"
 
 
@@ -41,7 +41,7 @@ def _environment(repo: Path, tmp_path: Path, **more: str) -> dict[str, str]:
         "RF_NET_TIMEOUT_S": "20",
         "TAG": "v1.2.3",
         "VERSION": "1.2.3",
-        "PKG": "axmem",
+        "PKG": "aximem",
         "PUBLISH_WORKFLOW": "publish.yml",
         "PYPI_FILES_HOST": "files.pythonhosted.org",
         "RF_TMP": str(tmp_path / "rf"),

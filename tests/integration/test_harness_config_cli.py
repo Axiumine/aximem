@@ -39,8 +39,8 @@ def test_cli_timeout_applies_to_every_skill_including_encode_repo(seconds):
     config = config_from_argv(["--timeout", str(seconds)])
 
     # Assert
-    assert config.timeout_for("axmem-recall") == seconds
-    assert config.timeout_for("axmem-encode-repo") == seconds
+    assert config.timeout_for("aximem-recall") == seconds
+    assert config.timeout_for("aximem-encode-repo") == seconds
 
 
 def test_env_timeout_applies_to_encode_repo(monkeypatch):
@@ -51,13 +51,13 @@ def test_env_timeout_applies_to_encode_repo(monkeypatch):
     config = HarnessConfig()
 
     # Assert
-    assert config.timeout_for("axmem-encode-repo") == 3000
+    assert config.timeout_for("aximem-encode-repo") == 3000
 
 
 def test_in_container_wrapper_receives_the_cli_timeout_for_encode_repo():
     # Act
     config = config_from_argv(["--timeout", "60"])
-    cmd = exec_command(config.timeout_for("axmem-encode-repo"), "axmem-encode-repo")
+    cmd = exec_command(config.timeout_for("aximem-encode-repo"), "aximem-encode-repo")
 
     # Assert
     assert cmd[:3] == ["timeout", "--kill-after=30s", "60"]
@@ -68,17 +68,17 @@ def test_encode_repo_keeps_its_longer_default_when_no_timeout_is_given():
     config = config_from_argv([])
 
     # Assert
-    assert config.timeout_for("axmem-recall") == 900
-    assert config.timeout_for("axmem-encode-repo") == 1800
+    assert config.timeout_for("aximem-recall") == 900
+    assert config.timeout_for("aximem-encode-repo") == 1800
 
 
 def test_explicit_per_skill_timeout_still_beats_the_global_timeout():
     # Act
-    config = HarnessConfig(skill_timeout=600, skill_timeouts={"axmem-encode-repo": 1200})
+    config = HarnessConfig(skill_timeout=600, skill_timeouts={"aximem-encode-repo": 1200})
 
     # Assert
-    assert config.timeout_for("axmem-encode-repo") == 1200
-    assert config.timeout_for("axmem-recall") == 600
+    assert config.timeout_for("aximem-encode-repo") == 1200
+    assert config.timeout_for("aximem-recall") == 600
 
 
 # --- the OS-level guard is never disabled -----------------------------------------
@@ -103,7 +103,7 @@ def test_env_timeout_below_one_second_is_rejected(monkeypatch):
 def test_per_skill_timeout_below_one_second_is_rejected():
     # Act / Assert
     with pytest.raises(ValidationError, match="skill_timeouts"):
-        HarnessConfig(skill_timeouts={"axmem-encode-repo": 0})
+        HarnessConfig(skill_timeouts={"aximem-encode-repo": 0})
 
 
 def test_one_second_timeout_is_accepted():
@@ -111,7 +111,7 @@ def test_one_second_timeout_is_accepted():
     config = config_from_argv(["--timeout", "1"])
 
     # Assert
-    assert config.timeout_for("axmem-recall") == 1
+    assert config.timeout_for("aximem-recall") == 1
 
 
 @pytest.mark.parametrize(
@@ -120,7 +120,7 @@ def test_one_second_timeout_is_accepted():
 )
 def test_exec_command_never_hands_gnu_timeout_a_zero_or_shorter_limit(timeout, expected):
     # Act
-    cmd = exec_command(timeout, "axmem-recall")
+    cmd = exec_command(timeout, "aximem-recall")
 
     # Assert: rounded up, so the in-container limit is never below what was asked for
     assert cmd[:3] == ["timeout", "--kill-after=30s", expected]
@@ -131,51 +131,51 @@ def test_exec_command_never_hands_gnu_timeout_a_zero_or_shorter_limit(timeout, e
 
 def test_spaces_around_commas_in_skills_flag_are_trimmed():
     # Act
-    config = config_from_argv(["--skills", "axmem-recall, axmem-explore"])
+    config = config_from_argv(["--skills", "aximem-recall, aximem-explore"])
 
     # Assert
-    assert config.skills == ["axmem-recall", "axmem-explore"]
+    assert config.skills == ["aximem-recall", "aximem-explore"]
 
 
 def test_trailing_and_doubled_commas_in_skills_flag_are_tolerated():
     # Act
-    config = config_from_argv(["--skills", "axmem-recall,,axmem-remember,"])
+    config = config_from_argv(["--skills", "aximem-recall,,aximem-remember,"])
 
     # Assert
-    assert config.skills == ["axmem-remember", "axmem-recall"]
+    assert config.skills == ["aximem-remember", "aximem-recall"]
 
 
 def test_env_skills_accepts_the_same_comma_syntax_as_the_flag(monkeypatch):
     # Arrange
-    monkeypatch.setenv("TEST_HARNESS_SKILLS", "axmem-recall, axmem-explore")
+    monkeypatch.setenv("TEST_HARNESS_SKILLS", "aximem-recall, aximem-explore")
 
     # Act
     config = HarnessConfig()
 
     # Assert
-    assert config.skills == ["axmem-recall", "axmem-explore"]
+    assert config.skills == ["aximem-recall", "aximem-explore"]
 
 
 def test_env_skills_json_list_is_still_accepted(monkeypatch):
     # Arrange: the only spelling that worked before comma syntax was supported
-    monkeypatch.setenv("TEST_HARNESS_SKILLS", '["axmem-recall"]')
+    monkeypatch.setenv("TEST_HARNESS_SKILLS", '["aximem-recall"]')
 
     # Act
     config = HarnessConfig()
 
     # Assert
-    assert config.skills == ["axmem-recall"]
+    assert config.skills == ["aximem-recall"]
 
 
 def test_flag_skills_beat_env_skills(monkeypatch):
     # Arrange
-    monkeypatch.setenv("TEST_HARNESS_SKILLS", "axmem-explore")
+    monkeypatch.setenv("TEST_HARNESS_SKILLS", "aximem-explore")
 
     # Act
-    config = config_from_argv(["--skills", "axmem-recall"])
+    config = config_from_argv(["--skills", "aximem-recall"])
 
     # Assert
-    assert config.skills == ["axmem-recall"]
+    assert config.skills == ["aximem-recall"]
 
 
 @pytest.mark.parametrize("raw", ["", " ", ",", " , ,"])
@@ -217,7 +217,7 @@ def never_runs_walkthrough(monkeypatch):
 @pytest.mark.parametrize(
     ("argv", "fragment"),
     [
-        (["--skills", "axmem-teleport"], "axmem-teleport"),
+        (["--skills", "aximem-teleport"], "aximem-teleport"),
         (["--skills", ""], "no skills selected"),
         (["--timeout", "0"], "skill_timeout"),
     ],
@@ -260,22 +260,22 @@ def test_valid_configuration_still_runs_and_returns_the_walkthrough_exit_code(mo
     monkeypatch.setattr(harness_main, "_run", _fake_run)
 
     # Act
-    exit_code = main(["--skills", "axmem-recall, axmem-explore", "--timeout", "120"])
+    exit_code = main(["--skills", "aximem-recall, aximem-explore", "--timeout", "120"])
 
     # Assert: 1 is still "partial UAT", passed through untouched
     assert exit_code == 1
-    assert seen[0].skills == ["axmem-recall", "axmem-explore"]
-    assert seen[0].timeout_for("axmem-encode-repo") == 120
+    assert seen[0].skills == ["aximem-recall", "aximem-explore"]
+    assert seen[0].timeout_for("aximem-encode-repo") == 120
 
 
 def test_module_entrypoint_exits_2_without_traceback_for_unknown_skill():
     # Act: only an invalid config, so nothing is booted (no docker, no server)
     proc = subprocess.run(
-        [sys.executable, "-m", "test_harness", "--skills", "axmem-teleport"],
+        [sys.executable, "-m", "test_harness", "--skills", "aximem-teleport"],
         cwd=_REPO_ROOT, capture_output=True, text=True, timeout=60, check=False,
     )
 
     # Assert
     assert proc.returncode == 2
-    assert "axmem-teleport" in proc.stderr
+    assert "aximem-teleport" in proc.stderr
     assert "Traceback" not in proc.stderr

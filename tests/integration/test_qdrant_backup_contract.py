@@ -27,7 +27,7 @@ from app.repositories.qdrant.backup import MANIFEST, QdrantBackupAdapter
 from app.repositories.qdrant.client import SNAPSHOT_TIMEOUT_SECONDS
 from app.repositories.qdrant.schema import CollectionNames
 
-NAMES = CollectionNames("axmem")
+NAMES = CollectionNames("aximem")
 MEMORIES = f"{NAMES.live}_20260101t000000abcd"
 BODY = bytes(range(256)) * 12  # 3072 bytes, so that a chunk of 1000 bytes is read four times
 TIMESTAMP = "20260101t000000"
@@ -129,7 +129,7 @@ def entries(nodes: int = 1) -> list[dict[str, Any]]:
 
 
 def backup_set(tmp_path, files: list[dict[str, Any]]):
-    directory = tmp_path / "axmem-backup-test"
+    directory = tmp_path / "aximem-backup-test"
     directory.mkdir()
     for entry in files:
         (directory / entry["file"]).write_bytes(BODY)
@@ -161,7 +161,7 @@ async def test_a_backup_is_a_private_directory_of_private_snapshot_files_and_a_m
 
     result = await QdrantBackupAdapter(pool, schema=LiveSchema()).create_backup(TIMESTAMP)
 
-    directory = backups / f"axmem-backup-{TIMESTAMP}"
+    directory = backups / f"aximem-backup-{TIMESTAMP}"
     names = ["node1-memories.snapshot", "node1-links.snapshot", "node2-memories.snapshot", "node2-links.snapshot"]
     assert result.directory == directory
     assert result.files == [directory / name for name in names]
@@ -182,7 +182,7 @@ async def test_the_manifest_of_a_backup_names_each_file_by_node_collection_check
 
     await QdrantBackupAdapter(pool, schema=LiveSchema()).create_backup(TIMESTAMP)
 
-    text = (backups / f"axmem-backup-{TIMESTAMP}" / MANIFEST).read_text(encoding="utf-8")
+    text = (backups / f"aximem-backup-{TIMESTAMP}" / MANIFEST).read_text(encoding="utf-8")
     assert text == f"""{{
   "created": "{TIMESTAMP}",
   "files": [
@@ -215,7 +215,7 @@ async def test_a_backup_that_was_made_is_logged_with_its_directory_and_the_numbe
 
     [record] = records_of(caplog, "Qdrant backup created")
     assert (record.backup_path, record.files, record.levelno) == (
-        str(backups / f"axmem-backup-{TIMESTAMP}"), 4, logging.INFO,
+        str(backups / f"aximem-backup-{TIMESTAMP}"), 4, logging.INFO,
     )
 
 
@@ -232,7 +232,7 @@ async def test_a_failed_backup_removes_its_directory_without_failing_on_what_it_
     with pytest.raises(httpx.HTTPStatusError):
         await QdrantBackupAdapter(ServingPool(status=500), schema=LiveSchema()).create_backup(TIMESTAMP)
 
-    directory = backups / f"axmem-backup-{TIMESTAMP}"
+    directory = backups / f"aximem-backup-{TIMESTAMP}"
     assert removed == [(directory, {"ignore_errors": True})]
     assert not directory.exists()
 
@@ -501,7 +501,7 @@ def second_entry(document: dict[str, Any]) -> dict[str, Any]:
             lambda document: second_entry(document).update(collection="other_links"),
             (
                 "The manifest names the 'links' collection 'other_links', which does not belong to this deployment "
-                "(QDRANT_COLLECTION_PREFIX='axmem'): refusing to restore it"
+                "(QDRANT_COLLECTION_PREFIX='aximem'): refusing to restore it"
             ),
         ),
         (

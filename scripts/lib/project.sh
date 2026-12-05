@@ -7,7 +7,7 @@
 #   source "$(dirname "${BASH_SOURCE[0]}")/project.sh"
 
 # ── Package identity ──────────────────────────────────────────────────────────
-PKG="axmem"                       # dist name (PEP 503)
+PKG="aximem"                       # dist name (PEP 503)
 
 # ── Where a release goes ──────────────────────────────────────────────────────
 # The git remote that holds the repository's `main`: releases are pushed, tagged and checked there.

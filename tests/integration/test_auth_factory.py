@@ -197,7 +197,7 @@ def test_build_jwt_missing_both_key_sources(mock_settings):
 def test_build_introspection_provider(mock_introspection, mock_settings):
     """Introspection factory passes correct settings including cache params and the audience"""
     mock_settings.AUTH_MODE = "introspection"
-    mock_settings.FASTMCP_SERVER_AUTH_INTROSPECTION_AUDIENCE = " axmem-api "
+    mock_settings.FASTMCP_SERVER_AUTH_INTROSPECTION_AUDIENCE = " aximem-api "
     mock_settings.FASTMCP_SERVER_AUTH_INTROSPECTION_URL = "https://auth.example.com/introspect"
     mock_settings.FASTMCP_SERVER_AUTH_INTROSPECTION_CLIENT_ID = "intro-client"
     mock_settings.FASTMCP_SERVER_AUTH_INTROSPECTION_CLIENT_SECRET = "intro-secret"
@@ -209,7 +209,7 @@ def test_build_introspection_provider(mock_introspection, mock_settings):
     result = build_auth_provider()
 
     mock_introspection.assert_called_once_with(
-        audience="axmem-api",
+        audience="aximem-api",
         introspection_url="https://auth.example.com/introspect",
         client_id="intro-client",
         client_secret="intro-secret",

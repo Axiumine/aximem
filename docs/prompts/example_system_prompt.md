@@ -1,4 +1,4 @@
-# Axmem Memory System
+# Aximem Memory System
 
 ## When to Create Memories
 Create for: decisions, preferences, patterns, technical solutions, project context.

@@ -7,7 +7,7 @@
 on the real ``uv.lock`` of this checkout (``uv export --frozen`` reads the lock and no index), so a uv whose output changes
 fails here before it fails a tag run, and hold the document to what the control asks: CycloneDX 1.5, one component with a
 name, a version and a purl for each package the lock reaches from the wheel's dependencies and none for the ``dev`` group, the
-root component Axmem with the version of the release, a graph whose every reference exists, and the same bytes from the same
+root component Aximem with the version of the release, a graph whose every reference exists, and the same bytes from the same
 lock, version and epoch. The checker is shown to refuse each way a document can be wrong, the walk of the lock is run on small
 locks of every shape it meets, and the gate (``scripts/quality/sbom.py``) is run on this checkout and on generators that break.
 
@@ -84,15 +84,15 @@ def test_it_is_cyclonedx_1_5_with_a_serial_number_and_the_time_of_the_epoch(made
     assert made["metadata"]["tools"][0]["name"] == "uv"
 
 
-def test_the_root_component_is_axmem_at_the_version_of_the_release(made):
+def test_the_root_component_is_aximem_at_the_version_of_the_release(made):
     root = made["metadata"]["component"]
 
-    assert (root["name"], root["version"], root["purl"]) == ("axmem", VERSION, f"pkg:pypi/axmem@{VERSION}")
-    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["name"] == "axmem"
+    assert (root["name"], root["version"], root["purl"]) == ("aximem", VERSION, f"pkg:pypi/aximem@{VERSION}")
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["name"] == "aximem"
 
 
 def test_it_has_a_component_with_a_name_a_version_and_a_purl_for_each_locked_runtime_package_and_for_nothing_else(made):
-    expected, _ = sbom.runtime_packages(lock(), "axmem")
+    expected, _ = sbom.runtime_packages(lock(), "aximem")
     found = {(sbom.norm(c["name"]), c["version"]) for c in made["components"]}
 
     assert found == expected
@@ -185,11 +185,11 @@ def _unknown_ref(document):
 
 def _root_on_a_group_member(document):
     ref = _component(document, "pyyaml")["bom-ref"]
-    next(e for e in document["dependencies"] if e["ref"] == "axmem-1")["dependsOn"].append(ref)
+    next(e for e in document["dependencies"] if e["ref"] == "aximem-1")["dependsOn"].append(ref)
 
 
 def _root_without_a_dependency(document):
-    next(e for e in document["dependencies"] if e["ref"] == "axmem-1")["dependsOn"].pop()
+    next(e for e in document["dependencies"] if e["ref"] == "aximem-1")["dependsOn"].pop()
 
 
 def _dependencies_not_a_list(document):
@@ -213,7 +213,7 @@ def _root_version(document):
 
 
 def _root_purl(document):
-    document["metadata"]["component"]["purl"] = "pkg:pypi/axmem@9.9.9"
+    document["metadata"]["component"]["purl"] = "pkg:pypi/aximem@9.9.9"
 
 
 def _bom_format(document):
@@ -251,9 +251,9 @@ def _timestamp(document):
         (_dependencies_not_a_list, "dependencies is not a list"),
         (_components_not_a_list, "components is not a list"),
         (_no_root, "metadata.component, the project itself, is missing"),
-        (_root_of_another_name, "the root component is 'forgetful', not 'axmem'"),
+        (_root_of_another_name, "the root component is 'forgetful', not 'aximem'"),
         (_root_version, "the root component has version '9.9.9', not '1.2.3'"),
-        (_root_purl, "the root component has purl pkg:pypi/axmem@9.9.9"),
+        (_root_purl, "the root component has purl pkg:pypi/aximem@9.9.9"),
         (_bom_format, "bomFormat is 'SPDX', not 'CycloneDX'"),
         (_spec_version, "specVersion is '1.4', not '1.5'"),
         (_document_version, "version is 0, not a number from 1"),
@@ -430,18 +430,18 @@ def _generate(out: Path) -> int:
 
 
 def test_generate_writes_the_file_that_verify_accepts(tmp_path, capsys):
-    out = tmp_path / f"axmem-{VERSION}.cdx.json"
+    out = tmp_path / f"aximem-{VERSION}.cdx.json"
 
     assert _generate(out) == 0
-    assert "components, axmem 1.2.3, CycloneDX 1.5" in capsys.readouterr().out
+    assert "components, aximem 1.2.3, CycloneDX 1.5" in capsys.readouterr().out
     assert sbom.main(["verify", str(out), "--version", VERSION]) == 0
-    assert "is a CycloneDX 1.5 SBOM of axmem 1.2.3 and its lock" in capsys.readouterr().out
+    assert "is a CycloneDX 1.5 SBOM of aximem 1.2.3 and its lock" in capsys.readouterr().out
     assert out.read_bytes() == sbom.render(sbom.build(ROOT, VERSION, EPOCH)).encode()
     assert out.read_bytes().endswith(b"}\n")
 
 
 def test_verify_refuses_a_file_that_was_changed_after_it_was_made(tmp_path, capsys):
-    out = tmp_path / "axmem.cdx.json"
+    out = tmp_path / "aximem.cdx.json"
     _generate(out)
     changed = json.loads(out.read_text(encoding="utf-8"))
     changed["components"].pop(0)
@@ -461,7 +461,7 @@ def test_verify_refuses_a_file_that_is_not_json_and_a_file_that_is_missing(tmp_p
 
 
 def test_generate_refuses_a_name_the_release_guard_would_not_take_for_an_sbom(tmp_path, capsys):
-    out = tmp_path / "axmem-1.2.3.json"
+    out = tmp_path / "aximem-1.2.3.json"
 
     assert _generate(out) == 1
     assert "does not end with .cdx.json, which the guard looks for" in capsys.readouterr().err

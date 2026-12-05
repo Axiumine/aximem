@@ -127,7 +127,7 @@ async def test_an_export_is_a_header_then_the_memories_by_id_then_the_links_by_i
 
     header, *body = path.read_text(encoding="utf-8").splitlines()
     memory_lines, link_lines = body[:4], body[4:]
-    assert header.startswith('{"kind":"header","format":"axmem-export","version":1,"created":"')
+    assert header.startswith('{"kind":"header","format":"aximem-export","version":1,"created":"')
     assert before <= datetime.fromisoformat(json.loads(header)["created"]) <= datetime.now(UTC)
     assert [json.loads(line)["memory"]["id"] for line in memory_lines] == sorted(str(item.id) for item in (first, second, third, accented))
     expected_links = sorted((link_id(first_tenant, first.id, other.id), other) for other in (second, third))
@@ -275,11 +275,11 @@ async def test_the_times_of_an_export_and_of_an_import_are_taken_in_utc(world, t
 @pytest.mark.parametrize(
     ("first_line", "message"),
     [
-        ("this is not json", "The file is not an Axmem export: its first line is not JSON"),
-        ("", "The file is not an Axmem export: its first line is not JSON"),
-        ('["a list"]', "The file is not an Axmem export: the header names another format"),
-        ('{"format": "other", "version": 1}', "The file is not an Axmem export: the header names another format"),
-        ('{"version": 1}', "The file is not an Axmem export: the header names another format"),
+        ("this is not json", "The file is not an Aximem export: its first line is not JSON"),
+        ("", "The file is not an Aximem export: its first line is not JSON"),
+        ('["a list"]', "The file is not an Aximem export: the header names another format"),
+        ('{"format": "other", "version": 1}', "The file is not an Aximem export: the header names another format"),
+        ('{"version": 1}', "The file is not an Aximem export: the header names another format"),
         (json.dumps({"format": FORMAT, "version": 2}), "Export format version 2 is not supported (expected 1)"),
         (json.dumps({"format": FORMAT}), "Export format version None is not supported (expected 1)"),
     ],

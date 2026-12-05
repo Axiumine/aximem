@@ -38,10 +38,10 @@ def test_the_host_of_a_request_loses_only_its_trailing_dot_when_it_is_compared_w
             stripped.append(chars)
             return Name(super().rstrip(chars))
 
-    monkeypatch.setattr(loopback_guard, "_hostname", lambda url: Name("Axmem.Example."))
-    scope = {"type": "http", "headers": [(b"host", b"Axmem.Example.:8020")]}
+    monkeypatch.setattr(loopback_guard, "_hostname", lambda url: Name("Aximem.Example."))
+    scope = {"type": "http", "headers": [(b"host", b"Aximem.Example.:8020")]}
 
-    assert refusal_for(scope, allowed_hosts=frozenset({"axmem.example"})) is None
+    assert refusal_for(scope, allowed_hosts=frozenset({"aximem.example"})) is None
     assert stripped == [".", "."]  # once to ask whether the name is a loopback name, once to compare it with the named hosts
 
 
@@ -62,7 +62,7 @@ def test_the_stderr_handler_is_made_for_sys_stderr_and_is_handed_that_stream(mon
     assert handler.stream is sys.stderr
 
 
-def test_the_server_of_a_context_is_narrowed_to_the_axmem_server_by_a_cast_and_is_handed_back_as_it_is(monkeypatch):
+def test_the_server_of_a_context_is_narrowed_to_the_aximem_server_by_a_cast_and_is_handed_back_as_it_is(monkeypatch):
     casts = []
 
     def cast(target, value):
@@ -73,7 +73,7 @@ def test_the_server_of_a_context_is_narrowed_to_the_axmem_server_by_a_cast_and_i
     mcp = SimpleNamespace(name="the server of the context")
 
     assert server_state.server_of(SimpleNamespace(fastmcp=mcp)) is mcp
-    assert casts == [("AxmemMCP", mcp)]
+    assert casts == [("AximemMCP", mcp)]
 
 
 def test_the_default_format_of_configure_logging_is_checked_as_console_and_not_changed_in_case(monkeypatch):

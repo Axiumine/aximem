@@ -22,7 +22,7 @@ from app.middleware.token_verifiers import (
 from tests.jwt_support import sign_rs256
 
 ISSUER = "https://idp.example.test"
-AUDIENCE = "axmem-api"
+AUDIENCE = "aximem-api"
 
 
 @pytest.fixture(scope="module")
@@ -102,7 +102,7 @@ def _introspection(documents: dict[str, dict], audience: str | None = AUDIENCE, 
     verifier = AudienceIntrospectionVerifier(
         audience=audience,
         introspection_url="https://idp.example.test/introspect",
-        client_id="axmem",
+        client_id="aximem",
         client_secret="secret",
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(server)),
         **options,
@@ -111,7 +111,7 @@ def _introspection(documents: dict[str, dict], audience: str | None = AUDIENCE, 
 
 
 def _active(**claims) -> dict:
-    return {"active": True, "sub": "alice", "client_id": "axmem-client", **claims}
+    return {"active": True, "sub": "alice", "client_id": "aximem-client", **claims}
 
 
 @pytest.mark.parametrize("aud", [AUDIENCE, [AUDIENCE], ["another-application", AUDIENCE]])
@@ -183,7 +183,7 @@ async def test_the_request_to_the_authorization_server_carries_the_token():
     verifier = AudienceIntrospectionVerifier(
         audience=AUDIENCE,
         introspection_url="https://idp.example.test/introspect",
-        client_id="axmem",
+        client_id="aximem",
         client_secret="secret",
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
@@ -193,14 +193,14 @@ async def test_the_request_to_the_authorization_server_carries_the_token():
 
 
 @pytest.mark.parametrize(("claim", "audience", "matches"), [
-    ("axmem-api", "axmem-api", True),
-    ("axmem-api", "other", False),
-    (["a", "axmem-api"], "axmem-api", True),
-    (["a", "b"], "axmem-api", False),
-    ([], "axmem-api", False),
-    (None, "axmem-api", False),
-    (7, "axmem-api", False),
-    ({"axmem-api": True}, "axmem-api", False),
+    ("aximem-api", "aximem-api", True),
+    ("aximem-api", "other", False),
+    (["a", "aximem-api"], "aximem-api", True),
+    (["a", "b"], "aximem-api", False),
+    ([], "aximem-api", False),
+    (None, "aximem-api", False),
+    (7, "aximem-api", False),
+    ({"aximem-api": True}, "aximem-api", False),
 ])
 def test_audience_matches_a_string_or_a_list_of_strings(claim, audience, matches):
     assert audience_matches(claim, audience) is matches

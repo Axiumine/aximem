@@ -126,9 +126,9 @@ async def test_links_that_wait_in_staging_stop_a_start_and_a_check_but_not_a_re_
         schema.names.links_staging, vectors_config=qm.VectorParams(size=1, distance=qm.Distance.DOT),
     )
     expected = (
-        f"Qdrant collection {schema.names.links_staging} holds the links of {schema.names.links}: an `axmem re-embed` that "
+        f"Qdrant collection {schema.names.links_staging} holds the links of {schema.names.links}: an `aximem re-embed` that "
         f"moved the links into another layout stopped before it copied them back, so {schema.names.links} may be missing "
-        "or hold only some of them. Run `axmem re-embed` again; it finishes the links first"
+        "or hold only some of them. Run `aximem re-embed` again; it finishes the links first"
     )
 
     with pytest.raises(QdrantStartupError) as at_start:
@@ -154,6 +154,6 @@ async def test_vectors_made_by_another_embedder_are_named_with_both_embedders_an
     assert str(refused.value) == (
         f"Qdrant collection {generation} holds vectors made with {recorded}, but the settings describe {wanted} "
         "(EMBEDDING_PROVIDER, EMBEDDING_MODEL, EMBEDDING_DIMENSIONS, EMBEDDING_TF32, GATEWAY_BACKEND, GATEWAY_MODEL). "
-        "Run `axmem re-embed` to embed the memories again with the configured embedder, or change the settings back"
+        "Run `aximem re-embed` to embed the memories again with the configured embedder, or change the settings back"
     )
     assert "model BAAI/bge-small-en-v1.5" in recorded

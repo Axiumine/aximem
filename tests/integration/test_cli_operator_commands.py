@@ -179,7 +179,7 @@ async def test_importing_a_file_that_is_not_an_export_exits_1(seeded, tmp_path, 
 
     assert await operator_commands.import_memories(path) == 1
 
-    assert "not an Axmem export" in capsys.readouterr().err
+    assert "not an Aximem export" in capsys.readouterr().err
 
 
 async def test_check_of_one_node_reports_its_points_and_agreement(seeded, capsys):
@@ -372,7 +372,7 @@ async def test_a_command_that_copies_the_links_away_refuses_while_they_wait_in_s
     captured = capsys.readouterr()
     assert "Error: " in captured.err
     assert "_links_relayout holds the links" in captured.err
-    assert "Run `axmem re-embed` again" in captured.err
+    assert "Run `aximem re-embed` again" in captured.err
     assert not target.exists()  # no set that leaves the links out
     assert not (tmp_path / "backups").exists()
 

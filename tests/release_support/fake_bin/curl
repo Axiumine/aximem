@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""Fake ``curl`` for PyPI and for TestPyPI: the JSON of the project ``axmem`` and the files behind its links.
+"""Fake ``curl`` for PyPI and for TestPyPI: the JSON of the project ``aximem`` and the files behind its links.
 
 The release script reads PyPI with GET and nothing else, so this fake pins the exact argv: the options it knows are
 ``-s -S -L -f`` (alone or joined), ``--globoff`` (required: a brace or a bracket in a URL is not expanded into several
@@ -12,14 +12,14 @@ another host, a missing ``--proto`` or ``--proto-redir`` is refused with exit 2 
 (``curl-refused <reason>``; ``curl-upload <url>`` besides when the call tried to send something). Every request that gets
 that far logs ``curl <url>`` (and appends the URL to ``curl.log``).
 
-It serves ``https://pypi.org/pypi/axmem/json`` in the real shape, built from the files in the fake PyPI
+It serves ``https://pypi.org/pypi/aximem/json`` in the real shape, built from the files in the fake PyPI
 (``$FAKE_STATE/pypi``, or ``$FAKE_PYPI``): ``info.name``, ``info.version`` and ``releases`` (version to a list of
 ``{filename, digests: {sha256}, url, yanked}``; ``url`` is ``https://files.pythonhosted.org/packages/<filename>``), and
 the bytes of each file at that URL. A project that holds no file answers 404 (the real answer for a project that does not
 exist), and so does a file it does not hold. Any other path on the two hosts is refused: per-version JSON and ``/simple``
 are not what the release reads.
 
-TestPyPI, the scratch index of the rehearsal, is a second site of the same program: ``https://test.pypi.org/pypi/axmem/json``
+TestPyPI, the scratch index of the rehearsal, is a second site of the same program: ``https://test.pypi.org/pypi/aximem/json``
 built from the files in ``$FAKE_STATE/testpypi`` (or ``$FAKE_TESTPYPI``), whose links are
 ``https://test-files.pythonhosted.org/packages/<filename>``. Its knobs are the ones below with the prefix ``testpypi_``
 (``testpypi_cdn_lag``, ``testpypi_hide_files``, ``testpypi_json_raw``, ``testpypi_downloads``, ``testpypi_digest_lie``,
@@ -156,7 +156,7 @@ def listed(site: Site, knob: str, name: str) -> bool:
 
 
 def version_of(name: str) -> str:
-    """The version in a file name of the package (``axmem-1.2.3-py3-none-any.whl``, ``axmem-1.2.3.tar.gz``)."""
+    """The version in a file name of the package (``aximem-1.2.3-py3-none-any.whl``, ``aximem-1.2.3.tar.gz``)."""
     found = re.fullmatch(rf"{_state.PACKAGE}-(.+?)(?:-py3-none-any\.whl|\.tar\.gz)", name)
     return found.group(1) if found else name
 

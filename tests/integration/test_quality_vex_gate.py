@@ -39,11 +39,11 @@ def statement(name="CVE-2026-0001", status="not_affected", at=THEN, **extra):
     found = {
         "vulnerability": {"name": name},
         "timestamp": at,
-        "products": [{"@id": "pkg:pypi/axmem", "subcomponents": [{"@id": "pkg:pypi/somelib@1.0.0"}]}],
+        "products": [{"@id": "pkg:pypi/aximem", "subcomponents": [{"@id": "pkg:pypi/somelib@1.0.0"}]}],
         "status": status,
     }
     if status == "not_affected":
-        found |= {"justification": "vulnerable_code_not_in_execute_path", "impact_statement": "Axmem never calls parse_header()."}
+        found |= {"justification": "vulnerable_code_not_in_execute_path", "impact_statement": "Aximem never calls parse_header()."}
     return found | extra
 
 
@@ -67,13 +67,13 @@ def gate(root, **kwargs):
     return vex.run_vex(root, today=TODAY, now=NOW, **kwargs)
 
 
-def test_the_document_of_this_checkout_is_openvex_0_2_0_for_axmem_with_no_statement_and_passes_the_gate():
+def test_the_document_of_this_checkout_is_openvex_0_2_0_for_aximem_with_no_statement_and_passes_the_gate():
     loaded = json.loads((REPO / vex.VEX_FILE).read_text(encoding="utf-8"))
 
     assert loaded["@context"] == "https://openvex.dev/ns/v0.2.0"
     assert loaded["author"] == "Giovanni Manzoni"
-    assert loaded["statements"] == []  # a statement is added only for a vulnerability that a person decided does not affect Axmem
-    assert vex.PRODUCT == "pkg:pypi/axmem"
+    assert loaded["statements"] == []  # a statement is added only for a vulnerability that a person decided does not affect Aximem
+    assert vex.PRODUCT == "pkg:pypi/aximem"
     assert vex.run_vex(REPO)[0]
 
 
@@ -82,7 +82,7 @@ def test_the_gate_of_this_checkout_runs_through_the_runner_and_skips_when_nothin
 
     assert cli.run_gate("vex", core.Ctx(stage="pre-push", files=None)).status == "PASS"
     assert cli.run_gate("vex", core.Ctx(stage="pre-commit", files=["README.md"])).status == "SKIP"
-    for staged in ("security/axmem.openvex.json", ".trivyignore", "scripts/quality/vex.py"):
+    for staged in ("security/aximem.openvex.json", ".trivyignore", "scripts/quality/vex.py"):
         assert cli.run_gate("vex", core.Ctx(stage="pre-commit", files=[staged])).status == "PASS"
 
 
@@ -173,10 +173,10 @@ def test_a_missing_document_fails_the_gate(tmp_path):
     {"version": 0},
     {"products": []},
     {"products": [{"@id": "pkg:pypi/other"}]},
-    {"products": [{"@id": "pkg:pypi/axmem"}]},  # no subcomponent: the dependency is not named
-    {"products": [{"@id": "pkg:pypi/axmem", "subcomponents": [{"@id": "pkg:npm/lib"}]}]},
-    {"products": [{"@id": "pkg:pypi/axmem", "subcomponents": "somelib"}]},
-    {"products": "pkg:pypi/axmem"},
+    {"products": [{"@id": "pkg:pypi/aximem"}]},  # no subcomponent: the dependency is not named
+    {"products": [{"@id": "pkg:pypi/aximem", "subcomponents": [{"@id": "pkg:npm/lib"}]}]},
+    {"products": [{"@id": "pkg:pypi/aximem", "subcomponents": "somelib"}]},
+    {"products": "pkg:pypi/aximem"},
     {"colour": "red"},
 ], ids=lambda c: next(iter(c)) + "=" + repr(next(iter(c.values())))[:24])
 def test_a_not_affected_statement_that_lacks_what_the_specification_asks_fails_the_gate(tmp_path, change):
@@ -226,8 +226,8 @@ def test_every_justification_of_the_specification_is_accepted(tmp_path, justific
     assert gate(tmp_path)[0]
 
 
-def test_a_product_may_name_a_version_of_axmem(tmp_path):
-    loaded = statement(products=[{"@id": "pkg:pypi/axmem@0.9.0", "subcomponents": [{"@id": "pkg:pypi/somelib@1.0.0"}]}])
+def test_a_product_may_name_a_version_of_aximem(tmp_path):
+    loaded = statement(products=[{"@id": "pkg:pypi/aximem@0.9.0", "subcomponents": [{"@id": "pkg:pypi/somelib@1.0.0"}]}])
     write(tmp_path, document(loaded), ignore="")
 
     assert gate(tmp_path)[0]
@@ -285,7 +285,7 @@ def test_the_latest_statement_for_a_vulnerability_decides(tmp_path):
 
 
 def test_an_entry_accepts_an_identifier_for_every_package_so_the_latest_statement_of_each_package_decides(tmp_path):
-    other = {"products": [{"@id": "pkg:pypi/axmem", "subcomponents": [{"@id": "pkg:pypi/otherlib@2.0.0"}]}]}
+    other = {"products": [{"@id": "pkg:pypi/aximem", "subcomponents": [{"@id": "pkg:pypi/otherlib@2.0.0"}]}]}
     affected = statement(status="affected", at=THEN, action_statement="Update.", **other)
     write(tmp_path, document(affected, statement(at=LATER)), ignore=entry())
     passed, output = gate(tmp_path)
@@ -296,7 +296,7 @@ def test_an_entry_accepts_an_identifier_for_every_package_so_the_latest_statemen
     write(tmp_path, document(affected, statement(at=LATER), statement(at=LATER, **other)), ignore=entry())
     assert gate(tmp_path)[0]  # both packages have the last word, and it is not_affected
 
-    newer = statement(status="fixed", at=LATER, products=[{"@id": "pkg:pypi/axmem", "subcomponents": [{"@id": "pkg:pypi/somelib@1.0.1"}]}])
+    newer = statement(status="fixed", at=LATER, products=[{"@id": "pkg:pypi/aximem", "subcomponents": [{"@id": "pkg:pypi/somelib@1.0.1"}]}])
     write(tmp_path, document(statement(at=THEN), newer), ignore=entry())
     assert not gate(tmp_path)[0]  # another version of the same package is the same package
 

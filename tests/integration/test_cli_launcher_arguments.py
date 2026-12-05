@@ -39,7 +39,7 @@ def recorded_runners(monkeypatch):
 
 
 def _invoke(monkeypatch, argv):
-    monkeypatch.setattr(sys, "argv", ["axmem", *argv])
+    monkeypatch.setattr(sys, "argv", ["aximem", *argv])
     return main.cli()
 
 

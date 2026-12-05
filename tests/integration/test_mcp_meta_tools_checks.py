@@ -202,5 +202,5 @@ def test_an_argument_name_that_is_not_an_identifier_is_refused_without_echo_and_
         "(letters, digits and underscores, not starting with a digit)"
     )
     assert meta_records(caplog) == [
-        (META_LOGGER, logging.WARNING, "execute_axmem_tool: 'get_memory' rejected, invalid argument name"),
+        (META_LOGGER, logging.WARNING, "execute_aximem_tool: 'get_memory' rejected, invalid argument name"),
     ]

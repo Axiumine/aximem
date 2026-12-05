@@ -208,8 +208,8 @@ case "${1:-}" in
     [[ -n "${FAKE_UV_DIVERGE_FROM:-}" && "$n" -ge "${FAKE_UV_DIVERGE_FROM}" ]] && mark=" diverged-build-$n"
     mkdir -p dist
     printf '*' > dist/.gitignore  # what uv writes into its output directory on every build
-    printf 'wheel %s epoch %s%s\n' "$version" "${SOURCE_DATE_EPOCH:-}" "$mark" > "dist/axmem-$version-py3-none-any.whl"
-    printf 'sdist %s epoch %s%s\n' "$version" "${SOURCE_DATE_EPOCH:-}" "$mark" > "dist/axmem-$version.tar.gz" ;;
+    printf 'wheel %s epoch %s%s\n' "$version" "${SOURCE_DATE_EPOCH:-}" "$mark" > "dist/aximem-$version-py3-none-any.whl"
+    printf 'sdist %s epoch %s%s\n' "$version" "${SOURCE_DATE_EPOCH:-}" "$mark" > "dist/aximem-$version.tar.gz" ;;
   publish)
     # This fake uploads nothing. It once copied dist/* into a fake index: no file list, no credential rule, and bash
     # skips a dotfile in a glob, so it hid a stray upload. PyPI is published to by the publish workflow only: the strict
@@ -262,7 +262,7 @@ RED = [run("Test"), run("Lint", conclusion="failure")]
 def signed_assets(names: list[str], *, drop: str = "") -> list[str]:
     """The assets of a signed release: each artefact, its Sigstore bundle (except ``drop``'s) and provenance."""
     bundles = [f"{name}.sigstore.json" for name in names if name != drop]
-    return [*names, *bundles, "axmem-artefacts.intoto.jsonl"]
+    return [*names, *bundles, "aximem-artefacts.intoto.jsonl"]
 
 
 def write_scenario(state: Path, scenario: dict[str, Any]) -> None:
@@ -275,11 +275,11 @@ def write_scenario(state: Path, scenario: dict[str, Any]) -> None:
 
 
 def pypi_json(
-    files: dict[str, str], package: str = "axmem", *, yanked: tuple[str, ...] = (), host: str = FILES_HOST,
+    files: dict[str, str], package: str = "aximem", *, yanked: tuple[str, ...] = (), host: str = FILES_HOST,
 ) -> str:
     """The JSON of a PyPI project (``/pypi/<package>/json``) listing ``files`` (name to sha256), as the fake ``curl`` prints it.
 
-    The version of a file is read from its name (``axmem-1.2.3-py3-none-any.whl``, ``axmem-1.2.3.tar.gz``); ``yanked``
+    The version of a file is read from its name (``aximem-1.2.3-py3-none-any.whl``, ``aximem-1.2.3.tar.gz``); ``yanked``
     names the files marked yanked; ``host`` is the host of the file links.
     """
     releases: dict[str, list[dict[str, object]]] = {}

@@ -1,6 +1,6 @@
 # Fuzzing
 
-The harnesses in [fuzz/](../fuzz/) feed generated input to the functions of Axmem that read data a client or an
+The harnesses in [fuzz/](../fuzz/) feed generated input to the functions of Aximem that read data a client or an
 identity provider controls. They use [Atheris](https://github.com/google/atheris), the coverage-guided fuzzer for
 Python (libFuzzer underneath). A harness fails when the code raises something its contract does not name, or when a
 property the code promises does not hold.

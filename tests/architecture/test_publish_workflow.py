@@ -3,7 +3,7 @@
 
 """The workflow that uploads a release to PyPI proves the signed files, and only then lets PyPI have them.
 
-``publish.yml`` is the only workflow that uploads to PyPI and the one PyPI knows as the trusted publisher of axmem. It
+``publish.yml`` is the only workflow that uploads to PyPI and the one PyPI knows as the trusted publisher of aximem. It
 runs when ``scripts/release-pypi.sh`` dispatches it on a release tag. It builds nothing: job ``verify`` (no identity
 token) checks the files that ``release.yml`` signed against the committed manifest, the cosign identity and the release
 guard; job ``publish`` (environment ``pypi``, the only job with the identity token) checks the same sums again and
@@ -162,8 +162,8 @@ def test_the_manifest_of_the_tag_decides_which_files_are_published():
 
     assert 'manifest.get("package"), manifest.get("tag"), manifest.get("version")' in run
     assert "python3 -m scripts.release.guard artefacts --root ." in run
-    assert "axmem-${version}-py3-none-any.whl" in run
-    assert "axmem-${version}.tar.gz" in run
+    assert "aximem-${version}-py3-none-any.whl" in run
+    assert "aximem-${version}.tar.gz" in run
     assert '"${RUNNER_TEMP}/artefacts.txt"' in run
 
 

@@ -83,7 +83,7 @@ async def test_a_runtime_without_reranking_has_no_reranker_anywhere(runtime_sett
     ],
 )
 async def test_the_runtime_permits_the_tools_that_the_scope_ceiling_allows(runtime_settings, monkeypatch, ceiling, permits):
-    monkeypatch.setattr(settings, "AXMEM_SCOPES", ceiling)
+    monkeypatch.setattr(settings, "AXIMEM_SCOPES", ceiling)
 
     runtime = await build_runtime()
     try:
@@ -118,7 +118,7 @@ async def test_the_runtime_says_each_step_of_its_start_in_order(
 
 
 async def test_a_start_check_on_a_ready_node_passes_and_leaves_the_collections_in_place(qdrant_env, monkeypatch):
-    monkeypatch.setattr(settings, "AXMEM_SCOPES", "*")
+    monkeypatch.setattr(settings, "AXIMEM_SCOPES", "*")
 
     assert await check_runtime_start() is None
     assert await check_runtime_start() is None

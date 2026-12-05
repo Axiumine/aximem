@@ -227,7 +227,7 @@ class TestAnAnswerThatIsNotTheProjectsJson:
 
         assert done.returncode != 0
         assert world.dispatches() == []
-        assert "is not the JSON of axmem" in _out(done)
+        assert "is not the JSON of aximem" in _out(done)
 
 
 class TestAVersionThatHoldsOnlySomeOfItsFiles:

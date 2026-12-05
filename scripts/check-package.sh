@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-# Pre-publish validation for the Axmem package.
+# Pre-publish validation for the Aximem package.
 #
 # Steps: build -> what the package holds -> the wheel gate's checks (twine, check-wheel-contents, clean-environment smoke test).
 # Validation is local-only (no TestPyPI round-trip: the package goes to PyPI from the publish workflow, and
@@ -38,7 +38,7 @@ fi
 
 [ -n "$(ls -A dist 2>/dev/null)" ] || { echo "ERROR: dist/ is empty — nothing to check" >&2; exit 1; }
 
-# Step 2 — what the package holds: the wheel and the sdist are Axmem's source and nothing else (no model weights,
+# Step 2 — what the package holds: the wheel and the sdist are Aximem's source and nothing else (no model weights,
 # engines or NVIDIA libraries), and their license metadata is pyproject.toml's (the checker is standard library only)
 step "Step 2: what the package holds (scripts.quality dist-check dist)"
 uv run --no-project --python 3.14 python -m scripts.quality dist-check dist

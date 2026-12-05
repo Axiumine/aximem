@@ -3,7 +3,7 @@
 
 """Every repository method reaches Qdrant through the tenant chokepoint.
 
-An API key admits every tenant, so tenant isolation is Axmem's job alone (app/repositories/qdrant/store.py
+An API key admits every tenant, so tenant isolation is Aximem's job alone (app/repositories/qdrant/store.py
 adds the tenant condition in one function). This module proves that no repository method leaves it out:
 
 - Every method of the ``MemoryRepository`` protocol has a scenario below (a new method fails the test until

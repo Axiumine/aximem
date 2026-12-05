@@ -3,7 +3,7 @@
 
 """Contract of the scope model of the MCP surface: scope strings, token claims and the tools they permit.
 
-The instance ceiling (``AXMEM_SCOPES``) and the scopes of a token narrow one another, and a token whose scopes
+The instance ceiling (``AXIMEM_SCOPES``) and the scopes of a token narrow one another, and a token whose scopes
 this server does not understand must never widen to the ceiling. The refusals are read by the operator who
 sets the ceiling, and the log lines tell them why a token got nothing, so both are pinned word for word.
 """
@@ -261,7 +261,7 @@ def test_the_required_scope_of_a_category_without_a_scope_category_names_it_unkn
         ({"scope": "openid", "scp": "read"}, frozenset()),
     ],
 )
-def test_token_scopes_from_claims_reads_the_axmem_scopes_and_fails_closed(claims, expected):
+def test_token_scopes_from_claims_reads_the_aximem_scopes_and_fails_closed(claims, expected):
     result = token_scopes_from_claims(claims)
 
     assert result == expected
@@ -283,7 +283,7 @@ def test_a_token_with_only_foreign_scopes_is_denied_everything_and_the_log_says_
     assert token_scopes_from_claims({"scope": "openid profile"}) == frozenset()
 
     assert _logged(caplog) == [
-        (logging.WARNING, "OAuth token scopes ['openid', 'profile'] contain no recognised Axmem scope, denying all tools"),
+        (logging.WARNING, "OAuth token scopes ['openid', 'profile'] contain no recognised Aximem scope, denying all tools"),
     ]
 
 
@@ -298,11 +298,11 @@ def test_a_claim_of_a_type_that_cannot_carry_scopes_denies_everything_and_is_nam
     assert token_scopes_from_claims({"scope": claim}) == frozenset()
 
     assert _logged(caplog) == [
-        (logging.WARNING, f"OAuth token scopes {listed} contain no recognised Axmem scope, denying all tools"),
+        (logging.WARNING, f"OAuth token scopes {listed} contain no recognised Aximem scope, denying all tools"),
     ]
 
 
-def test_foreign_scopes_next_to_axmem_ones_are_ignored_one_by_one_and_logged(caplog):
+def test_foreign_scopes_next_to_aximem_ones_are_ignored_one_by_one_and_logged(caplog):
     caplog.set_level(logging.DEBUG, logger=SCOPE_LOGGER)
 
     assert token_scopes_from_claims({"scope": "openid read email"}) == {"read"}

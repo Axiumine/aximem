@@ -13,11 +13,11 @@ from starlette.responses import JSONResponse
 
 from app.config.settings import settings
 from app.models.models import HealthStatus
-from app.routes.server_state import AxmemMCP
+from app.routes.server_state import AximemMCP
 
 logger = logging.getLogger(__name__)
 
-def register(mcp: AxmemMCP) -> None:
+def register(mcp: AximemMCP) -> None:
     """Register health check routes with FastMCP"""
 
     @mcp.custom_route("/health", methods=["GET"])

@@ -11,7 +11,7 @@ failing ``awk`` must never replace the changelog with a truncated copy.
 
 The function is lifted out of the script (``tests/release_support/script.py``) and run in a scratch directory on changelogs
 of several shapes, then on a copy of the repository's own ``CHANGELOG.md``, which is the file the next release stamps. The
-whole script, with its stamp, is run in ``test_release_pipeline_axmem.py``.
+whole script, with its stamp, is run in ``test_release_pipeline_aximem.py``.
 """
 
 import datetime as dt

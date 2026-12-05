@@ -6,7 +6,7 @@
 
 Resolves OAuth-style scopes to sets of permitted tool names.
 Two-layer model:
-  1. Instance-level ceiling via AXMEM_SCOPES env var (default "*")
+  1. Instance-level ceiling via AXIMEM_SCOPES env var (default "*")
   2. Per-session restriction via OAuth token `scope`/`scp` claim (intersection model)
 
 Scope tokens:
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from fastmcp import Context
 
     from app.routes.mcp.tool_registry import ToolRegistry
-    from app.routes.server_state import AxmemMCP
+    from app.routes.server_state import AximemMCP
 
 logger = logging.getLogger(__name__)
 
@@ -166,14 +166,14 @@ def get_required_scope(tool_name: str, registry: ToolRegistry) -> str:
 
 
 def effective_permitted_tools(
-    server: AxmemMCP, token_scopes: frozenset[str] | None,
+    server: AximemMCP, token_scopes: frozenset[str] | None,
 ) -> tuple[set[str], frozenset[str]]:
     """Resolve the tools a request may use: the instance ceiling narrowed by the token's scopes.
 
     Intersection model:
     1. Start with instance-level scopes from ``server._instance_permitted_tools``
     2. If the token has scopes, intersect with token-level permissions
-       (a token whose scopes include no Axmem scope permits nothing)
+       (a token whose scopes include no Aximem scope permits nothing)
     3. If the token has no scope claim (``token_scopes`` is None), fall back to the instance ceiling
 
     The MCP meta-tools and the REST routes both resolve through this one function.
@@ -254,7 +254,7 @@ def _raw_token_scopes(claims: dict[str, Any]) -> list[str]:
 
 
 def _split_recognised_scopes(raw_scopes: list[str]) -> tuple[set[str], list[str]]:
-    """Separate the Axmem scopes from the ones this module does not understand"""
+    """Separate the Aximem scopes from the ones this module does not understand"""
     recognised: set[str] = set()
     ignored: list[str] = []
     for raw_scope in raw_scopes:
@@ -266,18 +266,18 @@ def _split_recognised_scopes(raw_scopes: list[str]) -> tuple[set[str], list[str]
 
 
 def token_scopes_from_claims(claims: dict[str, Any]) -> frozenset[str] | None:
-    """The Axmem scopes that the claims of a verified token carry.
+    """The Aximem scopes that the claims of a verified token carry.
 
     Returns None if the token has no scope claim, in which case the instance ceiling
     applies unchanged.
 
     The scopes are read from the `scope` claim, then the `scp` claim (the same
     precedence as FastMCP's JWTVerifier). Each claim may be a space-separated
-    string (RFC 6749) or a list. Tokens that are not Axmem scopes (for example
+    string (RFC 6749) or a list. Tokens that are not Aximem scopes (for example
     `openid` or another API's scopes) are ignored one by one, so they never drop
-    the Axmem scopes next to them.
+    the Aximem scopes next to them.
 
-    A token that carries scopes but none of them is an Axmem scope gets an
+    A token that carries scopes but none of them is an Aximem scope gets an
     empty set (nothing permitted): a token must never widen to the full instance
     ceiling because of scopes this module does not understand.
     """
@@ -289,7 +289,7 @@ def token_scopes_from_claims(claims: dict[str, Any]) -> frozenset[str] | None:
 
     if not recognised:
         logger.warning(
-            f"OAuth token scopes {ignored} contain no recognised Axmem scope, denying all tools",
+            f"OAuth token scopes {ignored} contain no recognised Aximem scope, denying all tools",
         )
         return frozenset()
 

@@ -2,9 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only AND MIT
 
-"""E2E test for the harness's throwaway Axmem server (test_harness/server.py).
+"""E2E test for the harness's throwaway Aximem server (test_harness/server.py).
 
-Boots the real `axmem serve` console script as an OS subprocess (the harness's agent
+Boots the real `aximem serve` console script as an OS subprocess (the harness's agent
 is a separate process, so in-process shortcuts prove nothing here), the test Qdrant node under a prefix
 of its own, AUTH_MODE=none on the loopback bind. Readiness is /health -> 200; harness-side calls go
 through the CLI's own RemoteExecutor against the meta-tool path.
@@ -15,7 +15,7 @@ import httpx
 import pytest
 
 from app.config.settings import settings
-from test_harness.server import ThrowawayAxmem
+from test_harness.server import ThrowawayAximem
 
 MEMORY = {
     "title": "harness-probe",
@@ -33,7 +33,7 @@ async def test_throwaway_server_boots_serves_tool_calls_and_tears_down(tmp_path)
     run_dir = tmp_path / "run"
     run_dir.mkdir()
 
-    server = ThrowawayAxmem(run_dir=run_dir)
+    server = ThrowawayAximem(run_dir=run_dir)
 
     # Act
     server.start()

@@ -3,7 +3,7 @@
 
 """Integration tests for the typed server state and the guards around the tenant.
 
-``AxmemMCP`` (app/routes/server_state.py) is the one type routes, middleware and MCP
+``AximemMCP`` (app/routes/server_state.py) is the one type routes, middleware and MCP
 tools see the lifespan-attached services through. These tests cover the places where
 narrowing to that typing matters: the tenant the middleware hands on is derived from the request's
 credential alone (a tenant has no stored record), and a request that carries no credential is refused
@@ -16,11 +16,11 @@ import pytest
 from app.config.settings import settings
 from app.middleware.auth import get_identity_from_request, get_tenant_from_auth
 from app.models.tenant_models import Tenant
-from app.routes.server_state import AxmemMCP, server_of
+from app.routes.server_state import AximemMCP, server_of
 
 
 def test_server_of_returns_the_server_the_context_belongs_to():
-    mcp = AxmemMCP("server-state-guards")
+    mcp = AximemMCP("server-state-guards")
     ctx = SimpleNamespace(fastmcp=mcp)
 
     assert server_of(ctx) is mcp

@@ -1,10 +1,10 @@
-# Axmem Search Functionality
+# Aximem Search Functionality
 
-This section details Axmem's search functionality and associated configuration.
+This section details Aximem's search functionality and associated configuration.
 
 ## Auto-Linking Pipeline
 
-When a new memory is created, Axmem automatically builds knowledge graph connections:
+When a new memory is created, Aximem automatically builds knowledge graph connections:
 
 ```mermaid
 flowchart LR

@@ -1,5 +1,5 @@
 {
-  description = "axmem - MCP Server for AI Agent Memory";
+  description = "aximem - MCP Server for AI Agent Memory";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -56,16 +56,16 @@
 
           # 3. Version: default dev, release injects the real tag.
           # Pure builds (incl. `nix flake check`) always see "" -> "0.0.0+dev", never crash.
-          # Release: AXMEM_VERSION=$(git describe --tags) nix build --impure
+          # Release: AXIMEM_VERSION=$(git describe --tags) nix build --impure
           version =
             let
-              r = builtins.tryEval (builtins.getEnv "AXMEM_VERSION");
+              r = builtins.tryEval (builtins.getEnv "AXIMEM_VERSION");
               e = if r.success then r.value else "";
             in
             if e != "" then e else "0.0.0+dev";
 
           myOverrides = _final: prev: {
-            axmem = prev.axmem.overrideAttrs (_old: {
+            aximem = prev.aximem.overrideAttrs (_old: {
               SETUPTOOLS_SCM_PRETEND_VERSION = version;
             });
           };
@@ -82,31 +82,31 @@
               );
 
           # 5. Runtime env from the lock (default groups)
-          axmemEnv = pythonSet.mkVirtualEnv "axmem-env" workspace.deps.default;
+          aximemEnv = pythonSet.mkVirtualEnv "aximem-env" workspace.deps.default;
 
           # 6. App package (house stdenv+makeWrapper for servers)
           appPkg = pkgs.stdenv.mkDerivation {
-            pname = "axmem";
+            pname = "aximem";
             inherit version;
             src = ./.;
             nativeBuildInputs = [ pkgs.makeWrapper ];
-            buildInputs = [ axmemEnv ];
+            buildInputs = [ aximemEnv ];
             installPhase = ''
               mkdir -p $out/bin $out/lib
               cp -r app main.py $out/lib/
-              makeWrapper ${axmemEnv}/bin/axmem $out/bin/axmem \
+              makeWrapper ${aximemEnv}/bin/aximem $out/bin/aximem \
                 --prefix PYTHONPATH : "$out/lib"
             '';
             meta = {
               description = "MCP Server for AI Agent Memory";
-              mainProgram = "axmem";
+              mainProgram = "aximem";
             };
           };
         in
         {
           devShells.default = pkgs.mkShell {
             packages = [
-              axmemEnv
+              aximemEnv
               pkgs.uv
               pkgs.ruff
               pkgs.python314Packages.pytest
@@ -117,22 +117,22 @@
             '';
           };
 
-          # App package (house pattern: stdenv+makeWrapper server); pname is axmem.
+          # App package (house pattern: stdenv+makeWrapper server); pname is aximem.
           packages = {
-            axmem = appPkg;
+            aximem = appPkg;
             default = appPkg;
           };
 
           apps = {
-            axmem = {
+            aximem = {
               type = "app";
-              program = "${appPkg}/bin/axmem";
-              meta.description = "Run the Axmem MCP server";
+              program = "${appPkg}/bin/aximem";
+              meta.description = "Run the Aximem MCP server";
             };
             default = {
               type = "app";
-              program = "${appPkg}/bin/axmem";
-              meta.description = "Run the Axmem MCP server";
+              program = "${appPkg}/bin/aximem";
+              meta.description = "Run the Aximem MCP server";
             };
           };
         };

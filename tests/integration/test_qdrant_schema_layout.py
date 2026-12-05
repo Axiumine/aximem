@@ -100,9 +100,9 @@ async def test_a_layout_and_a_width_that_differ_are_listed_together_with_what_to
 
     assert str(refused.value) == (
         f"Qdrant collection {generation} does not match the settings: vectors are {settings.EMBEDDING_DIMENSIONS} wide "
-        "but 8 are configured (EMBEDDING_DIMENSIONS; run `axmem re-embed` after changing the model); "
+        "but 8 are configured (EMBEDDING_DIMENSIONS; run `aximem re-embed` after changing the model); "
         "shard_number is 1 but QDRANT_SHARD_NUMBER is 2. These are fixed when a collection is created: change the "
-        "settings back, or run `axmem re-embed`, which moves the memories to a collection of the layout the settings "
+        "settings back, or run `aximem re-embed`, which moves the memories to a collection of the layout the settings "
         "describe and rebuilds the links collection in it."
     )
 

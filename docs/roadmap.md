@@ -1,7 +1,7 @@
 # Roadmap
 
-What the Axmem project intends to work on in the twelve months from November 2026 to October 2027, and what it does not
-intend to do. Written on 2026-10-29. It is a plan, not a promise: Axmem is a small project with one
+What the Aximem project intends to work on in the twelve months from November 2026 to October 2027, and what it does not
+intend to do. Written on 2026-10-29. It is a plan, not a promise: Aximem is a small project with one
 maintainer ([MAINTAINERS.md](../MAINTAINERS.md)), nothing here has a date or a commitment of delivery, and the order can
 change. This page is reviewed at each release, and the list of features it draws from is
 [docs/features_roadmap.md](features_roadmap.md).
@@ -11,9 +11,9 @@ Only things the project has already written down as intended are listed. The sou
 [docs/changes-from-forgetful.md](changes-from-forgetful.md) (there are none at the moment) and the release notes in
 [docs/release.md](release.md). Anything else is not planned, even if it would be welcome.
 
-## Where Axmem stands
+## Where Aximem stands
 
-`0.6.0rc1`, the first Axmem release and a release candidate, is on PyPI. It is a standalone memory server for AI agents
+The first `aximem` release is pending on PyPI (the earlier name `axmem` holds the release candidates `0.6.0rc1` and `0.6.0rc2`). Aximem is a standalone memory server for AI agents
 that runs the embedder and the reranker on an NVIDIA GPU, keeps its data in Qdrant, and authenticates every request
 (JWT, token introspection or static tokens). What it does and does not guarantee about security is in
 [docs/security.md](security.md).
@@ -57,11 +57,11 @@ These are decisions, not omissions. A request for one of them is closed.
 | Apple silicon (macOS) from the maintainer | The one exception is a pull request with an [MLX](https://github.com/ml-explore/mlx) backend that runs natively on an Apple-silicon Mac and keeps the NVIDIA path passing; the maintainer decides whether to merge it. A backend on Core ML, Metal, PyTorch MPS, ONNX Runtime or the CPU, or an Intel Mac, is not accepted, and no other platform is planned or considered ([CONTRIBUTING.md](../CONTRIBUTING.md#hardware), [GOVERNANCE.md](../GOVERNANCE.md#decisions)) |
 | fp16 or bf16 engines | The engines are built in strict fp32; reduced precision is not supported ([GPU models](gpu-models.md)) |
 | A datastore other than Qdrant: SQL, SQLite, PostgreSQL | They were removed, and Qdrant is the only store ([changes from Forgetful](changes-from-forgetful.md)) |
-| A container image or compose deployment | Axmem runs natively; Docker is only a test dependency ([AGENTS.md](../AGENTS.md), [architecture overview](../architecture.md)) |
-| Task and plan trackers, a document or file store, skills, an entity graph, an activity stream, a user or project registry | Axmem does one job: store, link, rank and retrieve memories ([README](../README.md#standalone)) |
+| A container image or compose deployment | Aximem runs natively; Docker is only a test dependency ([AGENTS.md](../AGENTS.md), [architecture overview](../architecture.md)) |
+| Task and plan trackers, a document or file store, skills, an entity graph, an activity stream, a user or project registry | Aximem does one job: store, link, rank and retrieve memories ([README](../README.md#standalone)) |
 | Python older than 3.14 | 3.14 is the only supported version ([Quality gates](quality-gates.md)) |
 | A GPU, Docker or self-hosted job in hosted CI | Hosted CI runs only the static gates; the GPU suites run in the `pre-push` hook ([AGENTS.md](../AGENTS.md#quality-gates)) |
-| Merging the later commits of upstream Forgetful | Axmem was forked at one upstream commit and does not follow upstream ([CHANGELOG.md](../CHANGELOG.md)) |
+| Merging the later commits of upstream Forgetful | Aximem was forked at one upstream commit and does not follow upstream ([CHANGELOG.md](../CHANGELOG.md)) |
 
 ## How this page is kept
 

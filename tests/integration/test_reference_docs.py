@@ -155,7 +155,7 @@ def test_the_tokenizer_refusal_is_documented_with_the_serve_prefix_only_for_serv
     in_process_line = "Error: the tiktoken encoding of the token counter cannot be loaded"
 
     assert serve_line in gpu_models
-    assert f"\n{in_process_line}" in gpu_models  # the line of `axmem memory`, `axmem call` and `axmem tools`: no prefix
+    assert f"\n{in_process_line}" in gpu_models  # the line of `aximem memory`, `aximem call` and `aximem tools`: no prefix
     assert "`serve` puts the name of the check in front of the cause" in _flat("docs/gpu-models.md")
     assert f"for `serve`, and `{in_process_line}" in configuration
     assert f"print the same cause as `{in_process_line}" in configuration

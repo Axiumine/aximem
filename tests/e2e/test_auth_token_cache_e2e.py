@@ -24,7 +24,7 @@ from app.middleware.auth import TokenCache
 from app.models.tenant_models import Tenant
 
 ISSUER = "https://idp.example.test"
-AUDIENCE = "axmem-test"
+AUDIENCE = "aximem-test"
 
 
 @pytest.fixture
@@ -132,9 +132,9 @@ def fake_async_client(idp: FakeIdP):
             if not idp.active:
                 return {"active": False}
             return {
-                "active": True, "sub": "introspected-user", "client_id": "axmem",
+                "active": True, "sub": "introspected-user", "client_id": "aximem",
                 "name": "Introspected", "email": "introspected@example.test",
-                # api:read is the verifier's own requirement; the Axmem scope is what the routes check
+                # api:read is the verifier's own requirement; the Aximem scope is what the routes check
                 "scope": "api:read read",
             }
 
@@ -160,7 +160,7 @@ def build_introspection_verifier(idp: FakeIdP, cache_enabled: bool, ttl_seconds:
     with (
         patch.object(settings, "AUTH_MODE", "introspection"),
         patch.object(settings, "FASTMCP_SERVER_AUTH_INTROSPECTION_URL", "https://idp.example.test/introspect"),
-        patch.object(settings, "FASTMCP_SERVER_AUTH_INTROSPECTION_CLIENT_ID", "axmem"),
+        patch.object(settings, "FASTMCP_SERVER_AUTH_INTROSPECTION_CLIENT_ID", "aximem"),
         patch.object(settings, "FASTMCP_SERVER_AUTH_INTROSPECTION_CLIENT_SECRET", "secret"),
         patch.object(settings, "FASTMCP_SERVER_AUTH_INTROSPECTION_REQUIRED_SCOPES", ""),
         patch.object(settings, "TOKEN_CACHE_ENABLED", cache_enabled),

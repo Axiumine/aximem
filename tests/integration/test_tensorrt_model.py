@@ -173,7 +173,7 @@ def test_a_file_that_cannot_be_read_is_reported_not_crashed_on(copied_model, mon
 
 def test_an_unknown_repository_cannot_be_fetched(tmp_path):
     with pytest.raises(TensorRTStartupError, match=r"cannot fetch onnx/model.onnx of") as raised:
-        fetch_model("axmem-tests/this-model-does-not-exist", tmp_path)
+        fetch_model("aximem-tests/this-model-does-not-exist", tmp_path)
 
     assert raised.value.cause == "model-unavailable"
 

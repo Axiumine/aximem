@@ -9,7 +9,7 @@
 #   ./scripts/smoke-release.sh [--keep] [--index testpypi|pypi] <version>      (default index: testpypi)
 #
 # The install check is advisory, not a gate: no hook, no workflow and no other script runs it or reads its result, and it runs on
-# the machine that has the NVIDIA GPU, Docker and the models of Axmem (the one of the pre-push gates) only. Run it with
+# the machine that has the NVIDIA GPU, Docker and the models of Aximem (the one of the pre-push gates) only. Run it with
 # `--index testpypi` after scripts/release-testpypi.sh has printed "TestPyPI rehearsal complete", and with `--index pypi` after
 # scripts/release-pypi.sh has printed "Release complete". It uploads nothing, writes nothing in the repository, dispatches
 # nothing and needs no credential of yours: the only secrets are a random Qdrant key and a random bearer token, made here and
@@ -32,10 +32,10 @@
 #   2. the JSON of the index lists exactly the files of the manifest, on the files host of the index, with its digests
 #   3. the files are downloaded from that host over https only and their sha256 is the manifest's
 #   4. the wheel is installed by its path into a new venv; TestPyPI is never an index of that install (a name on a scratch
-#      index that is not Axmem's would be taken for a dependency), and pypi.nvidia.com is the only extra one (README,
-#      Installing the package); the install is consistent (uv pip check), reports the version, and `axmem --help` runs
+#      index that is not Aximem's would be taken for a dependency), and pypi.nvidia.com is the only extra one (README,
+#      Installing the package); the install is consistent (uv pip check), reports the version, and `aximem --help` runs
 #   5. a Qdrant container is started for this run only (loopback port, random API key, memory-backed storage)
-#   6. `axmem serve` of the new venv is started on a loopback port with static bearer-token authentication, against that Qdrant;
+#   6. `aximem serve` of the new venv is started on a loopback port with static bearer-token authentication, against that Qdrant;
 #      the run waits for /health, which answers once the TensorRT embedder and reranker are loaded
 #   7. the installed CLI, as a client of that server with the token: lists the tools, is refused with a wrong token, saves a
 #      memory and three others, finds the first by a paraphrase through the embedder and the reranker, reads it back, and
@@ -43,11 +43,11 @@
 #   8. the server is stopped (SIGTERM), then the container is removed; neither is left behind, whatever happens
 #
 # The venv, the logs and the files live in a temporary directory that is removed at the end; --keep leaves it and prints it.
-# The server and the client run with a clean environment (no .env, no AXMEM_* or QDRANT_* of the shell, no proxy for loopback),
+# The server and the client run with a clean environment (no .env, no AXIMEM_* or QDRANT_* of the shell, no proxy for loopback),
 # so that the machine's own configuration and Qdrant are never read or written.
 #
 # The manifest is read from the tag in the checkout that holds this script (git fetch the tags first if the tag is not here).
-# The last line printed on success is "<index> install and server check passed: axmem <version>". See docs/release.md.
+# The last line printed on success is "<index> install and server check passed: aximem <version>". See docs/release.md.
 #
 set -euo pipefail
 
@@ -60,8 +60,8 @@ PYPI_HOST="pypi.org"                                # the same on PyPI
 PYPI_FILES_HOST="files.pythonhosted.org"            # the only host the files of PyPI are downloaded from
 NVIDIA_INDEX="https://pypi.nvidia.com"              # the one extra index of the install (the three TensorRT packages)
 QDRANT_IMAGE="qdrant/qdrant:v1.19.2"                # the Qdrant of the test suites
-CONTAINER_LABEL="axmem-wheelsmoke=1"                # on the container of this run, to find one that a killed run left
-PKG="axmem"
+CONTAINER_LABEL="aximem-wheelsmoke=1"                # on the container of this run, to find one that a killed run left
+PKG="aximem"
 HEALTH_TIMEOUT_S=300
 INDEX="testpypi"
 CURL=(curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-time 600 --retry 3)
@@ -95,7 +95,7 @@ TAG="v${VERSION}"
 for tool in git jq uv curl sha256sum timeout docker nvidia-smi openssl; do
   command -v "$tool" >/dev/null 2>&1 || err "'${tool}' is not installed"
 done
-nvidia-smi -L >/dev/null 2>&1 || err "no NVIDIA GPU answers (nvidia-smi -L): the server of Axmem needs one"
+nvidia-smi -L >/dev/null 2>&1 || err "no NVIDIA GPU answers (nvidia-smi -L): the server of Aximem needs one"
 docker info >/dev/null 2>&1 || err "the Docker daemon does not answer: the run starts a Qdrant container"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -181,7 +181,7 @@ echo "'${PKG} --help' ran: $(wc -l < "${WORK}/help.txt") line(s)"
 docker image inspect "$QDRANT_IMAGE" >/dev/null 2>&1 || docker pull --quiet "$QDRANT_IMAGE" >/dev/null \
   || err "the image ${QDRANT_IMAGE} is not here and cannot be pulled"
 QDRANT_KEY="$(openssl rand -hex 16)"
-CONTAINER="axmem-wheelsmoke-$$-${RANDOM}"
+CONTAINER="aximem-wheelsmoke-$$-${RANDOM}"
 QDRANT__SERVICE__API_KEY="$QDRANT_KEY" docker run -d --rm --name "$CONTAINER" --label "$CONTAINER_LABEL" \
   --tmpfs /qdrant/storage --tmpfs /qdrant/snapshots -e QDRANT__SERVICE__API_KEY -p 127.0.0.1::6333 "$QDRANT_IMAGE" >/dev/null \
   || err "the Qdrant container did not start"
@@ -198,7 +198,7 @@ echo "Qdrant ${QDRANT_IMAGE} answers at ${QDRANT_URL} (container ${CONTAINER})"
 
 # 6. The server of the installed wheel. A clean environment: only what a start needs and the machine's own places for the
 # models and the tokenizer (HOME, XDG_DATA_HOME, TMPDIR), so that the models of this machine are found and nothing else of the
-# shell (a QDRANT_URL, an AXMEM_SERVER, a proxy) reaches it. XDG_CONFIG_HOME is an empty directory: no ~/.config/axmem/.env.
+# shell (a QDRANT_URL, an AXIMEM_SERVER, a proxy) reaches it. XDG_CONFIG_HOME is an empty directory: no ~/.config/aximem/.env.
 mkdir "${WORK}/xdg"
 SAFE_ENV=(PATH="$PATH" HOME="$HOME" XDG_CONFIG_HOME="${WORK}/xdg" NO_PROXY="127.0.0.1,localhost,::1" no_proxy="127.0.0.1,localhost,::1"
   NO_COLOR=1 PYTHONUNBUFFERED=1)
@@ -226,7 +226,7 @@ echo "ok  server healthy: $(curl --noproxy '*' -fsS "${SERVER_URL}/health")"
 # environment too, and the token only in the environment of the calls that carry it.
 cli() { # <token> <args...>: prints stdout; stderr to cli.err
   local token="$1"; shift
-  timeout 330 env -i "${SAFE_ENV[@]}" AXMEM_TOKEN="$token" "${VENV}/bin/${PKG}" "$@" --server "$SERVER_URL" 2> "${WORK}/cli.err"
+  timeout 330 env -i "${SAFE_ENV[@]}" AXIMEM_TOKEN="$token" "${VENV}/bin/${PKG}" "$@" --server "$SERVER_URL" 2> "${WORK}/cli.err"
 }
 must() { # <what> <token> <args...>: the call must exit 0; the output is left in $OUT
   local what="$1"; shift

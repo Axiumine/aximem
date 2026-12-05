@@ -19,7 +19,7 @@ LOGGER = "app.config.legacy_settings"
 
 STORE_ADVICE = "Qdrant is the only store: set QDRANT_URL; data held in a SQL database is not read or migrated"
 WHERE = (
-    f"Axmem reads {USER_CONFIG_FILE} and the settings file of the working directory: "
+    f"Aximem reads {USER_CONFIG_FILE} and the settings file of the working directory: "
     "move the settings you still need there, under the names this version uses"
 )
 
@@ -51,9 +51,9 @@ def test_the_advice_of_the_sql_store_is_the_one_an_operator_acts_on(legacy):
 
 
 @pytest.mark.parametrize(("configured", "listed"), [
-    ([".env", "/home/ops/.config/axmem/.env"], [Path(".env"), Path("/home/ops/.config/axmem/.env")]),
+    ([".env", "/home/ops/.config/aximem/.env"], [Path(".env"), Path("/home/ops/.config/aximem/.env")]),
     (".env", [Path(".env")]),
-    (Path("/etc/axmem.env"), [Path("/etc/axmem.env")]),
+    (Path("/etc/aximem.env"), [Path("/etc/aximem.env")]),
     ((".env",), [Path(".env")]),
     ([], []),
     (None, []),
@@ -141,7 +141,7 @@ def test_the_refusal_says_what_was_set_what_it_did_and_what_to_set_instead(legac
 
     assert str(refused.value) == (
         "FORGETFUL_SCOPES is set but is not read any more: it used to limit the tools of this instance, and "
-        "without AXMEM_SCOPES the instance would allow every tool. Set AXMEM_SCOPES to the scopes you want "
+        "without AXIMEM_SCOPES the instance would allow every tool. Set AXIMEM_SCOPES to the scopes you want "
         "(for example the value of FORGETFUL_SCOPES), or to '*' to allow every tool on purpose, and remove "
         "FORGETFUL_SCOPES."
     )
@@ -149,20 +149,20 @@ def test_the_refusal_says_what_was_set_what_it_did_and_what_to_set_instead(legac
 
 def test_the_refusal_looks_for_the_new_ceiling_by_its_upper_case_name_in_a_file(legacy, tmp_path):
     old = tmp_path / "old"
-    old.write_text("FORGETFUL_SCOPES=read:memories\naxmem_scopes=read:memories\n")
+    old.write_text("FORGETFUL_SCOPES=read:memories\naximem_scopes=read:memories\n")
 
     legacy.ensure_legacy_scopes_replaced({}, [old])
 
 
 def test_the_warning_names_each_ignored_setting_with_its_advice_in_one_line(legacy, warnings_logged, monkeypatch):
-    monkeypatch.setattr(settings, "AXMEM_SCOPES", "read")
+    monkeypatch.setattr(settings, "AXIMEM_SCOPES", "read")
 
     legacy.warn_about_legacy_settings({"FORGETFUL_SERVER": "http://old", "DATABASE": "SQLite", "QDRANT_URL": "x"}, [])
 
     [record] = warnings_logged.records
     assert record.getMessage() == (
         f"Settings of an earlier version are ignored (DATABASE ({STORE_ADVICE}); "
-        "FORGETFUL_SERVER (the product was renamed: the variable is AXMEM_SERVER now))."
+        "FORGETFUL_SERVER (the product was renamed: the variable is AXIMEM_SERVER now))."
     )
     assert record.ignored_settings == ["DATABASE", "FORGETFUL_SERVER"]
     assert record.levelno == logging.WARNING
@@ -183,21 +183,21 @@ def test_the_warning_reads_the_files_it_is_given_and_not_the_files_of_the_settin
 
 
 def test_the_old_scope_ceiling_that_now_allows_every_tool_is_called_out_at_the_end_of_the_line(legacy, warnings_logged, monkeypatch):
-    monkeypatch.setattr(settings, "AXMEM_SCOPES", " * ")
+    monkeypatch.setattr(settings, "AXIMEM_SCOPES", " * ")
 
     legacy.warn_about_legacy_settings({"FORGETFUL_SCOPES": "read"}, [])
 
     [record] = warnings_logged.records
     assert record.getMessage() == (
         "Settings of an earlier version are ignored (FORGETFUL_SCOPES (the product was renamed: the variable is "
-        "AXMEM_SCOPES now)). FORGETFUL_SCOPES no longer limits the tools: AXMEM_SCOPES is '*', so the instance "
+        "AXIMEM_SCOPES now)). FORGETFUL_SCOPES no longer limits the tools: AXIMEM_SCOPES is '*', so the instance "
         "allows every tool."
     )
-    assert legacy.SCOPES_NOTE == "FORGETFUL_SCOPES no longer limits the tools: AXMEM_SCOPES is '*', so the instance allows every tool."
+    assert legacy.SCOPES_NOTE == "FORGETFUL_SCOPES no longer limits the tools: AXIMEM_SCOPES is '*', so the instance allows every tool."
 
 
 def test_the_scope_note_is_only_for_the_old_scope_ceiling(legacy, warnings_logged, monkeypatch):
-    monkeypatch.setattr(settings, "AXMEM_SCOPES", "*")
+    monkeypatch.setattr(settings, "AXIMEM_SCOPES", "*")
 
     legacy.warn_about_legacy_settings({"DATABASE": "SQLite"}, [])
 
@@ -267,7 +267,7 @@ def test_the_warning_for_a_file_that_cannot_be_read_says_so_and_names_no_setting
 
     [record] = warnings_logged.records
     assert record.getMessage() == (
-        f"The settings file {not_utf_8} of an earlier version exists and cannot be read; Axmem does not read it "
+        f"The settings file {not_utf_8} of an earlier version exists and cannot be read; Aximem does not read it "
         f"either. {WHERE}."
     )
     assert record.levelno == logging.WARNING

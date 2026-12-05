@@ -7,7 +7,7 @@ A version that reaches PyPI without a tag and a signature stays there, and PyPI 
 release script reads PyPI before it builds anything. These cases give the check the PyPI project JSON, a bare remote
 with tags, a scripted ``gh`` and a ``release-superseded.json``, and show which versions it passes and which it refuses
 by name with the reason
-(no tag, no release, a red or missing signing run, a missing bundle, no provenance). The remote can have any name (Axmem's
+(no tag, no release, a red or missing signing run, a missing bundle, no provenance). The remote can have any name (Aximem's
 is ``axiumine``), and the module runs as a program. The proof that PyPI serves what was signed is in
 ``test_release_integrity_b.py``; the listed versions, the release being resumed and what cannot be read are in
 ``test_release_integrity_c.py``.
@@ -136,7 +136,7 @@ class TestVersionsWithoutProof:
 
 
 class TestTheRemoteHasAnyName:
-    """Axmem's remote is ``axiumine``: the tags, the main and the messages follow ``--remote``, which defaults to ``origin``."""
+    """Aximem's remote is ``axiumine``: the tags, the main and the messages follow ``--remote``, which defaults to ``origin``."""
 
     @pytest.fixture
     def world(self, tmp_path, monkeypatch):

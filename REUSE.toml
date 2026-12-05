@@ -1,6 +1,6 @@
 version = 1
-SPDX-PackageName = "Axmem"
-SPDX-PackageDownloadLocation = "https://github.com/Axiumine/axmem"
+SPDX-PackageName = "Aximem"
+SPDX-PackageDownloadLocation = "https://github.com/Axiumine/aximem"
 
 # Every file that cannot carry a comment (documents, data, configuration, images) or is generated is covered here. A source
 # file (Python, shell, workflow, Dockerfile) carries its notice in the file instead and is not listed: one without a
@@ -9,7 +9,7 @@ SPDX-PackageDownloadLocation = "https://github.com/Axiumine/axmem"
 # Both annotations override what a file says about itself: the License section of README.md or the quotation of a header in a
 # document is text, not a notice. Where two annotations match one file, the last one wins.
 
-# Written for Axmem: no commit by an author of Forgetful touches these files. The globs name types of files, never a
+# Written for Aximem: no commit by an author of Forgetful touches these files. The globs name types of files, never a
 # directory, so that a new source file without a notice is not covered by accident.
 [[annotations]]
 precedence = "override"
@@ -25,7 +25,7 @@ path = [
     "**/*.ini",
     "**/*.example",
     ".github/CODEOWNERS",
-    ".semgrep/axmem.yml",
+    ".semgrep/aximem.yml",
     ".semgrepignore",
     ".shellcheckrc",
     ".trivyignore",
@@ -52,7 +52,7 @@ path = [
     "docs/connectivity_guide.md",
     "docs/contributors.md",
     "docs/copilot-cli/README.md",
-    "docs/copilot-cli/agents/axmem-memory.agent.md",
+    "docs/copilot-cli/agents/aximem-memory.agent.md",
     "docs/copilot-cli/agents/knowledge-explorer.agent.md",
     "docs/copilot-cli/agents/memory-curator.agent.md",
     "docs/copilot-cli/skills/README.md",
@@ -61,7 +61,7 @@ path = [
     "docs/embedding_migration.md",
     "docs/features_roadmap.md",
     "docs/gemini-cli/README.md",
-    "docs/gemini-cli/commands/axmem-setup.toml",
+    "docs/gemini-cli/commands/aximem-setup.toml",
     "docs/gemini-cli/commands/encode-repo.toml",
     "docs/gemini-cli/commands/memory-explore.toml",
     "docs/gemini-cli/commands/memory-list.toml",
@@ -72,7 +72,7 @@ path = [
     "docs/images/layers.png",
     "docs/nix.md",
     "docs/opencode/README.md",
-    "docs/opencode/commands/axmem-setup.md",
+    "docs/opencode/commands/aximem-setup.md",
     "docs/opencode/commands/encode-repo.md",
     "docs/opencode/commands/memory-explore.md",
     "docs/opencode/commands/memory-list.md",
@@ -93,13 +93,13 @@ path = [
     "pytest.ini",
     "ruff.toml",
     "skills/README.md",
-    "skills/axmem-cli-setup/SKILL.md",
-    "skills/axmem-context-gather/SKILL.md",
-    "skills/axmem-encode-repo/SKILL.md",
-    "skills/axmem-explore/SKILL.md",
-    "skills/axmem-mcp-setup/SKILL.md",
-    "skills/axmem-recall/SKILL.md",
-    "skills/axmem-remember/SKILL.md",
+    "skills/aximem-cli-setup/SKILL.md",
+    "skills/aximem-context-gather/SKILL.md",
+    "skills/aximem-encode-repo/SKILL.md",
+    "skills/aximem-explore/SKILL.md",
+    "skills/aximem-mcp-setup/SKILL.md",
+    "skills/aximem-recall/SKILL.md",
+    "skills/aximem-remember/SKILL.md",
     "test_harness/README.md",
     "test_harness/docker/opencode.json",
     "uv.lock",

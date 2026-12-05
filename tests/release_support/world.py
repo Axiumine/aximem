@@ -4,7 +4,7 @@
 """A scratch world the real ``scripts/release-pypi.sh`` runs in, without touching GitHub or PyPI.
 
 ``World`` builds a git repository whose ``scripts/`` is a copy of this repository's (without the quality runner), a
-bare repository served as its remote ``axiumine`` (the URL of the GitHub repository ``Axiumine/axmem``, through a fake
+bare repository served as its remote ``axiumine`` (the URL of the GitHub repository ``Axiumine/aximem``, through a fake
 ``ssh``), and a directory of fakes put first on ``PATH``: ``gh`` (CI runs, ``release.yml`` and ``publish.yml`` runs,
 release assets, the repository settings; scripted), ``uv`` (a deterministic build and the preflight gate; a publish is
 refused) and ``curl`` (the fake PyPI: the JSON of the project and the files behind it, read with GET only). The world holds
@@ -13,7 +13,7 @@ puts the release's files on the fake PyPI (``state/pypi``) when it succeeds. The
 is a stub that logs and exits 0, and so is the preflight gate of the fake ``uv``. Git hooks in the scratch repository log
 what they see and refuse when a marker file says so.
 
-The working repository is on the local branch ``LOCAL_BRANCH`` (``axmem``), which tracks ``axiumine/main``. The name is
+The working repository is on the local branch ``LOCAL_BRANCH`` (``aximem``), which tracks ``axiumine/main``. The name is
 chosen to differ from ``main``, which the local branch of the real repository is called: a release runs on the branch
 that tracks the remote's main, whatever it is called. It never pushes to the remote's ``main`` (the rules for ``main`` refuse
 every direct push): it pushes the release commit to ``release/<version>``, opens a pull request, waits for its checks and
@@ -47,16 +47,16 @@ FAKES = Path(__file__).resolve().parent / "fake_bin"
 #: the release workflow, which every world holds a copy of: ``publish-ready`` reads the SLSA generator pin from it
 RELEASE_WORKFLOW = ".github/workflows/release.yml"
 #: the package the release builds, and the prefix of the names of its files
-PACKAGE = "axmem"
+PACKAGE = "aximem"
 #: the git remote the release pushes to and reads (``RELEASE_REMOTE`` of ``scripts/lib/project.sh``), its branch, and the
 #: local branch of every world: any name does, it only has to track the remote's main
 REMOTE = "axiumine"
 REMOTE_BRANCH = "main"
 #: the URL of that remote in every world: the release reads the GitHub repository from it (``gh -R``); the fake ``ssh``
 #: serves it from the bare repository of the state directory
-GITHUB_REPO = "Axiumine/axmem"
+GITHUB_REPO = "Axiumine/aximem"
 REMOTE_URL = f"git@github.com:{GITHUB_REPO}.git"
-LOCAL_BRANCH = "axmem"
+LOCAL_BRANCH = "aximem"
 UNRELEASED_HEADING = "## [Unreleased]"
 #: what the environment of the release script must not inherit from the process that runs the tests
 _AMBIENT = ("GIT_", "SKIP_", "RELEASE_", "UV_", "SETUPTOOLS_SCM_", "FAKE_")

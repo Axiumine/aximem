@@ -1,15 +1,15 @@
 # Configuration Guide
 
-This guide explains all available environment variables for configuring Axmem.
+This guide explains all available environment variables for configuring Aximem.
 
 ## Quick Start
 
-All configuration is optional except authentication: Axmem uses sensible defaults from `app/config/settings.py` when no `.env` file exists, but the server refuses to start until `AUTH_MODE` is set (see [Authentication Configuration](#authentication-configuration)). For a local server, `AUTH_MODE=none` is enough on stdio or with `SERVER_HOST=127.0.0.1`.
+All configuration is optional except authentication: Aximem uses sensible defaults from `app/config/settings.py` when no `.env` file exists, but the server refuses to start until `AUTH_MODE` is set (see [Authentication Configuration](#authentication-configuration)). For a local server, `AUTH_MODE=none` is enough on stdio or with `SERVER_HOST=127.0.0.1`.
 
-To customize configuration, copy the reference file from the repository root and edit it. Axmem reads
-`.env` from the directory it is started in and `~/.config/axmem/.env` (the user config file, which
-outranks the local one). The one exception is `AXMEM_SERVER`, the server the CLI talks to: the CLI
-does not take it from the `.env` of the directory it is started in (see [`AXMEM_SERVER`](#axmem_server)):
+To customize configuration, copy the reference file from the repository root and edit it. Aximem reads
+`.env` from the directory it is started in and `~/.config/aximem/.env` (the user config file, which
+outranks the local one). The one exception is `AXIMEM_SERVER`, the server the CLI talks to: the CLI
+does not take it from the `.env` of the directory it is started in (see [`AXIMEM_SERVER`](#aximem_server)):
 
 ```bash
 cp .env.example .env
@@ -24,7 +24,7 @@ uv run main.py --transport http
 ## Application Info
 
 ### `SERVICE_NAME`
-- **Default**: `Axmem`
+- **Default**: `Aximem`
 - **Description**: Display name for the service in logs and metrics
 - **Example**: `SERVICE_NAME=MyMemoryService`
 
@@ -34,7 +34,7 @@ uv run main.py --transport http
 - **Example**: `SERVICE_VERSION=v1.2.3`
 
 ### `SERVICE_DESCRIPTION`
-- **Default**: `Axmem Memory Service`
+- **Default**: `Aximem Memory Service`
 - **Description**: Human-readable description of the service
 - **Example**: `SERVICE_DESCRIPTION="My custom memory MCP server"`
 
@@ -58,11 +58,11 @@ uv run main.py --transport http
 
 ### `SERVER_SSL_CERTFILE`, `SERVER_SSL_KEYFILE`, `SERVER_SSL_KEYFILE_PASSWORD`
 - **Default**: empty, empty, empty: the HTTP server speaks plain HTTP, as it always did. These settings change no default: the bind is still `0.0.0.0` and a server is still allowed to speak plain HTTP
-- **Description**: The path of a PEM file with the certificate of the server (and its chain) and the path of a PEM file with its private key. With both set, this process serves HTTPS on `SERVER_PORT` (the HTTP transport: `axmem serve`, `--transport http`). `SERVER_SSL_KEYFILE_PASSWORD` is the password of a private key that is encrypted; it is a secret like `QDRANT_API_KEY` (held as a secret, never logged, never repeated in an error) and is needed only for such a key
+- **Description**: The path of a PEM file with the certificate of the server (and its chain) and the path of a PEM file with its private key. With both set, this process serves HTTPS on `SERVER_PORT` (the HTTP transport: `aximem serve`, `--transport http`). `SERVER_SSL_KEYFILE_PASSWORD` is the password of a private key that is encrypted; it is a secret like `QDRANT_API_KEY` (held as a secret, never logged, never repeated in an error) and is needed only for such a key
 - **Fails closed**: both files or neither. The start ends with `Error: <cause>` and exit code 1, and never falls back to plain HTTP, when only one of the two files is set, when `SERVER_SSL_KEYFILE_PASSWORD` is set without them, when a file does not exist or cannot be read, and when the two cannot be loaded as a certificate and a private key that belong together (not PEM, a key of another certificate, an encrypted key with a missing or wrong password). This is checked before anything is bound. Stdio serves no HTTP and ignores the three settings
-- **What a client can negotiate**: TLS 1.2 or later (SSLv3, TLS 1.0 and TLS 1.1 are not offered: that is the minimum of the server context of Python 3.10 and later), and for TLS 1.2 only ECDHE key exchange with AES-GCM or ChaCha20-Poly1305 (forward secrecy and authenticated encryption); the TLS 1.3 suites are not restricted. uvicorn's own default cipher string would drop every AES-GCM suite and keep CBC and SHA-1 suites, so Axmem replaces it. No client certificate is asked for; the bearer token of `AUTH_MODE` is the credential. The files are read at start: restart the server after renewing a certificate
-- **Note**: Axmem builds no URL from its settings (it has no OAuth metadata, redirect or discovery route), so there is no scheme to follow; the only effect of TLS on the answers is the `Strict-Transport-Security` header, see [Security headers](#security-headers-of-the-http-server). The how-to, with the reverse-proxy alternative, is below: [Serve TLS](#serve-tls)
-- **Example**: `SERVER_SSL_CERTFILE=/etc/axmem/axmem.pem`, `SERVER_SSL_KEYFILE=/etc/axmem/axmem-key.pem`
+- **What a client can negotiate**: TLS 1.2 or later (SSLv3, TLS 1.0 and TLS 1.1 are not offered: that is the minimum of the server context of Python 3.10 and later), and for TLS 1.2 only ECDHE key exchange with AES-GCM or ChaCha20-Poly1305 (forward secrecy and authenticated encryption); the TLS 1.3 suites are not restricted. uvicorn's own default cipher string would drop every AES-GCM suite and keep CBC and SHA-1 suites, so Aximem replaces it. No client certificate is asked for; the bearer token of `AUTH_MODE` is the credential. The files are read at start: restart the server after renewing a certificate
+- **Note**: Aximem builds no URL from its settings (it has no OAuth metadata, redirect or discovery route), so there is no scheme to follow; the only effect of TLS on the answers is the `Strict-Transport-Security` header, see [Security headers](#security-headers-of-the-http-server). The how-to, with the reverse-proxy alternative, is below: [Serve TLS](#serve-tls)
+- **Example**: `SERVER_SSL_CERTFILE=/etc/aximem/aximem.pem`, `SERVER_SSL_KEYFILE=/etc/aximem/aximem-key.pem`
 
 ### `REQUEST_BODY_MAX_BYTES`
 - **Default**: `4194304` (4 MiB), at least `1024`
@@ -76,10 +76,10 @@ uv run main.py --transport http
 - **Note**: The default `["*"]` allows every origin, and the server answers with `Access-Control-Allow-Origin: *` and no `Access-Control-Allow-Credentials`, so once CORS is enabled any web page may call the server and read the answers of a request that carries the token itself, while the browser sends no cookie along. An earlier build sent `Access-Control-Allow-Credentials: true` whatever `CORS_ORIGINS` said, which let any page make credentialed calls. The bearer token is still required in a credential mode, and with `AUTH_MODE=none` the loopback guard ignores a `*`; name the origins you trust all the same
 - **Example**: `CORS_ENABLED=true`, `CORS_ORIGINS=["http://localhost:3001"]`, and with cookies `CORS_ALLOW_CREDENTIALS=true`
 
-### `AXMEM_ALLOWED_HOSTS`
+### `AXIMEM_ALLOWED_HOSTS`
 - **Default**: `[]`
 - **Description**: A JSON list of host names, besides `localhost` and the loopback addresses, that a server running `AUTH_MODE=none` answers to (compared without regard to case and port; a blank entry or `*` names nothing). Needed when a client reaches the server under another name, such as `host.docker.internal` from a container on the same machine; without it that request is refused with `421`. Never list a name that a page you do not control can point at your machine
-- **Example**: `AXMEM_ALLOWED_HOSTS=["host.docker.internal"]`
+- **Example**: `AXIMEM_ALLOWED_HOSTS=["host.docker.internal"]`
 
 ### Security headers of the HTTP server
 Every answer of the HTTP server carries the headers below. They have no setting: they are always on, and they are on the answers that refuse a request too (the `421` and `403` of the loopback guard, the `413` of the body limit, the `401` and `403` of the credential and scope checks, a `404` or `405`), since the middleware that adds them is the outermost one of the stack.
@@ -97,25 +97,25 @@ Every answer of the HTTP server carries the headers below. They have no setting:
 A header that a route sets itself is kept as it is: the MCP event stream keeps its own `Cache-Control: no-cache, no-transform`, and a streamed body is passed on as it is produced. The headers are added by `SecurityHeadersMiddleware` ([security_headers.py](../app/middleware/security_headers.py)), installed first by `_http_middleware` in `main.py`. An unhandled exception is answered by Starlette outside every middleware, and that `500` has none of them.
 
 ### Serve TLS
-Axmem can serve HTTPS itself, or sit behind a reverse proxy that does. Plain HTTP stays the default, so the choice is yours: a server that is reachable beyond one machine without either sends its bearer tokens and its memories in clear text. When the server speaks plain HTTP on an address that is not loopback (`localhost` counts as loopback here), it logs one `WARNING` at start that says so and names both ways out.
+Aximem can serve HTTPS itself, or sit behind a reverse proxy that does. Plain HTTP stays the default, so the choice is yours: a server that is reachable beyond one machine without either sends its bearer tokens and its memories in clear text. When the server speaks plain HTTP on an address that is not loopback (`localhost` counts as loopback here), it logs one `WARNING` at start that says so and names both ways out.
 
 **In this process.** Get a certificate for the name your clients use from your certificate authority (a certificate that browsers and operating systems trust, for example from Let's Encrypt), or make a self-signed one for a test:
 
 ```bash
-openssl req -x509 -newkey rsa:3072 -nodes -days 90 -keyout axmem-key.pem -out axmem.pem \
-  -subj "/CN=axmem.example" -addext "subjectAltName=DNS:axmem.example,IP:127.0.0.1"
-chmod 600 axmem-key.pem
+openssl req -x509 -newkey rsa:3072 -nodes -days 90 -keyout aximem-key.pem -out aximem.pem \
+  -subj "/CN=aximem.example" -addext "subjectAltName=DNS:aximem.example,IP:127.0.0.1"
+chmod 600 aximem-key.pem
 ```
 
 Then point the server at the two files (the key readable by the account that runs the server only), with a credential mode:
 
 ```bash
 AUTH_MODE=static AUTH_STATIC_TOKEN_HASHES='{"alice":"<sha256 of the token>"}' \
-SERVER_SSL_CERTFILE=/etc/axmem/axmem.pem SERVER_SSL_KEYFILE=/etc/axmem/axmem-key.pem \
+SERVER_SSL_CERTFILE=/etc/aximem/aximem.pem SERVER_SSL_KEYFILE=/etc/aximem/aximem-key.pem \
 uv run main.py serve --transport http --host 0.0.0.0 --port 8020
 ```
 
-A client must verify the certificate. The `axmem` CLI does (`--server https://axmem.example:8020`, or `AXMEM_SERVER`); for a certificate that a private authority or yourself signed, tell it which authority to trust with `SSL_CERT_FILE=/etc/axmem/axmem.pem axmem tools list --server https://axmem.example:8020`. Without it the command ends with `Error: Client failed to connect: [SSL: CERTIFICATE_VERIFY_FAILED] ...`. An MCP client has a trust setting of its own; Axmem never asks a client to skip the check.
+A client must verify the certificate. The `aximem` CLI does (`--server https://aximem.example:8020`, or `AXIMEM_SERVER`); for a certificate that a private authority or yourself signed, tell it which authority to trust with `SSL_CERT_FILE=/etc/aximem/aximem.pem aximem tools list --server https://aximem.example:8020`. Without it the command ends with `Error: Client failed to connect: [SSL: CERTIFICATE_VERIFY_FAILED] ...`. An MCP client has a trust setting of its own; Aximem never asks a client to skip the check.
 
 **Behind a reverse proxy.** Bind the server to a loopback address (`SERVER_HOST=127.0.0.1`), let the proxy terminate TLS and forward to `http://127.0.0.1:8020`, and use a credential mode: with `AUTH_MODE=none` the proxy would make every caller the default tenant (see [Authentication Configuration](#authentication-configuration)). Let the proxy send `Strict-Transport-Security`, do not let it buffer the responses of `/mcp` (they are an event stream), and set its own request-size and rate limits.
 
@@ -141,15 +141,15 @@ A client must verify the certificate. The `axmem` CLI does (`--server https://ax
 - **Default**: `verbose`
 - **Description**: Controls how much guidance is embedded in the MCP meta-tool descriptions exposed to clients
 - **Values**:
-  - `verbose` - Include detailed inline guidance in `discover_axmem_tools` and `execute_axmem_tool`
-  - `compact` - Keep meta-tool descriptions short and use `how_to_use_axmem_tool` for detailed schemas and examples
+  - `verbose` - Include detailed inline guidance in `discover_aximem_tools` and `execute_aximem_tool`
+  - `compact` - Keep meta-tool descriptions short and use `how_to_use_aximem_tool` for detailed schemas and examples
 - **Example**: `MCP_DESCRIPTOR_MODE=compact`
 
 ---
 
 ## Qdrant Configuration
 
-Qdrant is the only datastore. It holds the memories, their links and their vectors. Axmem needs Qdrant 1.19.0 or
+Qdrant is the only datastore. It holds the memories, their links and their vectors. Aximem needs Qdrant 1.19.0 or
 newer (the tests pin `qdrant/qdrant:v1.19.2`) and checks the version of every node that answers at start. There is no SQL database
 and no migration: the collections are created at start, and a change of the stored layout is a re-embed or an
 export and import.
@@ -167,12 +167,12 @@ export and import.
 - **Description**: The API key every node requires (`QDRANT__SERVICE__API_KEY` on the node)
 - **Notes**:
   - A secret: it is held as a secret value and never logged, printed or returned
-  - The key is instance wide. It admits every tenant, so tenant isolation is enforced by Axmem and by nothing in Qdrant: run one Qdrant per trust domain
+  - The key is instance wide. It admits every tenant, so tenant isolation is enforced by Aximem and by nothing in Qdrant: run one Qdrant per trust domain
   - On a cluster also set `QDRANT__SERVICE__ENFORCE_INTERNAL_AUTH=true` on the nodes so they authenticate to each other
 - **Example**: `QDRANT_API_KEY=<long random value>`
 
 ### `QDRANT_COLLECTION_PREFIX`
-- **Default**: `axmem`
+- **Default**: `aximem`
 - **Description**: Prefix of the collection names. `<prefix>_memories` is an alias onto the live generation of the memories (`<prefix>_memories_<generation>`), `<prefix>_links` holds the links
 - **Values**: 1 to 64 letters, digits, underscores or hyphens
 - **Note**: Two deployments that share a Qdrant need different prefixes
@@ -183,7 +183,7 @@ export and import.
 - **Cluster profile** (verified by the cluster tests on three nodes): `3`, `3`, `2`. Writes are acknowledged by two of the three replicas, with strong write ordering, and a read-back uses quorum consistency
 - **Notes**:
   - The write consistency factor cannot exceed the replication factor
-  - An existing collection whose layout differs from these settings stops the server with `Qdrant collection <name> does not match the settings: ...`. The server never changes a collection silently: change the settings back, or run `axmem re-embed` (server stopped). A re-embed prints the layout the new collection gets, fills a new generation in it, and rebuilds the links collection in the same layout through a staging copy (`<prefix>_links_relayout`) that is removed when it is done; a run that stopped half way is finished by running it again, which copies the staged links back before it embeds anything (until then `axmem serve`, `axmem import`, `axmem backup` and `axmem export` refuse to run: the links are in the staging copy, and a new empty links collection is never taken for them)
+  - An existing collection whose layout differs from these settings stops the server with `Qdrant collection <name> does not match the settings: ...`. The server never changes a collection silently: change the settings back, or run `aximem re-embed` (server stopped). A re-embed prints the layout the new collection gets, fills a new generation in it, and rebuilds the links collection in the same layout through a staging copy (`<prefix>_links_relayout`) that is removed when it is done; a run that stopped half way is finished by running it again, which copies the staged links back before it embeds anything (until then `aximem serve`, `aximem import`, `aximem backup` and `aximem export` refuse to run: the links are in the staging copy, and a new empty links collection is never taken for them)
 
 ### `QDRANT_TIMEOUT_SECONDS`
 - **Default**: `30`
@@ -195,41 +195,41 @@ export and import.
 
 ### `BACKUP_DIR`
 - **Default**: empty (the `backups` directory in the platform data directory)
-- **Description**: Where `axmem backup` writes its snapshot sets. `axmem export <file>` does not use it: it writes exactly the file you name (the parent directory must exist; **a file that already has that name is replaced without asking**), owner-only like a backup, so keep exports in a directory that is as safe as this one
+- **Description**: Where `aximem backup` writes its snapshot sets. `aximem export <file>` does not use it: it writes exactly the file you name (the parent directory must exist; **a file that already has that name is replaced without asking**), owner-only like a backup, so keep exports in a directory that is as safe as this one
 - **Notes**:
   - Created as `0700` if missing; the files themselves are `0600`
   - Must be persistent storage
-- **Example**: `BACKUP_DIR=/var/backups/axmem`
+- **Example**: `BACKUP_DIR=/var/backups/aximem`
 
 ### Operating a cluster
 
 > **Warning: four commands described below replace data or can leave you with a backup you cannot rely on. Read this before you run them.**
 >
-> - **`axmem restore <dir> --yes` replaces the memories and links of every tenant in Qdrant with the snapshot's.** What was
+> - **`aximem restore <dir> --yes` replaces the memories and links of every tenant in Qdrant with the snapshot's.** What was
 >   written after the snapshot was taken is no longer in the live data, and the command keeps no copy of it. Stop every server
->   and take a fresh `axmem backup` (and `axmem export`) first. Without `--yes` it prints an error, exits with code 2 and
+>   and take a fresh `aximem backup` (and `aximem export`) first. Without `--yes` it prints an error, exits with code 2 and
 >   changes nothing.
-> - **`axmem export <file>` replaces a file that already has that name, and `<file>.partial`, without asking.** Give it a
+> - **`aximem export <file>` replaces a file that already has that name, and `<file>.partial`, without asking.** Give it a
 >   new name.
-> - **`axmem re-embed` starts at once, with no confirmation, and needs every server stopped.** It keeps the previous memory
+> - **`aximem re-embed` starts at once, with no confirmation, and needs every server stopped.** It keeps the previous memory
 >   generation, but when the `QDRANT_SHARD_NUMBER`, `QDRANT_REPLICATION_FACTOR` or `QDRANT_WRITE_CONSISTENCY_FACTOR` settings
 >   changed it moves the links into a new collection and removes the old links collection. Run `--dry-run` first, and take
->   an `axmem backup` if you want to be able to go back ([Embedding Migration](embedding_migration.md)).
-> - **`axmem backup --force` skips the check that the nodes agree** (a check made only with a replication factor above 1).
+>   an `aximem backup` if you want to be able to go back ([Embedding Migration](embedding_migration.md)).
+> - **`aximem backup --force` skips the check that the nodes agree** (a check made only with a replication factor above 1).
 >   A set taken from nodes that disagree mixes states of different instants, and nothing ties the snapshot of one node to
 >   another's: do not trust such a set for a restore. The command does not change the data in Qdrant.
 
-- **Consistency**: every write waits for Qdrant (`wait=true`) and uses strong ordering. A write that must not overwrite another writer (an update, an obsolete mark, a restore) is conditional on the version it read, and a lost race is retried a bounded number of times and then answered with 409 (`ConflictError`). Reads that decide a write or copy data away use quorum consistency (a majority of the replicas), so they still answer while one node is down: the memory an edit or an obsolete mark works on, the read-back of the outcome, the check that a superseding memory, a link or an imported memory exists, `get_memory_by_id`, `export`, `import` and the scans of a re-embed. Qdrant returns a point from a quorum read only while the replicas asked hold the same version of it, so a memory that is being rewritten at that moment can be missing from one answer: the reads that answer for one memory (an edit, an obsolete mark, a link, `get_memory_by_id`, and the read-back of the outcome of a write) repeat the read a few times and answer 409 (`ConflictError`, try again) when the replicas never agree, instead of reporting the memory missing or the write lost, on every REST route and as a tool error over MCP (for a read-back the answer says the outcome is unknown, the write may have been applied: read the memory and repeat the change if it is missing). The scans (`export`, `import` and the copy of a `re-embed`) are complete or fail: a page of a scan is listed by id with a plain read, which a point being rewritten never drops out of, and the content of the listed memories is then fetched with the repeating quorum read above, so a scan ends with 409 (`ConflictError`, a one-line `Error:` on the command line) when the replicas never agree about a memory, and never leaves one out silently (a quorum scan that asked for the content directly dropped about one memory in three rounds beside eight writers on three nodes in the cluster tests). With writers running a scan is still a moving picture: a memory created while it runs may or may not be in it, and one that is edited meanwhile is in it in a version it had during the scan. `export` therefore counts the memories before it starts and refuses (no file is written) when the file would hold fewer than the collection held then, since memories are never deleted; when the collections hold other numbers at the end than the file does it writes the file and prints `Warning: writers changed the data while the export ran. ...` on stderr. The closing counts are taken before the file is put in place, so a count that fails (Qdrant went away) ends the export with an error and no file. Stop the writers and every server for an exact copy. `axmem qdrant-check` is not one of these scans: it reads each node on its own, never by quorum, so a point being rewritten does not drop out of its counts. Each point remembers the claim tokens of its 16 latest versions, so a write that landed and was then overtaken by other writers is still recognised as applied and is not replayed over their changes. If more than 16 writes landed before the writer could read its own back, the call fails with 409 and says the outcome is unknown: read the memory and repeat the change if it is missing.
-- **`axmem qdrant-check`** reads every node on its own (local reads) and lists the points on which the nodes differ. It only reports and exits with 1 when the nodes differ or a node cannot be read. A node that cannot be read is named (`<url>: unreadable (<error>)`) and the report says `N of M nodes could not be read, so the nodes were not compared in full: start them and run the check again.` The sentence `The nodes that answered do not agree on N points.` appears only when the nodes that answered differ. It never changes anything. Repair is the operator's decision.
-- **Backups** are taken per node: a node's snapshot holds the shards that node stores, which with a replication factor below the number of nodes is only some of them. Quiesce the writers, run `axmem qdrant-check` until the nodes agree (with a replication factor above 1 `axmem backup` refuses to start while they do not), then `axmem backup` snapshots every node into one set; the snapshot is deleted from the node as soon as it is downloaded (or when the download fails), and one that cannot be deleted is named in the log; a snapshot request that fails (an error answer, a timeout beyond the 3600 seconds the client waits, a connection that dropped) is followed by a look at the snapshots of that node and the collection: the ones that did not exist before the request are deleted, and after a timeout or a dropped connection, when none shows up yet, the command looks for up to 5 minutes more because the node goes on with a snapshot the client gave up on. The command ends with the original error. A snapshot that the node finishes after those 5 minutes stays on it: the log then lists the snapshots that existed before, so the new one is the one it does not name (delete it with the Qdrant API); a node that cannot list or delete is named in the log too. This assumes nobody else takes a snapshot of the same collection on the same node during a backup. `axmem backup` and `axmem export` refuse to run while the links of an unfinished `axmem re-embed` wait in `<prefix>_links_relayout` (a set would leave them out), and `axmem restore` removes that collection once the restored data is live. Restore (`axmem restore <dir> --yes`, server stopped) uploads every node's files back to the node they came from, with the snapshot as the source of truth, and then points the live alias at the restored generation. `QDRANT_URL` must therefore list the nodes the backup was taken from, in the same order, and the manifest must hold exactly one memories and one links snapshot for each (a backup of other nodes, or of the same addresses in another order, is refused before anything is uploaded; the manifest records the address each file was taken from, and a node that has moved to a new address is restored by its number). Each upload makes Qdrant mark the other replicas of the shards it restored for recovery (`Dead`, `Recovery`, `Partial`), and they catch up by shard transfers; `axmem restore` therefore waits after every file, up to 10 minutes, until all replicas of that collection are `Active`, and only then uploads the next one (files uploaded while another node is still recovering its replicas can leave every replica of a shard `Dead`, which nothing recovers by itself). A replica that is still not `Active` after 90 seconds (Qdrant can leave the replica of a shard it just restored in `ManualRecovery` for good when its own re-sync claims the shard at that moment, seen after a restore into an emptied Qdrant) makes `axmem restore` upload that file once more, which activates it. If the replicas still do not settle it stops and says which states it saw: look at the cluster, then run the restore again (it is repeatable). Run `axmem qdrant-check` before the writers start. This is covered by the cluster tests for replication factors 3, 2 and 1, over existing collections and over an emptied Qdrant, which also check that the embedder the memory generation records (`axmem_embedder` in the collection metadata) comes back with the snapshot; on four nodes (4 shards with replication factors 4, 2 and 1, and 2 shards with replication factor 3 over an emptied Qdrant); and into a second three-node cluster whose containers, ports and peer ids are other than those of the backup and whose addresses are listed in the reverse order of its start (replication factors 3, 2 and 1), where node N of the backup goes to the N-th address and the cluster places the replicas itself. A backup of four nodes is refused on a list of three addresses, and the reverse, before anything is uploaded. On a loaded host the replicas can take minutes to settle after each file (the wait above is the bound); a restore that ends with the replicas not `Active` can be run again. Aliases are not stored in snapshots; `axmem restore` points the live alias at the restored generation.
-- **Second line of defence**: `axmem export <file>` writes every memory and link as JSON lines without vectors; `axmem import <file>` embeds each memory again with the configured provider. Keep exports as well as snapshots.
-- **Embedding changes**: `EMBEDDING_DIMENSIONS`, the model, the provider, the local engine's precision (`EMBEDDING_TF32`) or the gateway backend and model changed means `axmem re-embed` builds a new generation next to the live one and switches the alias when it is complete. Each memory generation records the embedder that made its vectors, and the server refuses to start on one that another embedder made, even when the width is the same: `Qdrant collection <name> holds vectors made with <provider, model, ...>, but the settings describe <...>`. A collection made before this record existed is taken to be the configured embedder's and records it with a warning. Stop every server before `axmem re-embed` and start them after it: a server that keeps running when the alias moves to a generation of another embedder refuses every write that carries a vector (create, edit, targeted rebuild, import) with a 409 that names both embedders and says to restart it, and writes nothing (reads keep working); the check is made once per generation a process sees. A create or an edit that was already being written when the alias moved did land, in the previous generation, and the catch-up copy of `axmem re-embed` may carry it into the new one: its 409 says so instead of "Nothing was written", and the memory is to be looked for before the request is repeated. An `axmem import` that the alias overtook stored what it had written the same way: it ends with `Error:` and a text that says that the import was written, wholly or in part, and the import is repeated after the restart, which leaves a memory that exists as it is. A failed run leaves the live generation untouched. The previous generation is kept after success; delete it by hand once you no longer need it (see [Embedding Migration](embedding_migration.md)).
+- **Consistency**: every write waits for Qdrant (`wait=true`) and uses strong ordering. A write that must not overwrite another writer (an update, an obsolete mark, a restore) is conditional on the version it read, and a lost race is retried a bounded number of times and then answered with 409 (`ConflictError`). Reads that decide a write or copy data away use quorum consistency (a majority of the replicas), so they still answer while one node is down: the memory an edit or an obsolete mark works on, the read-back of the outcome, the check that a superseding memory, a link or an imported memory exists, `get_memory_by_id`, `export`, `import` and the scans of a re-embed. Qdrant returns a point from a quorum read only while the replicas asked hold the same version of it, so a memory that is being rewritten at that moment can be missing from one answer: the reads that answer for one memory (an edit, an obsolete mark, a link, `get_memory_by_id`, and the read-back of the outcome of a write) repeat the read a few times and answer 409 (`ConflictError`, try again) when the replicas never agree, instead of reporting the memory missing or the write lost, on every REST route and as a tool error over MCP (for a read-back the answer says the outcome is unknown, the write may have been applied: read the memory and repeat the change if it is missing). The scans (`export`, `import` and the copy of a `re-embed`) are complete or fail: a page of a scan is listed by id with a plain read, which a point being rewritten never drops out of, and the content of the listed memories is then fetched with the repeating quorum read above, so a scan ends with 409 (`ConflictError`, a one-line `Error:` on the command line) when the replicas never agree about a memory, and never leaves one out silently (a quorum scan that asked for the content directly dropped about one memory in three rounds beside eight writers on three nodes in the cluster tests). With writers running a scan is still a moving picture: a memory created while it runs may or may not be in it, and one that is edited meanwhile is in it in a version it had during the scan. `export` therefore counts the memories before it starts and refuses (no file is written) when the file would hold fewer than the collection held then, since memories are never deleted; when the collections hold other numbers at the end than the file does it writes the file and prints `Warning: writers changed the data while the export ran. ...` on stderr. The closing counts are taken before the file is put in place, so a count that fails (Qdrant went away) ends the export with an error and no file. Stop the writers and every server for an exact copy. `aximem qdrant-check` is not one of these scans: it reads each node on its own, never by quorum, so a point being rewritten does not drop out of its counts. Each point remembers the claim tokens of its 16 latest versions, so a write that landed and was then overtaken by other writers is still recognised as applied and is not replayed over their changes. If more than 16 writes landed before the writer could read its own back, the call fails with 409 and says the outcome is unknown: read the memory and repeat the change if it is missing.
+- **`aximem qdrant-check`** reads every node on its own (local reads) and lists the points on which the nodes differ. It only reports and exits with 1 when the nodes differ or a node cannot be read. A node that cannot be read is named (`<url>: unreadable (<error>)`) and the report says `N of M nodes could not be read, so the nodes were not compared in full: start them and run the check again.` The sentence `The nodes that answered do not agree on N points.` appears only when the nodes that answered differ. It never changes anything. Repair is the operator's decision.
+- **Backups** are taken per node: a node's snapshot holds the shards that node stores, which with a replication factor below the number of nodes is only some of them. Quiesce the writers, run `aximem qdrant-check` until the nodes agree (with a replication factor above 1 `aximem backup` refuses to start while they do not), then `aximem backup` snapshots every node into one set; the snapshot is deleted from the node as soon as it is downloaded (or when the download fails), and one that cannot be deleted is named in the log; a snapshot request that fails (an error answer, a timeout beyond the 3600 seconds the client waits, a connection that dropped) is followed by a look at the snapshots of that node and the collection: the ones that did not exist before the request are deleted, and after a timeout or a dropped connection, when none shows up yet, the command looks for up to 5 minutes more because the node goes on with a snapshot the client gave up on. The command ends with the original error. A snapshot that the node finishes after those 5 minutes stays on it: the log then lists the snapshots that existed before, so the new one is the one it does not name (delete it with the Qdrant API); a node that cannot list or delete is named in the log too. This assumes nobody else takes a snapshot of the same collection on the same node during a backup. `aximem backup` and `aximem export` refuse to run while the links of an unfinished `aximem re-embed` wait in `<prefix>_links_relayout` (a set would leave them out), and `aximem restore` removes that collection once the restored data is live. Restore (`aximem restore <dir> --yes`, server stopped) uploads every node's files back to the node they came from, with the snapshot as the source of truth, and then points the live alias at the restored generation. `QDRANT_URL` must therefore list the nodes the backup was taken from, in the same order, and the manifest must hold exactly one memories and one links snapshot for each (a backup of other nodes, or of the same addresses in another order, is refused before anything is uploaded; the manifest records the address each file was taken from, and a node that has moved to a new address is restored by its number). Each upload makes Qdrant mark the other replicas of the shards it restored for recovery (`Dead`, `Recovery`, `Partial`), and they catch up by shard transfers; `aximem restore` therefore waits after every file, up to 10 minutes, until all replicas of that collection are `Active`, and only then uploads the next one (files uploaded while another node is still recovering its replicas can leave every replica of a shard `Dead`, which nothing recovers by itself). A replica that is still not `Active` after 90 seconds (Qdrant can leave the replica of a shard it just restored in `ManualRecovery` for good when its own re-sync claims the shard at that moment, seen after a restore into an emptied Qdrant) makes `aximem restore` upload that file once more, which activates it. If the replicas still do not settle it stops and says which states it saw: look at the cluster, then run the restore again (it is repeatable). Run `aximem qdrant-check` before the writers start. This is covered by the cluster tests for replication factors 3, 2 and 1, over existing collections and over an emptied Qdrant, which also check that the embedder the memory generation records (`aximem_embedder` in the collection metadata) comes back with the snapshot; on four nodes (4 shards with replication factors 4, 2 and 1, and 2 shards with replication factor 3 over an emptied Qdrant); and into a second three-node cluster whose containers, ports and peer ids are other than those of the backup and whose addresses are listed in the reverse order of its start (replication factors 3, 2 and 1), where node N of the backup goes to the N-th address and the cluster places the replicas itself. A backup of four nodes is refused on a list of three addresses, and the reverse, before anything is uploaded. On a loaded host the replicas can take minutes to settle after each file (the wait above is the bound); a restore that ends with the replicas not `Active` can be run again. Aliases are not stored in snapshots; `aximem restore` points the live alias at the restored generation.
+- **Second line of defence**: `aximem export <file>` writes every memory and link as JSON lines without vectors; `aximem import <file>` embeds each memory again with the configured provider. Keep exports as well as snapshots.
+- **Embedding changes**: `EMBEDDING_DIMENSIONS`, the model, the provider, the local engine's precision (`EMBEDDING_TF32`) or the gateway backend and model changed means `aximem re-embed` builds a new generation next to the live one and switches the alias when it is complete. Each memory generation records the embedder that made its vectors, and the server refuses to start on one that another embedder made, even when the width is the same: `Qdrant collection <name> holds vectors made with <provider, model, ...>, but the settings describe <...>`. A collection made before this record existed is taken to be the configured embedder's and records it with a warning. Stop every server before `aximem re-embed` and start them after it: a server that keeps running when the alias moves to a generation of another embedder refuses every write that carries a vector (create, edit, targeted rebuild, import) with a 409 that names both embedders and says to restart it, and writes nothing (reads keep working); the check is made once per generation a process sees. A create or an edit that was already being written when the alias moved did land, in the previous generation, and the catch-up copy of `aximem re-embed` may carry it into the new one: its 409 says so instead of "Nothing was written", and the memory is to be looked for before the request is repeated. An `aximem import` that the alias overtook stored what it had written the same way: it ends with `Error:` and a text that says that the import was written, wholly or in part, and the import is repeated after the restart, which leaves a memory that exists as it is. A failed run leaves the live generation untouched. The previous generation is kept after success; delete it by hand once you no longer need it (see [Embedding Migration](embedding_migration.md)).
 
 ---
 
 ## Authentication Configuration
 
-Axmem fails closed. The server has no default authentication mode: with `AUTH_MODE` unset it
+Aximem fails closed. The server has no default authentication mode: with `AUTH_MODE` unset it
 **refuses to start**, so a server can never come up open by accident. Choose one mode:
 
 | `AUTH_MODE` | Credential | Tenant comes from |
@@ -251,7 +251,7 @@ exposed deployment must use `jwt`, `introspection` or `static`.
 
 A web page on the same machine can reach a loopback port too, so with `AUTH_MODE=none` the HTTP server (the REST
 routes and `/mcp`) also looks at the request itself. A request whose `Host` is not `localhost` or a loopback address
-(or that `AXMEM_ALLOWED_HOSTS` does not name) is answered `421` (DNS rebinding makes a page's own host name resolve to `127.0.0.1`), and a request that carries an
+(or that `AXIMEM_ALLOWED_HOSTS` does not name) is answered `421` (DNS rebinding makes a page's own host name resolve to `127.0.0.1`), and a request that carries an
 `Origin` which is neither a loopback origin (`http://localhost:5173`, `http://127.0.0.1:3000`) nor one of the origins
 named in `CORS_ORIGINS` (with `CORS_ENABLED=true`) is answered `403` (a cross-origin `no-cors` POST needs no preflight; `Origin: null` is
 refused; a `*` in `CORS_ORIGINS` does not count). MCP clients, the CLI, `curl` and other programs that are not
@@ -316,7 +316,7 @@ Validates JWTs with a JWKS endpoint or a public key.
 AUTH_MODE=jwt
 FASTMCP_SERVER_AUTH_JWT_JWKS_URI=https://auth.yourcompany.com/.well-known/jwks.json
 FASTMCP_SERVER_AUTH_JWT_ISSUER=https://auth.yourcompany.com
-FASTMCP_SERVER_AUTH_JWT_AUDIENCE=axmem-api
+FASTMCP_SERVER_AUTH_JWT_AUDIENCE=aximem-api
 FASTMCP_SERVER_AUTH_JWT_REQUIRED_SCOPES=api:read,api:write
 ```
 
@@ -335,10 +335,10 @@ Validates opaque bearer tokens at an introspection endpoint (OAuth 2.0 RFC 7662)
 # .env
 AUTH_MODE=introspection
 FASTMCP_SERVER_AUTH_INTROSPECTION_URL=https://auth.yourcompany.com/oauth/introspect
-FASTMCP_SERVER_AUTH_INTROSPECTION_CLIENT_ID=axmem-resource-server
+FASTMCP_SERVER_AUTH_INTROSPECTION_CLIENT_ID=aximem-resource-server
 FASTMCP_SERVER_AUTH_INTROSPECTION_CLIENT_SECRET=your-client-secret
 FASTMCP_SERVER_AUTH_INTROSPECTION_REQUIRED_SCOPES=api:read,api:write
-FASTMCP_SERVER_AUTH_INTROSPECTION_AUDIENCE=axmem-api
+FASTMCP_SERVER_AUTH_INTROSPECTION_AUDIENCE=aximem-api
 ```
 
 A token the endpoint reports as inactive, or whose `exp` has passed, gets `401`, and so does one that lacks a
@@ -371,12 +371,12 @@ so a revoked token is accepted for at most that long.
 #### `FASTMCP_SERVER_AUTH_JWT_ISSUER`, `FASTMCP_SERVER_AUTH_JWT_AUDIENCE`
 - **Default**: unset
 - **Description**: Required when `AUTH_MODE=jwt` (the server refuses to start without both): the `iss` and the `aud` that a token must carry.
-- **Example**: `FASTMCP_SERVER_AUTH_JWT_ISSUER=https://auth.yourcompany.com`, `FASTMCP_SERVER_AUTH_JWT_AUDIENCE=axmem-api`
+- **Example**: `FASTMCP_SERVER_AUTH_JWT_ISSUER=https://auth.yourcompany.com`, `FASTMCP_SERVER_AUTH_JWT_AUDIENCE=aximem-api`
 
 #### `FASTMCP_SERVER_AUTH_INTROSPECTION_AUDIENCE`
 - **Default**: empty (the audience of the introspection answer is not checked)
 - **Description**: With `AUTH_MODE=introspection`, the audience that the `aud` of the introspection answer (a string or a list) must name. A token for another audience gets `401`.
-- **Example**: `FASTMCP_SERVER_AUTH_INTROSPECTION_AUDIENCE=axmem-api`
+- **Example**: `FASTMCP_SERVER_AUTH_INTROSPECTION_AUDIENCE=aximem-api`
 
 #### `TOKEN_CACHE_ENABLED`, `TOKEN_CACHE_TTL_SECONDS`, `TOKEN_CACHE_MAX_SIZE`
 - **Default**: `true`, `300`, `1000`
@@ -389,12 +389,12 @@ and `DEFAULT_USER_ID`, `DEFAULT_USER_NAME`, `DEFAULT_USER_EMAIL` no longer exist
 `AUTH_MODE=introspection`), and `DEFAULT_USER_ID` with `DEFAULT_TENANT`. The FastEmbed and ONNX Runtime settings
 (`FASTEMBED_*`, `EMBEDDING_ONNX_PROVIDERS`, `RERANKING_ONNX_PROVIDERS`, `RERANKING_THREADS`) and the caps and
 switches of the removed features (files, planning, skills, activity, documents, entities, code artifacts) are gone
-too. `FORGETFUL_SERVER`, `FORGETFUL_TOKEN` and `FORGETFUL_SCOPES` became `AXMEM_SERVER`, `AXMEM_TOKEN` and
-`AXMEM_SCOPES`. The server names every removed setting it finds in the environment or a dotenv file at start (names are
-matched without regard to case). The settings file of the old configuration directory (`~/.config/forgetful/.env` on Linux, the directory the platform gives the old name elsewhere) and `docker/.env` of the working directory are not read at all any more; when one exists, the start logs one warning that names the file and the settings in it (never their values) and says which files are read now (`~/.config/axmem/.env` and the settings file of the working directory). The old file is left as it was: move what you still need into the new one, under the names this version uses. A `FORGETFUL_SCOPES` that `AXMEM_SCOPES` does not replace is the one that stops the
-start of the server and of the CLI in local mode (`--local`, or no `--server` and no `AXMEM_SERVER`): it used to limit the tools, and `AXMEM_SCOPES` defaults to `*`, so the instance would allow every tool without
-a word. Set `AXMEM_SCOPES` to the old value, or to `*` to allow every tool on purpose. The SQL databases are gone and nothing
-is migrated in place, and `axmem import` reads only the `axmem-export` JSON lines format that `axmem export` writes, which
+too. `FORGETFUL_SERVER`, `FORGETFUL_TOKEN` and `FORGETFUL_SCOPES` became `AXIMEM_SERVER`, `AXIMEM_TOKEN` and
+`AXIMEM_SCOPES`. The names of the release candidates (`AXMEM_*`, `~/.config/axmem`, `~/.local/share/axmem`, the collection prefix `axmem`, the `axmem-export` format) are not read and not reported: the rename to Aximem is a hard one, and the first entry under `[Unreleased]` in [CHANGELOG.md](../CHANGELOG.md) tells how to keep existing data. The server names every removed setting it finds in the environment or a dotenv file at start (names are
+matched without regard to case). The settings file of the old configuration directory (`~/.config/forgetful/.env` on Linux, the directory the platform gives the old name elsewhere) and `docker/.env` of the working directory are not read at all any more; when one exists, the start logs one warning that names the file and the settings in it (never their values) and says which files are read now (`~/.config/aximem/.env` and the settings file of the working directory). The old file is left as it was: move what you still need into the new one, under the names this version uses. A `FORGETFUL_SCOPES` that `AXIMEM_SCOPES` does not replace is the one that stops the
+start of the server and of the CLI in local mode (`--local`, or no `--server` and no `AXIMEM_SERVER`): it used to limit the tools, and `AXIMEM_SCOPES` defaults to `*`, so the instance would allow every tool without
+a word. Set `AXIMEM_SCOPES` to the old value, or to `*` to allow every tool on purpose. The SQL databases are gone and nothing
+is migrated in place, and `aximem import` reads only the `aximem-export` JSON lines format that `aximem export` writes, which
 no earlier deployment produced: memories held in SQL cannot be carried over by a command and are created again (or
 converted by hand to that format).
 
@@ -411,16 +411,16 @@ converted by hand to that format).
 2. **Token scopes**:
    - Define required scopes: `FASTMCP_SERVER_AUTH_*_REQUIRED_SCOPES`
    - Implement least-privilege access
-   - `AXMEM_SCOPES` and the scopes of a token limit the REST routes exactly as they limit the MCP tools: a route
+   - `AXIMEM_SCOPES` and the scopes of a token limit the REST routes exactly as they limit the MCP tools: a route
      answers `403` when the tool it stands for (listed in the [API reference](api_reference.md#scopes-and-routes))
      is not permitted, so a read-only instance cannot create, change, link or obsolete a memory over REST either.
-   - Axmem narrows the tools a token can use from its `scope` (or `scp`) claim, given as a
-     space-separated string or a list. Axmem scopes are `*`, `read`, `write`, `read:<category>`
-     and `write:<category>`, applied within the `AXMEM_SCOPES` ceiling. Any other scope
+   - Aximem narrows the tools a token can use from its `scope` (or `scp`) claim, given as a
+     space-separated string or a list. Aximem scopes are `*`, `read`, `write`, `read:<category>`
+     and `write:<category>`, applied within the `AXIMEM_SCOPES` ceiling. Any other scope
      (`openid`, `email`, another API's scope) is ignored.
-   - A token that carries scopes but none of the Axmem ones is denied every tool, so add one
+   - A token that carries scopes but none of the Aximem ones is denied every tool, so add one
      (for example `*`) to tokens whose scopes are only verifier requirements such as `api:read`.
-     A token with no scope claim at all gets the full `AXMEM_SCOPES` ceiling. A static token
+     A token with no scope claim at all gets the full `AXIMEM_SCOPES` ceiling. A static token
      carries no scopes and gets the ceiling.
 
 3. **Development vs production**:
@@ -433,7 +433,7 @@ converted by hand to that format).
    AUTH_MODE=jwt
    FASTMCP_SERVER_AUTH_JWT_JWKS_URI=https://auth.company.com/.well-known/jwks.json
    FASTMCP_SERVER_AUTH_JWT_ISSUER=https://auth.company.com
-   FASTMCP_SERVER_AUTH_JWT_AUDIENCE=axmem-prod
+   FASTMCP_SERVER_AUTH_JWT_AUDIENCE=aximem-prod
    ```
 
 ---
@@ -459,30 +459,30 @@ converted by hand to that format).
 - Enable debug logging: `LOG_LEVEL=DEBUG` (tokens are never logged)
 
 **"AUTH_MODE=jwt requires both FASTMCP_SERVER_AUTH_JWT_ISSUER and FASTMCP_SERVER_AUTH_JWT_AUDIENCE"**:
-- Set both to the `iss` and `aud` that your identity provider puts in the tokens for Axmem
-- Only `axmem serve` refuses (it prints `Error: ...` and exits with code 1). `backup`, `export`, `re-embed` and the tool commands never serve a request and run with the same environment. The same goes for the other modes that lack settings: `static` without `AUTH_STATIC_TOKEN_HASHES`, `introspection` without its URL, client id or client secret
+- Set both to the `iss` and `aud` that your identity provider puts in the tokens for Aximem
+- Only `aximem serve` refuses (it prints `Error: ...` and exits with code 1). `backup`, `export`, `re-embed` and the tool commands never serve a request and run with the same environment. The same goes for the other modes that lack settings: `static` without `AUTH_STATIC_TOKEN_HASHES`, `introspection` without its URL, client id or client secret
 
 **403 "Tool '...' is not permitted under current scopes" from a REST route**:
-- `AXMEM_SCOPES`, or the `scope`/`scp` claim of the token, does not permit the tool the route stands for; give the token a scope that does (for example `read` or `write:memories`)
+- `AXIMEM_SCOPES`, or the `scope`/`scp` claim of the token, does not permit the tool the route stands for; give the token a scope that does (for example `read` or `write:memories`)
 
 **415 "Content-Type must be application/json"**:
 - A REST request with a body must send `Content-Type: application/json`
 
 **421 / 403 from a server running `AUTH_MODE=none`**:
-- The request came with a `Host` that is not `localhost` or a loopback address (`421`), or an `Origin` that is not a loopback origin and not in `CORS_ORIGINS` with `CORS_ENABLED=true` (`403`). Reach the server through `127.0.0.1`, `::1` or `localhost` (or list the name in `AXMEM_ALLOWED_HOSTS`); a browser app on another origin must be named in `CORS_ORIGINS`. This is how a web page is kept from a credential-free server
+- The request came with a `Host` that is not `localhost` or a loopback address (`421`), or an `Origin` that is not a loopback origin and not in `CORS_ORIGINS` with `CORS_ENABLED=true` (`403`). Reach the server through `127.0.0.1`, `::1` or `localhost` (or list the name in `AXIMEM_ALLOWED_HOSTS`); a browser app on another origin must be named in `CORS_ORIGINS`. This is how a web page is kept from a credential-free server
 
 **"FORGETFUL_SCOPES is set but is not read any more"**:
-- Printed by `axmem serve` and by the tool commands that run in process (`--local`, or no `--server` and no `AXMEM_SERVER`); `backup`, `restore`, `export`, `import`, `qdrant-check`, `re-embed` and the tool commands that call a remote server do not use the scope ceiling and do not check it
-- Set `AXMEM_SCOPES` (to the old value, or `*` to allow every tool on purpose) and remove `FORGETFUL_SCOPES`
+- Printed by `aximem serve` and by the tool commands that run in process (`--local`, or no `--server` and no `AXIMEM_SERVER`); `backup`, `restore`, `export`, `import`, `qdrant-check`, `re-embed` and the tool commands that call a remote server do not use the scope ceiling and do not check it
+- Set `AXIMEM_SCOPES` (to the old value, or `*` to allow every tool on purpose) and remove `FORGETFUL_SCOPES`
 
 ---
 
 ## CLI Configuration
 
-The `axmem` CLI executes the same tool registry as the MCP server - locally by
+The `aximem` CLI executes the same tool registry as the MCP server - locally by
 default, or against a remote deployment.
 
-### `AXMEM_SERVER`
+### `AXIMEM_SERVER`
 
 - **Default**: `` (empty - local mode)
 - **Purpose**: Remote deployment URL the CLI executes against. The URL is normalized
@@ -495,33 +495,33 @@ default, or against a remote deployment.
     explicit path is left untouched, and a query string or fragment is preserved, so
     normalizing an already-normalized URL changes nothing.
 
-  So `localhost:8020` becomes `http://localhost:8020/mcp` and `axmem.example.com`
-  becomes `https://axmem.example.com/mcp`.
+  So `localhost:8020` becomes `http://localhost:8020/mcp` and `aximem.example.com`
+  becomes `https://aximem.example.com/mcp`.
 
-  Do not put credentials in the URL (`https://user:password@host`). `axmem auth
+  Do not put credentials in the URL (`https://user:password@host`). `aximem auth
   login` drops them before saving the URL, and `auth status` and CLI error messages mask
-  them. Use `AXMEM_TOKEN` (below) to authenticate.
-- **Set by**: `axmem auth login --server URL` (written to `~/.config/axmem/.env`),
-  the `AXMEM_SERVER` environment variable, or `--server URL` on a command. **Not** the
-  `.env` file of the working directory: the CLI ignores `AXMEM_SERVER` there (any
+  them. Use `AXIMEM_TOKEN` (below) to authenticate.
+- **Set by**: `aximem auth login --server URL` (written to `~/.config/aximem/.env`),
+  the `AXIMEM_SERVER` environment variable, or `--server URL` on a command. **Not** the
+  `.env` file of the working directory: the CLI ignores `AXIMEM_SERVER` there (any
   spelling of the line: `export`, quotes, lower case, `${}`), because a cloned repository
-  could otherwise name a server of its own and receive `AXMEM_TOKEN` and every memory the
+  could otherwise name a server of its own and receive `AXIMEM_TOKEN` and every memory the
   CLI saves or searches. When that file names a server and nothing else does, the CLI
   runs in local mode and prints this on stderr (also with `--json`; stdout stays the
   result):
 
   ```text
-  Note: ./.env sets AXMEM_SERVER, which the CLI ignores in the settings file of the working directory. Use --server, the AXMEM_SERVER environment variable or <your user settings file> (written by `axmem auth login`).
+  Note: ./.env sets AXIMEM_SERVER, which the CLI ignores in the settings file of the working directory. Use --server, the AXIMEM_SERVER environment variable or <your user settings file> (written by `aximem auth login`).
   ```
 
   The note never repeats the ignored value, and is silent when `--server`, `--local`, the
   environment or the user's file already decided. If you relied on a `.env` in the working
   directory to choose the server, move the line to the environment, to `--server` or to the
-  user's file (`axmem auth login --server URL` writes it). Every other setting of that
-  `.env`, and the file as a whole for `axmem serve` run in that directory, is read as
+  user's file (`aximem auth login --server URL` writes it). Every other setting of that
+  `.env`, and the file as a whole for `aximem serve` run in that directory, is read as
   before.
 
-### `AXMEM_TOKEN`
+### `AXIMEM_TOKEN`
 
 - **Default**: unset
 - **Purpose**: Bearer token the CLI sends to a remote deployment (a JWT, an introspected
@@ -543,20 +543,20 @@ each request 300 seconds.
 ### Configuration precedence (highest wins)
 
 1. Per-invocation flags: `--server URL` / `--local`
-2. Shell environment: `AXMEM_SERVER`, `AXMEM_TOKEN`
-3. User config file: `~/.config/axmem/.env` (`axmem auth login --server URL` saves `AXMEM_SERVER` there)
+2. Shell environment: `AXIMEM_SERVER`, `AXIMEM_TOKEN`
+3. User config file: `~/.config/aximem/.env` (`aximem auth login --server URL` saves `AXIMEM_SERVER` there)
 4. Defaults: local mode, Qdrant at `http://127.0.0.1:6333`, TensorRT embeddings and TensorRT reranking (both need an NVIDIA GPU)
 
-This list is for `AXMEM_SERVER`, the one setting that names a server for the CLI. The `.env` of the
-working directory is not on it: it cannot set `AXMEM_SERVER` (see above). For every other setting the
+This list is for `AXIMEM_SERVER`, the one setting that names a server for the CLI. The `.env` of the
+working directory is not on it: it cannot set `AXIMEM_SERVER` (see above). For every other setting the
 order is the environment, then the user config file, then the `.env` of the working directory, then the defaults.
 
-### `axmem auth`
+### `aximem auth`
 
-`axmem auth login --server URL` checks the connection (sending `AXMEM_TOKEN`, if set) and saves
-`AXMEM_SERVER` to the user config file. There is no interactive sign-in and nothing is cached on
-disk. `axmem auth status` is read-only: it reports the active mode and, in remote mode, sends
-`AXMEM_TOKEN` (or nothing) as a plain bearer to prove the credentials work. A `401` is reported as
+`aximem auth login --server URL` checks the connection (sending `AXIMEM_TOKEN`, if set) and saves
+`AXIMEM_SERVER` to the user config file. There is no interactive sign-in and nothing is cached on
+disk. `aximem auth status` is read-only: it reports the active mode and, in remote mode, sends
+`AXIMEM_TOKEN` (or nothing) as a plain bearer to prove the credentials work. A `401` is reported as
 not authenticated.
 
 ---
@@ -652,7 +652,7 @@ one later does not make memories that were stored under the old limit unreadable
 ### `TIKTOKEN_LOAD_TIMEOUT_SECONDS`
 - **Default**: `30`
 - **Description**: Seconds the start-up waits for the tiktoken encoding that counts the tokens of a query result. The server (and every command that builds the runtime in process) loads it before it reports ready, so the first query never waits for it. tiktoken fetches its data from the network on first use, and a host that drops the packets of outbound connections would otherwise leave that first query waiting for the operating system's connect timeout (minutes)
-- **Behavior**: When the encoding is not loaded in time, or cannot be loaded, the process exits with code 1 and one line that names `TIKTOKEN_CACHE_DIR` and the command that fills it: `Error: the token counter cannot start: the tiktoken encoding of the token counter cannot be loaded (...)` for `serve`, and `Error: the tiktoken encoding of the token counter cannot be loaded (...)` for the commands that run the tools in process (`axmem memory`, `axmem call`, `axmem tools` without `AXMEM_SERVER`). A host whose `TIKTOKEN_CACHE_DIR` already holds the data loads it from disk and opens no connection
+- **Behavior**: When the encoding is not loaded in time, or cannot be loaded, the process exits with code 1 and one line that names `TIKTOKEN_CACHE_DIR` and the command that fills it: `Error: the token counter cannot start: the tiktoken encoding of the token counter cannot be loaded (...)` for `serve`, and `Error: the tiktoken encoding of the token counter cannot be loaded (...)` for the commands that run the tools in process (`aximem memory`, `aximem call`, `aximem tools` without `AXIMEM_SERVER`). A host whose `TIKTOKEN_CACHE_DIR` already holds the data loads it from disk and opens no connection
 - **Note**: `TIKTOKEN_CACHE_DIR` is read by tiktoken from the process environment, never from a settings file; the offline setup is in [GPU models](gpu-models.md#pre-seeding-an-offline-host)
 - **Example**: `TIKTOKEN_LOAD_TIMEOUT_SECONDS=30`
 
@@ -702,7 +702,7 @@ to manage. Each tenant has its own scopes: the same label used by two tenants is
 
 ## Provenance Defaults
 
-These settings allow you to stamp every object created through an Axmem server instance with identifying information about the agent and software doing the encoding. Useful when multiple agents or tools write to the same knowledge base.
+These settings allow you to stamp every object created through an Aximem server instance with identifying information about the agent and software doing the encoding. Useful when multiple agents or tools write to the same knowledge base.
 
 Values are checked at startup against the length limits of the fields they are copied into (noted per setting below); an over-long value stops startup with an error naming the setting, instead of failing every create later.
 
@@ -791,16 +791,16 @@ ENFORCE_ENV_OVERWRITE=true
 - **Example**: `EMBEDDING_TF32=true`
 
 ### `EMBEDDING_MODEL_DIR`
-- **Default**: `models/embedder` in the platform user data directory (e.g., `~/.local/share/axmem/models/embedder`)
+- **Default**: `models/embedder` in the platform user data directory (e.g., `~/.local/share/aximem/models/embedder`)
 - **Description**: Where the TensorRT embedder keeps the model files (`onnx/model.onnx`, `tokenizer.json`) and a `manifest.json` with their SHA-256, under a directory named after the repository (`BAAI--bge-small-en-v1.5`)
 - **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. Files already present are never downloaded, so a host without internet access can be seeded by copying the directory, and `HF_HUB_OFFLINE=1` then keeps the Hugging Face client from trying (see [Model files and offline hosts](gpu-models.md#model-files-and-offline-hosts)). A file that no longer matches its recorded SHA-256 stops startup
-- **Example**: `EMBEDDING_MODEL_DIR=/var/lib/axmem/models/embedder`
+- **Example**: `EMBEDDING_MODEL_DIR=/var/lib/aximem/models/embedder`
 
 ### `EMBEDDING_ENGINE_CACHE_DIR`
-- **Default**: `models/tensorrt` in the platform user data directory (e.g., `~/.local/share/axmem/models/tensorrt`), the same default as `RERANKING_ENGINE_CACHE_DIR`
+- **Default**: `models/tensorrt` in the platform user data directory (e.g., `~/.local/share/aximem/models/tensorrt`), the same default as `RERANKING_ENGINE_CACHE_DIR`
 - **Description**: Where the built embeddings engine is cached, one directory per fingerprint, inside a directory named after the model
 - **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. The fingerprint covers the model SHA-256, TensorRT version, GPU name, compute capability, driver major version, `EMBEDDING_TF32` and the optimization profile (batch 1 to 64, sequence 2 to 512); a change in any of them rebuilds the engine. The embedder and the reranker may share one cache directory because each engine has a directory of its own. See [GPU models](gpu-models.md#engine-cache)
-- **Example**: `EMBEDDING_ENGINE_CACHE_DIR=/var/lib/axmem/models/tensorrt`
+- **Example**: `EMBEDDING_ENGINE_CACHE_DIR=/var/lib/aximem/models/tensorrt`
 
 ### `EMBEDDING_REQUEST_TIMEOUT_SECONDS`
 - **Default**: `60`
@@ -902,7 +902,7 @@ The provider posts JSON to an HTTP embeddings gateway: `POST {GATEWAY_URL}{GATEW
 
 A reply is checked before anything is stored: the number of vectors must equal the number of texts, every vector must be exactly `EMBEDDING_DIMENSIONS` numbers wide, and no number may be NaN or infinite. Otherwise the call fails with an error that names the mismatch. Statuses 429 and 503 are retried, waiting for `Retry-After` (at most 30 seconds), and 502, 504 and network errors are retried with a growing wait, up to four attempts in all. 403 (for example a budget or model refusal), 422 and every other status fail at once. Error messages carry the status and the gateway's `code` only, never the response body, the token or the texts.
 
-> **Re-embed required**: vectors from the gateway's model are not comparable with vectors from any other model. After switching to or from `gateway`, set `EMBEDDING_DIMENSIONS` to the width the gateway's model returns and run `axmem --re-embed`. See the [Embedding Migration Guide](./embedding_migration.md).
+> **Re-embed required**: vectors from the gateway's model are not comparable with vectors from any other model. After switching to or from `gateway`, set `EMBEDDING_DIMENSIONS` to the width the gateway's model returns and run `aximem --re-embed`. See the [Embedding Migration Guide](./embedding_migration.md).
 
 #### `GATEWAY_URL`
 - **Default**: (empty string)
@@ -949,11 +949,11 @@ A reply is checked before anything is stored: the number of vectors must equal t
 #### `GATEWAY_AGENT_ID`
 - **Default**: (empty string)
 - **Description**: Value of the request's `agent_id` field, the caller identity the gateway sees
-- **Example**: `GATEWAY_AGENT_ID=axmem`
+- **Example**: `GATEWAY_AGENT_ID=aximem`
 
 #### `GATEWAY_METADATA`
 - **Default**: `{}`
-- **Description**: JSON object of string values sent as the request's `metadata` field. Axmem adds no values of its own
+- **Description**: JSON object of string values sent as the request's `metadata` field. Aximem adds no values of its own
 - **Note**: Read as text, so a blank or malformed value stops only the `gateway` provider (with `GATEWAY_METADATA must be a JSON object of string values`), never a server that uses another provider; a blank value means no metadata
 - **Example**: `GATEWAY_METADATA={"team": "memory"}`
 
@@ -1011,21 +1011,21 @@ service, not this local setting.
 - **Example**: `RERANKING_TF32=true`
 
 #### `RERANKING_MODEL_DIR`
-- **Default**: `models/reranker` in the platform user data directory (e.g., `~/.local/share/axmem/models/reranker`)
+- **Default**: `models/reranker` in the platform user data directory (e.g., `~/.local/share/aximem/models/reranker`)
 - **Description**: Where the TensorRT reranker keeps the model files (`onnx/model.onnx`, `tokenizer.json`) and a `manifest.json` with their SHA-256
 - **Note**: Only used when `RERANKING_PROVIDER=TensorRT`. Files already present are never downloaded, so an offline host can be seeded by copying the directory (see [Model files and offline hosts](gpu-models.md#model-files-and-offline-hosts)). A file that no longer matches its recorded SHA-256 stops startup
-- **Example**: `RERANKING_MODEL_DIR=/var/lib/axmem/models/reranker`
+- **Example**: `RERANKING_MODEL_DIR=/var/lib/aximem/models/reranker`
 
 #### `RERANKING_ENGINE_CACHE_DIR`
-- **Default**: `models/tensorrt` in the platform user data directory (e.g., `~/.local/share/axmem/models/tensorrt`)
+- **Default**: `models/tensorrt` in the platform user data directory (e.g., `~/.local/share/aximem/models/tensorrt`)
 - **Description**: Where built TensorRT engines are cached, one directory per fingerprint
 - **Note**: Only used when `RERANKING_PROVIDER=TensorRT`. The fingerprint covers the model SHA-256, TensorRT version, GPU name, compute capability, driver major version, `RERANKING_TF32` and the optimization profile; a change in any of them rebuilds the engine, and directories of other fingerprints are removed and logged. See [GPU models](gpu-models.md#engine-cache)
-- **Example**: `RERANKING_ENGINE_CACHE_DIR=/var/lib/axmem/models/tensorrt`
+- **Example**: `RERANKING_ENGINE_CACHE_DIR=/var/lib/aximem/models/tensorrt`
 
 #### `RERANKING_URL`
 - **Default**: (empty string)
 - **Description**: HTTP endpoint URL for re-ranking requests
-- **Note**: Only used when `RERANKING_PROVIDER=HTTP`, where it is required: Axmem refuses to start with `RERANKING_ENABLED=true` and an empty URL
+- **Note**: Only used when `RERANKING_PROVIDER=HTTP`, where it is required: Aximem refuses to start with `RERANKING_ENABLED=true` and an empty URL
 - **Examples**:
   - Jina: `https://api.jina.ai/v1/rerank`
   - Cohere: `https://api.cohere.com/v2/rerank`
@@ -1077,7 +1077,7 @@ LOG_FORMAT=console
 AUTH_MODE=jwt
 FASTMCP_SERVER_AUTH_JWT_JWKS_URI=https://auth.example.com/.well-known/jwks.json
 FASTMCP_SERVER_AUTH_JWT_ISSUER=https://auth.example.com
-FASTMCP_SERVER_AUTH_JWT_AUDIENCE=axmem
+FASTMCP_SERVER_AUTH_JWT_AUDIENCE=aximem
 SERVER_PORT=8020
 SERVER_HOST=127.0.0.1
 QDRANT_URL=http://q1.internal:6333,http://q2.internal:6333,http://q3.internal:6333
@@ -1129,8 +1129,8 @@ DENSE_SEARCH_CANDIDATES=100
 
 ### Qdrant Connection Issues
 - The server refuses to start with `Error: Qdrant at <url> cannot be reached or did not report its version` when no node answers: check `QDRANT_URL` and that the node runs. Qdrant answers its version request without a key, so a wrong or missing API key is found by the first real request and ends the start (and `re-embed`, `backup`, `export` and the other operator commands) with `Error: Qdrant refused the request (HTTP 401): check QDRANT_API_KEY` (HTTP 403 the same). The checks `serve` makes before it binds anything (the scope ceiling parses, the embedder and the reranker build, Qdrant answers and holds the layout the settings describe) all end as one `Error: <cause>` line with exit code 1, never as a traceback. A node that does not answer while another one does is logged (`A Qdrant node did not answer; going on with the others`) and skipped, so a cluster that lost a node still starts; every node that answers must still be version 1.19.0 or later
-- `The settings file <path> of an earlier version is not read any more, so its N setting(s) do not apply (...)` at start: `~/.config/forgetful/.env` or `docker/.env` exists and is no longer read; move the settings you still need into `~/.config/axmem/.env` (or the settings file of the working directory), under the names this version uses
-- `Settings of an earlier version are ignored (...)` at start: the environment or a dotenv file still names a setting of the SQL store, the OAuth providers, `DEFAULT_USER_*`, the FastEmbed and ONNX providers, a removed feature, or `FORGETFUL_SCOPES`, `FORGETFUL_SERVER` or `FORGETFUL_TOKEN`. Axmem reads none of them; the warning names each one and what replaces it (an old `FORGETFUL_SCOPES` without `AXMEM_SCOPES` stops the start instead, see above). Data held in a SQL database is not read or migrated
+- `The settings file <path> of an earlier version is not read any more, so its N setting(s) do not apply (...)` at start: `~/.config/forgetful/.env` or `docker/.env` exists and is no longer read; move the settings you still need into `~/.config/aximem/.env` (or the settings file of the working directory), under the names this version uses
+- `Settings of an earlier version are ignored (...)` at start: the environment or a dotenv file still names a setting of the SQL store, the OAuth providers, `DEFAULT_USER_*`, the FastEmbed and ONNX providers, a removed feature, or `FORGETFUL_SCOPES`, `FORGETFUL_SERVER` or `FORGETFUL_TOKEN`. Aximem reads none of them; the warning names each one and what replaces it (an old `FORGETFUL_SCOPES` without `AXIMEM_SCOPES` stops the start instead, see above). Data held in a SQL database is not read or migrated
 - `Qdrant <version> at <url> is too old: version 1.19.0 or later is required`: upgrade the node
 - `Qdrant collection <name> does not match the settings`: the shard, replica or vector layout of the existing collection differs from `QDRANT_*` or `EMBEDDING_DIMENSIONS`; see above
 - A `409` on an update means another writer changed the memory in the same moment, or that the replicas of a cluster kept holding different versions of it; read it again and repeat the change (a `409` that says the outcome cannot be told means the change may have been applied: read the memory before repeating it)
@@ -1141,7 +1141,7 @@ DENSE_SEARCH_CANDIDATES=100
 
 ### Embedder or Reranker Does Not Start
 - The server refuses to start with `Error: the embedder cannot start: <cause>` when `EMBEDDING_PROVIDER=TensorRT` cannot run, and with `Error: the reranker cannot start: <cause>` when `RERANKING_PROVIDER=TensorRT` cannot: no NVIDIA GPU visible to CUDA, TensorRT or CUDA Python libraries missing, driver too old, model files unavailable, an engine build failure, or (embedder only) an `EMBEDDING_DIMENSIONS` that differs from the model's width
-- The server refuses to start with `Error: the token counter cannot start: <cause>` when the tiktoken encoding is not in `TIKTOKEN_CACHE_DIR` and cannot be downloaded within `TIKTOKEN_LOAD_TIMEOUT_SECONDS` (the cause names the setting and the command that pre-loads the data once, see [Model files and offline hosts](gpu-models.md#pre-seeding-an-offline-host)); `axmem memory`, `axmem call` and `axmem tools` without `AXMEM_SERVER` print the same cause as `Error: the tiktoken encoding of the token counter cannot be loaded (...)`, without the prefix
+- The server refuses to start with `Error: the token counter cannot start: <cause>` when the tiktoken encoding is not in `TIKTOKEN_CACHE_DIR` and cannot be downloaded within `TIKTOKEN_LOAD_TIMEOUT_SECONDS` (the cause names the setting and the command that pre-loads the data once, see [Model files and offline hosts](gpu-models.md#pre-seeding-an-offline-host)); `aximem memory`, `aximem call` and `aximem tools` without `AXIMEM_SERVER` print the same cause as `Error: the tiktoken encoding of the token counter cannot be loaded (...)`, without the prefix
 - A start or a command ends with `Error: <service> ...` when a service other than Qdrant refuses it: the message names the service that was called (the embeddings gateway, the rerank service, the token introspection endpoint, Ollama, Google, OpenAI or Azure OpenAI) and the cause (a rejected key, a missing model, a refused connection), never the URL or the key; a failure of the web server's lifespan is reported the same way, with exit code 1 and no traceback
 - There is no CPU fallback. Fix the host (see [GPU models](gpu-models.md)), or choose another `EMBEDDING_PROVIDER` and set `RERANKING_PROVIDER=HTTP` or `RERANKING_ENABLED=false`
 

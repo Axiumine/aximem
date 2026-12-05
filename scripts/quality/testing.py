@@ -55,7 +55,7 @@ MUTATION_TIMEOUT_S_MAX = 2147483
 MUTATION_WORKERS = 3
 # The exit code that run() reports for a command it stopped at the timeout (the one timeout(1) uses)
 TIMED_OUT_EXIT_CODE = 124
-# The tests load the models and the TensorRT engines from the data directory of the user (~/.local/share/axmem/models), and a
+# The tests load the models and the TensorRT engines from the data directory of the user (~/.local/share/aximem/models), and a
 # mutant that changes a path constant builds another path there: a directory of another name for a model (with the 128 MB
 # download and the engine built from it), another fingerprint directory for an engine. The engine cache also prunes every
 # fingerprint but its own, so a mutant that changes the fingerprint removes the engine that the next run loads. A mutation
@@ -160,11 +160,11 @@ def mutant_statuses(results: str, targets: list[str]) -> dict[str, str]:
 
 
 def models_dir(data_home: Path | None = None) -> Path:
-    """Where Axmem keeps its models and engines: in the data directory of the user, or under ``data_home`` as XDG_DATA_HOME."""
+    """Where Aximem keeps its models and engines: in the data directory of the user, or under ``data_home`` as XDG_DATA_HOME."""
     # Imported here: the trivy job of quality.yml runs the gates with the standard library alone.
     from platformdirs import user_data_dir
 
-    own = Path(user_data_dir("axmem", ensure_exists=False))
+    own = Path(user_data_dir("aximem", ensure_exists=False))
     return (own if data_home is None else data_home / own.name) / MODELS_DIR
 
 
@@ -187,7 +187,7 @@ def mirror_cache(source: Path, target: Path) -> None:
 def private_data_home() -> Iterator[dict[str, str]]:
     """The environment of a mutation run: a data directory of its own with a mirror of the model cache, removed at the end."""
     cache = models_dir()
-    with tempfile.TemporaryDirectory(prefix="axmem-mutation-data-", ignore_cleanup_errors=True) as home:
+    with tempfile.TemporaryDirectory(prefix="aximem-mutation-data-", ignore_cleanup_errors=True) as home:
         if cache.is_dir():
             mirror_cache(cache, models_dir(Path(home)))
         yield {"XDG_DATA_HOME": home}

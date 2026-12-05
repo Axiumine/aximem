@@ -3,7 +3,7 @@
 
 """Which tool each REST route stands for, and the check that a request may use it.
 
-The three MCP meta-tools refuse a tool that the instance ceiling (``AXMEM_SCOPES``) or the scopes of the
+The three MCP meta-tools refuse a tool that the instance ceiling (``AXIMEM_SCOPES``) or the scopes of the
 caller's token do not permit. The REST routes reach the same services, so they answer to the same rules:
 every route that touches memories is registered through ``rest_route``, which looks up the tool the route
 corresponds to in ``ROUTE_TOOLS``, resolves the permitted tools exactly as the meta-tools do
@@ -27,7 +27,7 @@ from app.routes.api.request_utils import (
     require_json_content_type,
 )
 from app.routes.mcp.scope_resolver import effective_permitted_tools, get_required_scope
-from app.routes.server_state import AxmemMCP
+from app.routes.server_state import AximemMCP
 
 type TenantHandler = Callable[[Request, Tenant], Awaitable[Response]]
 
@@ -46,7 +46,7 @@ ROUTE_TOOLS: dict[tuple[str, str], str] = {
 }
 
 
-async def authorize_request(request: Request, mcp: AxmemMCP, tool_name: str) -> Tenant:
+async def authorize_request(request: Request, mcp: AximemMCP, tool_name: str) -> Tenant:
     """The tenant of a request, once its credential is valid and its scopes permit ``tool_name``.
 
     Raises:
@@ -68,7 +68,7 @@ async def authorize_request(request: Request, mcp: AxmemMCP, tool_name: str) -> 
     return identity.tenant
 
 
-def rest_route(mcp: AxmemMCP, method: str, path: str) -> Callable[[TenantHandler], TenantHandler]:
+def rest_route(mcp: AximemMCP, method: str, path: str) -> Callable[[TenantHandler], TenantHandler]:
     """Register ``handler(request, tenant)`` for ``method path``, behind the credential, scope and body checks.
 
     In this order: the credential (401), the tool the route stands for (403), the content type of a request

@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # what stands between its ignore markers.
 # REUSE-IgnoreStart
 YEARS = r"\d{4}(?:-\d{4})?"  # the year of the file; every file of today is from 2026
-AXMEM = (
+AXIMEM = (
     rf"# SPDX-FileCopyrightText: {YEARS} Giovanni Manzoni",
     r"# SPDX-License-Identifier: AGPL-3\.0-only",
 )
@@ -84,7 +84,7 @@ def test_the_source_files_are_found():
 
 def test_every_source_file_carries_one_of_the_two_headers_at_its_top():
     """After a shebang line and the parser directives of a Dockerfile, which must stay first."""
-    without = [name for name in SOURCES if not (_starts_with(_header(name), AXMEM) or _starts_with(_header(name), DERIVED))]
+    without = [name for name in SOURCES if not (_starts_with(_header(name), AXIMEM) or _starts_with(_header(name), DERIVED))]
 
     assert without == []
 

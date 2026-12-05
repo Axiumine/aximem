@@ -79,7 +79,7 @@ def _describe(parser: argparse.ArgumentParser, name: str, out: dict[str, list[di
 
 def test_cli_argument_tree(pristine_settings, json_snapshot):
     tree: dict[str, list[dict]] = {}
-    _describe(build_parser(), "axmem", tree)
+    _describe(build_parser(), "aximem", tree)
     assert tree == json_snapshot
 
 
@@ -119,7 +119,7 @@ def _index_name(spec: qm.KeywordIndexParams | qm.PayloadSchemaType) -> str:
 
 def test_qdrant_collection_layout(json_snapshot):
     """Which collections exist and which payload fields are indexed, and how: filters depend on every one."""
-    names = schema.CollectionNames("axmem")
+    names = schema.CollectionNames("aximem")
     layout = {
         "live alias": names.live,
         "links collection": names.links,

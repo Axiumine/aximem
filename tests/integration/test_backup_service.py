@@ -32,7 +32,7 @@ class RecordingBackups:
 
     async def create_backup(self, timestamp: str) -> BackupResult:
         self.created.append(timestamp)
-        return BackupResult(directory=Path(f"axmem-backup-{timestamp}"))
+        return BackupResult(directory=Path(f"aximem-backup-{timestamp}"))
 
     async def restore_backup(self, backup_path: Path) -> None:
         self.restored.append(backup_path)
@@ -80,7 +80,7 @@ async def test_backup_name_carries_a_sortable_timestamp():
 
     (stamp,) = backups.created
     datetime.strptime(stamp, "%Y%m%d-%H%M%S")  # noqa: DTZ007 - only the format of the stamp is checked
-    assert result.directory.name == f"axmem-backup-{stamp}"
+    assert result.directory.name == f"aximem-backup-{stamp}"
 
 
 async def test_single_replica_backup_does_not_compare_nodes(monkeypatch):

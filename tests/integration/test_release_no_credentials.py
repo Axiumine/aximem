@@ -81,7 +81,7 @@ class TestNoEnvironmentFile:
         assert len(world.dispatches()) == 1
         assert world.uv_publishes() == []
         assert world.uploads() == []
-        assert set(world.pypi()) == {f"axmem-{VERSION}.tar.gz", f"axmem-{VERSION}-py3-none-any.whl"}
+        assert set(world.pypi()) == {f"aximem-{VERSION}.tar.gz", f"aximem-{VERSION}-py3-none-any.whl"}
 
     def test_the_read_only_report_needs_none(self, tmp_path: Path) -> None:
         world = World(tmp_path)
@@ -89,7 +89,7 @@ class TestNoEnvironmentFile:
         done = world.read_only()
 
         assert done.returncode == 0, _out(done)
-        assert "No published versions of axmem on PyPI yet." in done.stdout
+        assert "No published versions of aximem on PyPI yet." in done.stdout
         assert world.dispatches() == []
 
 
@@ -114,7 +114,7 @@ class TestAnEnvironmentFileThatCannotBeOpenedAndAmbientSecrets:
         done = world.read_only()
 
         assert done.returncode == 0, _out(done)
-        assert "No published versions of axmem on PyPI yet." in done.stdout
+        assert "No published versions of aximem on PyPI yet." in done.stdout
 
     def test_no_command_the_release_ran_carries_an_ambient_secret(self, tmp_path: Path) -> None:
         world = World(tmp_path)

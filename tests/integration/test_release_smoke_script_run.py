@@ -33,8 +33,8 @@ pytestmark = pytest.mark.skipif(
 #: what a shell could carry into the install, the server and the client, to send them to an index, a server or a Qdrant of its own
 INDEX_LEAKS = dict.fromkeys(("UV_INDEX", "UV_INDEX_URL", "UV_EXTRA_INDEX_URL", "UV_DEFAULT_INDEX", "PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL"), "https://test.pypi.org/simple/")
 CLIENT_LEAKS = {
-    "AXMEM_SERVER": "http://leak.invalid:1",
-    "AXMEM_TOKEN": "leaked-token",
+    "AXIMEM_SERVER": "http://leak.invalid:1",
+    "AXIMEM_TOKEN": "leaked-token",
     "QDRANT_URL": "http://leak.invalid:6333",
     "QDRANT_API_KEY": "leaked-key",
     "AUTH_MODE": "none",
@@ -50,7 +50,7 @@ def world(tmp_path: Path) -> Iterator[SmokeWorld]:
 
 
 def _success(index: str) -> str:
-    return f"{index} install and server check passed: axmem {VERSION}"
+    return f"{index} install and server check passed: aximem {VERSION}"
 
 
 def _https_calls(world: SmokeWorld) -> list[str]:
@@ -81,7 +81,7 @@ class TestTheInstallAndTheRun:
         assert all(f"ok  {sha}  {name}" in done.stdout for name, sha in world.sha.items())
         assert _hosts(https) == set(INDEXES[index])
         assert all("--proto =https" in call and "--tlsv1.2" in call for call in https)
-        assert https[0].endswith(f"https://{INDEXES[index][0]}/pypi/axmem/{VERSION}/json")
+        assert https[0].endswith(f"https://{INDEXES[index][0]}/pypi/aximem/{VERSION}/json")
         removed_and_gone(world, stopped_by_term=True)
 
     def test_the_venv_and_the_install_are_uv_calls_that_read_no_configuration_and_take_the_wheel_by_its_path(
@@ -136,8 +136,8 @@ class TestTheInstallAndTheRun:
 
         client = world.client_environment()
         assert done.returncode == 0, out(done)
-        assert [name for name in CLIENT_LEAKS if name in client and name != "AXMEM_TOKEN"] == []
-        assert client["AXMEM_TOKEN"] != CLIENT_LEAKS["AXMEM_TOKEN"]
+        assert [name for name in CLIENT_LEAKS if name in client and name != "AXIMEM_TOKEN"] == []
+        assert client["AXIMEM_TOKEN"] != CLIENT_LEAKS["AXIMEM_TOKEN"]
         assert client["XDG_CONFIG_HOME"] == world.server()["env"]["XDG_CONFIG_HOME"]  # type: ignore[index]
         assert client["NO_PROXY"] == "127.0.0.1,localhost,::1"
         assert "leak.invalid" not in "\n".join(world.lines())
@@ -154,14 +154,14 @@ class TestTheInstallAndTheRun:
         assert key not in "\n".join(world.calls("docker"))
         assert f"--name {world.container()}" in run
         assert run.endswith(IMAGE)
-        parts = ("-d", "--rm", "--label axmem-wheelsmoke=1", "--tmpfs /qdrant/storage", "--tmpfs /qdrant/snapshots",
+        parts = ("-d", "--rm", "--label aximem-wheelsmoke=1", "--tmpfs /qdrant/storage", "--tmpfs /qdrant/snapshots",
                  "-e QDRANT__SERVICE__API_KEY", "-p 127.0.0.1::6333")
         assert [part for part in parts if part not in run] == []
 
     def test_the_client_makes_the_calls_of_the_check_in_order(self, world: SmokeWorld, index: str) -> None:
         done = world.run("--index", index, VERSION)
 
-        verbs = [" ".join(call.split()[:2]) for call in world.calls("axmem") if not call.startswith("serve")]
+        verbs = [" ".join(call.split()[:2]) for call in world.calls("aximem") if not call.startswith("serve")]
         assert done.returncode == 0, out(done)
         assert verbs == [
             "tools list", "tools list", "memory save", "memory save", "memory save", "memory save",

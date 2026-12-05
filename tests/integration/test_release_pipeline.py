@@ -11,7 +11,7 @@ tag on that commit is on the remote, ``release.yml`` signed it and the files dow
 manifest's bytes. PyPI is read with GET only, and the release ends with
 the files PyPI serves compared to the manifest. Every case asserts how many times the workflow was dispatched, and the
 cases that stop a release run it again to prove that the script resumes at the first unfinished step with no new commit and
-no new tag. ``test_release_pipeline_axmem.py`` pins what is particular to Axmem (the pinned version, the content of the
+no new tag. ``test_release_pipeline_aximem.py`` pins what is particular to Aximem (the pinned version, the content of the
 release commit, the branch it runs on), ``test_release_pipeline_pull_request.py`` the pull request and the merge,
 ``test_release_pipeline_dispatch.py`` the contract of the dispatch itself.
 """
@@ -119,7 +119,7 @@ class TestAllGreen:
         }
         files = [line for line in world.events() if line.startswith(FILES_URL)]
         assert sorted(files) == sorted(f"{FILES_URL}{name}" for name in _recorded(world))
-        assert done.stdout.splitlines()[-1].startswith("Release complete: axmem 0.2.0 on PyPI")
+        assert done.stdout.splitlines()[-1].startswith("Release complete: aximem 0.2.0 on PyPI")
 
     def test_pypi_is_read_with_get_only_and_nothing_is_ever_uploaded_from_this_machine(
         self, world: World,

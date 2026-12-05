@@ -74,12 +74,12 @@ def test_the_credentials_of_a_url_are_cut_at_its_last_at_sign_of_the_authority(u
 
 
 def test_a_token_with_control_characters_is_refused_without_repeating_it(monkeypatch):
-    monkeypatch.setenv("AXMEM_TOKEN", "secret\ntoken")
+    monkeypatch.setenv("AXIMEM_TOKEN", "secret\ntoken")
 
     with pytest.raises(ValueError) as excinfo:
         bearer_token_from_env()
 
-    assert str(excinfo.value) == "AXMEM_TOKEN contains control or non-ASCII characters; fix the value or unset it"
+    assert str(excinfo.value) == "AXIMEM_TOKEN contains control or non-ASCII characters; fix the value or unset it"
 
 
 @pytest.mark.parametrize("category", [None, ""])
@@ -89,4 +89,4 @@ async def test_listing_the_tools_without_a_category_sends_no_filter(category):
 
     await executor.list_tools(category)
 
-    assert client.calls == [("discover_axmem_tools", {})]
+    assert client.calls == [("discover_aximem_tools", {})]

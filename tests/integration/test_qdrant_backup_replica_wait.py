@@ -18,7 +18,7 @@ from app.exceptions import OperatorCommandError
 from app.repositories.qdrant import backup as backup_module
 from app.repositories.qdrant.backup import QdrantBackupAdapter
 
-COLLECTION = "axmem_20260101t000000abcd"
+COLLECTION = "aximem_20260101t000000abcd"
 ACTIVE = {"state": "Active"}
 POLLS_ALLOWED = 6  # a wait that polls more often than this does not see what the test shows it
 

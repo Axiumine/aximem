@@ -41,7 +41,7 @@ from test_harness.walkthrough import SessionOutcome
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _DOCKER_DIR = Path(__file__).resolve().parent / "docker"
-_HASH_LABEL = "axmem.harness.requirements-hash"  # holds image_inputs_hash(): the lock and the other build inputs
+_HASH_LABEL = "aximem.harness.requirements-hash"  # holds image_inputs_hash(): the lock and the other build inputs
 # The files of _DOCKER_DIR that the image build reads besides requirements.lock (written from `uv export`).
 _IMAGE_INPUTS = ("Dockerfile", "package.json", "package-lock.json")
 _OPENCODE_AUTH = Path("~/.local/share/opencode/auth.json")
@@ -51,7 +51,7 @@ _HOST_EXEC_GRACE = 120
 _MISSING_SDK = "docker SDK (docker-py) is not installed - run `uv sync --group harness`"
 _REACHABILITY_TIMEOUT = 60
 
-IMAGE = "axmem-test-harness:latest"
+IMAGE = "aximem-test-harness:latest"
 CONTAINER_HOME = "/home/node"
 SKILLS_MOUNT = "/skills"
 HARNESS_MOUNT = "/harness"
@@ -74,7 +74,7 @@ def build_container_env(server_url: str) -> dict[str, str]:
     targets (mem 1701). The container is born with only this environment, so there
     are no real credentials to scrub - just none to introduce."""
     return {
-        "AXMEM_SERVER": server_url,
+        "AXIMEM_SERVER": server_url,
         "QDRANT_URL": DECOY_QDRANT_URL,
         "EMBEDDING_PROVIDER": "TensorRT",
         "EMBEDDING_MODEL": "BAAI/bge-small-en-v1.5",
@@ -311,7 +311,7 @@ class AgentContainer:
         }
         self._abort_if_stopping()
 
-        name = f"axmem-uat-{self.run_dir.name}"
+        name = f"aximem-uat-{self.run_dir.name}"
         with contextlib.suppress(docker.errors.NotFound):
             self._client.containers.get(name).remove(force=True)
 
@@ -358,7 +358,7 @@ class AgentContainer:
     def check_server_reachable(self) -> None:
         """Fail fast when the throwaway server cannot be reached from in here.
 
-        The agent's `axmem` calls all go to AXMEM_SERVER; if that route is dead
+        The agent's `aximem` calls all go to AXIMEM_SERVER; if that route is dead
         every session would burn model time on connection errors that read like
         product findings. A tiny stdlib GET costs nothing next to the model probe.
         """
@@ -470,6 +470,6 @@ class AgentContainer:
             except Exception as exc:  # noqa: BLE001 - a failed stop is reported
                 print(
                     f"warning: could not {step} container "
-                    f"axmem-uat-{self.run_dir.name}: {exc}",
+                    f"aximem-uat-{self.run_dir.name}: {exc}",
                     file=sys.stderr,
                 )

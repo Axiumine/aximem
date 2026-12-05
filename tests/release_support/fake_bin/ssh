@@ -2,9 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# Fake ssh: the transport of the remote URL git@github.com:Axiumine/axmem.git in a scratch repository.
+# Fake ssh: the transport of the remote URL git@github.com:Axiumine/aximem.git in a scratch repository.
 #
-# The release script reads the GitHub repository (Axiumine/axmem) from the remote's URL, so the scratch repository's remote
+# The release script reads the GitHub repository (Axiumine/aximem) from the remote's URL, so the scratch repository's remote
 # has the URL of a GitHub repository, and git is pointed at this program (GIT_SSH, GIT_SSH_VARIANT=simple: it is called as
 # `ssh <host> <command>`). It serves only that repository, from the bare repository in $FAKE_STATE/origin.git, and refuses
 # every other host, repository and command, so a script that reached for another remote fails instead of finding one.
@@ -15,8 +15,8 @@ if [ "$host" != "git@github.com" ]; then
   exit 2
 fi
 case "$command" in
-  "git-upload-pack 'Axiumine/axmem.git'") exec git upload-pack "$FAKE_STATE/origin.git" ;;
-  "git-receive-pack 'Axiumine/axmem.git'") exec git receive-pack "$FAKE_STATE/origin.git" ;;
+  "git-upload-pack 'Axiumine/aximem.git'") exec git upload-pack "$FAKE_STATE/origin.git" ;;
+  "git-receive-pack 'Axiumine/aximem.git'") exec git receive-pack "$FAKE_STATE/origin.git" ;;
   *)
     echo "fake ssh: unexpected command $command" >&2
     exit 2

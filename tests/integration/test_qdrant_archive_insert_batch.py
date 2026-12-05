@@ -46,17 +46,17 @@ async def inserted(alias: Alias, store: Writes, points: list) -> None:
 
 async def test_a_batch_is_written_once_into_the_live_generation_when_the_alias_stays_where_it_was():
     points = [object(), object()]
-    alias, store = Alias("axmem_g1"), Writes()
+    alias, store = Alias("aximem_g1"), Writes()
 
     await inserted(alias, store, points)
 
-    assert store.batches == [(SYSTEM, "axmem_g1", points)]
+    assert store.batches == [(SYSTEM, "aximem_g1", points)]
     assert alias.questions == [Written.MEMORY, Written.IMPORT]  # before the write as the caller said, after it as an import
 
 
 @pytest.mark.parametrize(
     "generations",
-    [["axmem_g1", "axmem_g2"], ["axmem_g1", "axmem_g2", "axmem_g3"]],
+    [["aximem_g1", "aximem_g2"], ["aximem_g1", "aximem_g2", "aximem_g3"]],
     ids=["moved-once", "moved-twice"],
 )
 async def test_a_batch_that_the_alias_moved_away_from_is_written_again_into_each_generation_it_moved_to(generations):

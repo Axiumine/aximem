@@ -1,4 +1,4 @@
-# Axmem Development Guide
+# Aximem Development Guide
 
 ## Architecture
 

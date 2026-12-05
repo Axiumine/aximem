@@ -37,9 +37,9 @@ RESET = "\033[0m"
 
 
 def _record(message="hello world", *, level=logging.INFO, args=None, exc_info=None, extra=None) -> logging.LogRecord:
-    """A record of ``axmem.test`` as the function ``do_work`` of ``/srv/axmem/app/worker.py`` line 42 made it."""
-    record = logging.getLogger("axmem.test").makeRecord(
-        "axmem.test", level, "/srv/axmem/app/worker.py", 42, message, args, exc_info, "do_work", extra,
+    """A record of ``aximem.test`` as the function ``do_work`` of ``/srv/aximem/app/worker.py`` line 42 made it."""
+    record = logging.getLogger("aximem.test").makeRecord(
+        "aximem.test", level, "/srv/aximem/app/worker.py", 42, message, args, exc_info, "do_work", extra,
     )
     record.created = CREATED.timestamp()
     return record
@@ -147,7 +147,7 @@ def test_a_json_line_holds_exactly_these_fields_of_the_record():
     assert payload == {
         "timestamp": "2026-01-02T03:04:05.500000+00:00",
         "level": "INFO",
-        "logger": "axmem.test",
+        "logger": "aximem.test",
         "message": "hello world",
         "module": "worker",
         "function": "do_work",
@@ -214,7 +214,7 @@ def test_the_fields_of_the_line_come_from_the_record_and_not_from_its_raw_attrib
         def module(self, value):
             self.__dict__["module"] = value
 
-    record = Wrapping("axmem.test", logging.INFO, "/srv/axmem/app/worker.py", 42, "raw message", None, None, "do_work")
+    record = Wrapping("aximem.test", logging.INFO, "/srv/aximem/app/worker.py", 42, "raw message", None, None, "do_work")
     record.getMessage = lambda: "reported message"  # type: ignore[method-assign]
 
     payload = json.loads(JSONFormatter().format(record))
@@ -288,8 +288,8 @@ def test_the_console_handler_writes_the_plain_line_to_a_pipe_and_the_coloured_on
     monkeypatch.setattr(sys, "stderr", terminal)
     logging_config._stderr_handler("console").handle(_record("login token=abc123def"))
 
-    assert pipe.getvalue() == "2026-01-02 03:04:05 - axmem.test - INFO - login token=***\n"
-    assert terminal.getvalue() == f"2026-01-02 03:04:05 - axmem.test - \033[32mINFO{RESET} - login token=***\n"
+    assert pipe.getvalue() == "2026-01-02 03:04:05 - aximem.test - INFO - login token=***\n"
+    assert terminal.getvalue() == f"2026-01-02 03:04:05 - aximem.test - \033[32mINFO{RESET} - login token=***\n"
 
 
 def test_the_handler_carries_the_masking_filter():
@@ -327,14 +327,14 @@ def test_the_documented_defaults_are_info_and_console():
 
 def test_without_arguments_the_root_logs_info_and_up_in_the_console_format(queued_logging, capsys):
     listener = configure_logging()
-    logging.getLogger("axmem.probe").debug("not shown")
-    logging.getLogger("axmem.probe").info("shown")
+    logging.getLogger("aximem.probe").debug("not shown")
+    logging.getLogger("aximem.probe").info("shown")
     shutdown_logging()
 
     assert logging.getLogger().level == logging.INFO
     assert isinstance(listener.handlers[0].formatter, ConsoleFormatter)
     written = capsys.readouterr().err
-    assert written.endswith(" - axmem.probe - INFO - shown\n")
+    assert written.endswith(" - aximem.probe - INFO - shown\n")
     assert "not shown" not in written
 
 
@@ -373,7 +373,7 @@ def test_records_reach_stderr_masked_and_with_their_request_context(queued_loggi
     configure_logging("INFO", "json")
     token = request_id_var.set("req-3")
     try:
-        logging.getLogger("axmem.probe").info("login password=%s", "hunter2", extra={"tenant": "acme"})
+        logging.getLogger("aximem.probe").info("login password=%s", "hunter2", extra={"tenant": "acme"})
     finally:
         request_id_var.reset(token)
     shutdown_logging()
@@ -386,8 +386,8 @@ def test_the_level_of_the_handler_is_respected(queued_logging, capsys):
     listener = configure_logging("DEBUG", "json")
     listener.handlers[0].setLevel(logging.ERROR)
 
-    logging.getLogger("axmem.probe").warning("quiet")
-    logging.getLogger("axmem.probe").error("loud")
+    logging.getLogger("aximem.probe").warning("quiet")
+    logging.getLogger("aximem.probe").error("loud")
     shutdown_logging()
 
     assert listener.respect_handler_level is True
@@ -405,7 +405,7 @@ def test_the_noisy_libraries_are_held_back_and_the_root_keeps_the_level_asked_fo
 
 def test_shutdown_flushes_the_queued_records_stops_the_listener_and_forgets_it(queued_logging, capsys):
     listener = configure_logging("INFO", "json")
-    logging.getLogger("axmem.probe").info("last words")
+    logging.getLogger("aximem.probe").info("last words")
 
     shutdown_logging()
 

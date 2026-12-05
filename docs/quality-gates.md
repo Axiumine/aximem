@@ -112,7 +112,7 @@ nodes, all started through Docker from `qdrant/qdrant:v1.19.2` (`tests/qdrant_su
 the containers). The preflight pulls the image when it is not local, so a clean or pruned runner needs no manual step
 but needs the registry (a pull may take up to half an hour). A run that cannot start Qdrant, because Docker is missing or
 unreachable or the pull fails, ends with exit code 2 and the cause, it never skips.
-Setting `AXMEM_TEST_QDRANT_URL` (and `AXMEM_TEST_QDRANT_API_KEY`) points the integration and end-to-end suites at a server that
+Setting `AXIMEM_TEST_QDRANT_URL` (and `AXIMEM_TEST_QDRANT_API_KEY`) points the integration and end-to-end suites at a server that
 already runs, for example a Qdrant you started yourself; the tests then keep to collections of their own under a
 unique prefix and delete them afterwards. The single node keeps its data in memory (`--tmpfs`), because payload-index creation fsyncs and a slow Docker storage driver turned
 each test's setup into seconds; the nodes of the shared cluster use the container disk, since their tests stop and start nodes with their data (the four-node and the second cluster of the restore tests keep theirs in memory, since no test there stops a node).
@@ -233,7 +233,7 @@ and without Docker and check that each ends the run.
 
 `.github/workflows/scorecard.yml` runs [OpenSSF Scorecard](https://github.com/ossf/scorecard) on the repository and
 publishes the result to scorecard.dev, which the Scorecard badge of the README reads. The result is at
-<https://scorecard.dev/viewer/?uri=github.com/Axiumine/axmem>; it does not exist, and the badge shows an error, until
+<https://scorecard.dev/viewer/?uri=github.com/Axiumine/aximem>; it does not exist, and the badge shows an error, until
 the first run on `main` has published one. The workflow is not a gate: Scorecard rates the settings and the history of
 the repository, not our code, so it has no entry in `scripts/quality/registry.py` and no hook runs Scorecard (the `actionlint` gate and the
 architecture tests do check the file, like any other workflow).
@@ -321,7 +321,7 @@ wheel or the sdist.
 | `ruff` | lint: 54 rule groups on (pyflakes, pycodestyle `E` `W` with `E501` at 140 columns, pep8-naming, bugbear, pylint `PLC` `PLE` `PLW` `PLR`, security `S`, simplify, pathlib, returns, tryceratops, mccabe, flynt, ...); off inside them: `TRY003`, `PT011`, `G004`, `PLC0415`, and `PLR2004` in `tests/`, each with its reason in the file; not selected: `ANN`, `D`, `EM`, `FBT`, `TC`, `T20`, `INP` and the preview rules `CPY` and `DOC`, see [Warnings](#warnings) | `ruff.toml` |
 | `imports` | layer contracts routes → services → protocols → repositories | `[tool.importlinter]` |
 | `bandit` | security lint on app/main/harness/scripts/fuzz | `[tool.bandit]` |
-| `semgrep` | repo-specific rules (no `print` on the MCP stdout path, deprecated asyncio, Qdrant writes outside `store.py` or without `wait`, …) and the registry packs `p/python p/security-audit` (`SEMGREP_PACKS` in `scripts/quality/static.py`; they need the network, so a scoped `pre-commit` run keeps to the local rules; `SEMGREP_PACKS` in the environment replaces them, empty leaves them out). Uses `semgrep` on `PATH`, else `uvx`, else the pinned Docker image; fails when none can run | `.semgrep/axmem.yml`, `.semgrepignore` |
+| `semgrep` | repo-specific rules (no `print` on the MCP stdout path, deprecated asyncio, Qdrant writes outside `store.py` or without `wait`, …) and the registry packs `p/python p/security-audit` (`SEMGREP_PACKS` in `scripts/quality/static.py`; they need the network, so a scoped `pre-commit` run keeps to the local rules; `SEMGREP_PACKS` in the environment replaces them, empty leaves them out). Uses `semgrep` on `PATH`, else `uvx`, else the pinned Docker image; fails when none can run | `.semgrep/aximem.yml`, `.semgrepignore` |
 | `shellcheck` | `shellcheck -x` with `SHELLCHECK_OPTS` emptied (`shellcheck-py`, pinned in the `dev` group) over every shell script the project holds: the files named `*.sh` and the files whose first line names `sh`, `bash`, `dash` or `ksh`, tracked or untracked and not ignored (the files of `.githooks/`, `scripts/*.sh`, `scripts/lib/*.sh`, the fake tools of `tests/release_support/fake_bin/`); fails when the binary is missing from the environment, or when the interpreter is not in a virtual environment (a system `bin/` would hold unpinned tools) | `.shellcheckrc` (it holds no option; its presence stops the search for a user-level rc file) |
 | `actionlint` | `actionlint` (`actionlint-py`, pinned in the `dev` group) over `.github/workflows/*.yml`: expressions, contexts, the job and step schema, and the `run:` blocks through the same pinned shellcheck (the gate puts the `bin/` of the environment first on `PATH` and passes `-shellcheck`, because actionlint lints `run:` blocks only with a shellcheck it finds); fails when a binary is missing. `actionlint-py` is an sdist in `uv.lock`: the first `uv sync` builds it and it downloads the pinned `actionlint` binary from github.com (checked against the SHA-256 in the sdist), so a sync needs GitHub as well as PyPI | `.github/actionlint.yaml` (optional) |
 | `reuse` | `reuse lint-file` (the FSFE `reuse` tool, `reuse[charset-normalizer]` pinned in the `dev` group) over every file that git sees, tracked or untracked and not ignored, 200 files per call: each has a copyright notice and a license identifier, in the file or in `REUSE.toml`, and `LICENSES/` holds the text of every license named. Always the whole project. The gate fixes the environment of the tool (`REUSE_ENCODING_MODULE=charset_normalizer`, messages in English), so the result does not depend on libmagic or on the language of the machine; it needs no network, and fails when the binary is missing from the environment, or when the interpreter is not in a virtual environment. See [Licensing headers](#licensing-headers) | `REUSE.toml`, `LICENSES/` |
@@ -333,7 +333,7 @@ wheel or the sdist.
 | `architecture` | `tests/architecture`: the import contracts and the proofs of their rules, the rules of the workflow files, the shape of the release workflows; no GPU and no Docker | `[tool.importlinter]`, `tests/architecture/` |
 | `package` | the wheel and the sdist built from this checkout hold source only, see [Package contents](#package-contents) | `scripts/quality/package.py`, `[tool.hatch.build.targets.*]` |
 | `wheel` | the built wheel installs on the locked dependencies, starts and resolves, see [The wheel gate](#the-wheel-gate) | `scripts/quality/wheel.py` |
-| `sbom` | the SBOM that `release.yml` signs can be made from `uv.lock` and is valid: `scripts/release/sbom.py` makes it with the `uv` of the machine (`uv export --frozen --format cyclonedx1.5`, offline) and checks CycloneDX 1.5, one component with a name, a version and a purl for each package the lock reaches from the wheel's dependencies and none for the `dev` group, the root component Axmem with the version, and a graph whose every reference exists; two runs must give the same bytes. The version is the static one of `pyproject.toml`, else the rehearsal version `0.0.0`. Fails (never skips) without `uv`. In `pre-push` only: it needs no GPU and no Docker, but guards the release, which no push reaches, so it is not in the `ci` stage that hosted CI runs by name. See [Releasing Axmem](release.md#the-sbom) | `scripts/quality/sbom.py`, `scripts/release/sbom.py` |
+| `sbom` | the SBOM that `release.yml` signs can be made from `uv.lock` and is valid: `scripts/release/sbom.py` makes it with the `uv` of the machine (`uv export --frozen --format cyclonedx1.5`, offline) and checks CycloneDX 1.5, one component with a name, a version and a purl for each package the lock reaches from the wheel's dependencies and none for the `dev` group, the root component Aximem with the version, and a graph whose every reference exists; two runs must give the same bytes. The version is the static one of `pyproject.toml`, else the rehearsal version `0.0.0`. Fails (never skips) without `uv`. In `pre-push` only: it needs no GPU and no Docker, but guards the release, which no push reaches, so it is not in the `ci` stage that hosted CI runs by name. See [Releasing Aximem](release.md#the-sbom) | `scripts/quality/sbom.py`, `scripts/release/sbom.py` |
 | `snapshots` | syrupy snapshot tests (`-m snapshot`): CLI argument tree, settings defaults, Qdrant collection layout and payload types, MCP meta-tool signatures and tool catalogue, HTTP route table | `tests/integration/test_snapshots.py`, `tests/e2e/test_snapshots_e2e.py` |
 | `tests-fast` | `tests/integration`, stopping at the first failure (the architecture tests are the `architecture` gate); every warning is an error (`filterwarnings = error`, see [Warnings](#warnings)) | `pytest.ini` |
 | `tests` | architecture + integration + end-to-end on one Qdrant node with branch coverage (erases previous coverage data first); every warning is an error, as in `tests-fast` | `[tool.coverage.*]`, `pytest.ini` |
@@ -342,9 +342,9 @@ wheel or the sdist.
 | `memray` | memory budgets (`@pytest.mark.limit_memory`) via pytest-memray, run as `pytest tests/e2e -m memory --memray` (Linux/macOS only) | `tests/e2e/test_memory_budget_e2e.py` |
 | `trivy` | HIGH/CRITICAL vulnerabilities (fixed ones), secrets and misconfigurations (`fs` scan); the binary named by `TRIVY_BIN` or on `PATH`, else the pinned Docker image; fails when neither is available; it skips `mutants/` (mutmut's untracked copy of the project, whose own `uv.lock` holds the old pins until the next mutation run) like `.venv` and `test_harness/runs`; what is done with a finding, and with the ones it does not report, is in [Dependency findings](#dependency-findings) | `trivy.yaml`, `.trivyignore` |
 | `malware` | no locked dependency is a malicious package: `uv.lock` (read with `tomllib`) and the `package-lock.json` of the test harness image are read, and OSV (`POST https://api.osv.dev/v1/querybatch`, ecosystem `PyPI` and `npm`) is asked about every package at its locked version; an id that starts with `MAL-` fails the gate. An unreachable API, a malformed answer and a package from a git, path or URL source (it cannot be asked about) fail it too; nothing passes by not looking. Standard library only. Accepted findings are the entries of `.trivyignore`. See [Malicious dependencies](#malicious-dependencies) | `scripts/quality/malware.py`, `.trivyignore` |
-| `vex` | `security/axmem.openvex.json` is an OpenVEX v0.2.0 document in the shape the specification gives, and every entry of `.trivyignore` still in force has a `not_affected` statement with a justification and an impact statement. Standard library only; reads two local files. See [Vulnerabilities that do not affect Axmem](#vulnerabilities-that-do-not-affect-axmem-vex) | `scripts/quality/vex.py`, `security/axmem.openvex.json`, `.trivyignore` |
+| `vex` | `security/aximem.openvex.json` is an OpenVEX v0.2.0 document in the shape the specification gives, and every entry of `.trivyignore` still in force has a `not_affected` statement with a justification and an impact statement. Standard library only; reads two local files. See [Vulnerabilities that do not affect Aximem](#vulnerabilities-that-do-not-affect-aximem-vex) | `scripts/quality/vex.py`, `security/aximem.openvex.json`, `.trivyignore` |
 | `qodana` | Qodana Ultimate Plus (`jetbrains/qodana-python`), token from `QODANA_TOKEN`; analyses a `git archive` export of `HEAD` (uncommitted changes are not seen) with `--image`; its `bootstrap` installs the locked environment without `actionlint-py` (an sdist that downloads its binary from GitHub when built; no module imports it, trivy scans it in `uv.lock`), so the bootstrap does not need GitHub; fails when the `qodana` CLI or the token is missing | `qodana.yaml` |
-| `mutation` | mutmut on changed `app/` modules; survivors above `MUTATION_MAX_SURVIVORS` fail, and so does any targeted mutant that was never tested (whatever the tolerance) and a results listing that cannot be read or holds no mutant; the run gets a data directory of its own (a mirror of the model cache), so no mutant writes in `~/.local/share/axmem`; one run may take 24 h (`MUTATION_TIMEOUT_S`). Runs in every `pre-push`, see below | `[tool.mutmut]` |
+| `mutation` | mutmut on changed `app/` modules; survivors above `MUTATION_MAX_SURVIVORS` fail, and so does any targeted mutant that was never tested (whatever the tolerance) and a results listing that cannot be read or holds no mutant; the run gets a data directory of its own (a mirror of the model cache), so no mutant writes in `~/.local/share/aximem`; one run may take 24 h (`MUTATION_TIMEOUT_S`). Runs in every `pre-push`, see below | `[tool.mutmut]` |
 | `gitnexus` | `detect-changes` on the staged diff (pre-commit) or against the upstream of the branch (pre-push; `origin/main`, then `HEAD~1`, without one); a partial or truncated answer is retried once, then fails. Skipped without a local index or `node` (local tooling a push does not depend on) | `.gitnexus/` (local index) |
 
 `radon cc . -a -nc` and `radon mi . -s` work from the repository root and report the same files the
@@ -352,7 +352,7 @@ gates check (`radon.cfg` excludes virtualenvs and generated paths).
 
 ### Warnings
 
-Axmem turns on the warnings of its tools wherever that is practical, so that an error is found while the code is written (the
+Aximem turns on the warnings of its tools wherever that is practical, so that an error is found while the code is written (the
 OpenSSF Best Practices criterion `warnings_strict`). Each setting lives in the config file of its tool, and what is left
 off is listed there with the reason and the count of findings it would raise, so a reader sees what was not enabled and why.
 No rule or threshold that was on before was loosened: the findings were fixed in the code, or one line carries an exception.
@@ -424,7 +424,7 @@ To merge fragments by hand, run `coverage combine --append`; to start over, dele
 
 ### Package contents
 
-The AGPL release is Axmem's Python source. The model weights, the TensorRT engines built from them and the NVIDIA
+The AGPL release is Aximem's Python source. The model weights, the TensorRT engines built from them and the NVIDIA
 libraries have licenses of their own ([GPU models](gpu-models.md#licenses-of-the-models-and-libraries)): the user fetches
 them, and none of them may be in a package. The `package` gate builds the wheel and the sdist with `uv build` in a copy of the
 files a build picks up (`git ls-files --cached --others --exclude-standard`: the tracked files and the untracked ones git does
@@ -468,7 +468,7 @@ the repository. It builds the package as `package` does, then stops at the first
    docstring of their own, so no two files of the wheel are identical;
 4. a clean environment: the locked dependencies without the dev group, the project and `tensorrt-cu13-libs`
    (`uv sync --locked`, so the TensorRT packages come from NVIDIA's index as `uv.lock` records), the wheel on top
-   (`uv pip install --no-deps`), then `axmem --help` and `import main` from another directory, in isolated mode, so the
+   (`uv pip install --no-deps`), then `aximem --help` and `import main` from another directory, in isolated mode, so the
    installed wheel is what runs and not `app/` of the checkout;
 5. the resolution of the wheel's own metadata with the extra index that the README documents (`uv pip compile`,
    nothing is downloaded): the wheel names the TensorRT packages without an index and PyPI holds placeholders for two of
@@ -541,7 +541,7 @@ and leaves `app/_version.py` unmutated. The tests run in a sandbox (`mutants/`) 
 run with it, which is why `.githooks/`, `.github/`, `.env.example` and `CHANGELOG.md` are copied and why
 `tests/architecture/test_mutation_sandbox.py` checks every root path the selected tests name (after `ROOT /`, or as a string that names a file in a test module that finds the root). A test that lists the
 members of a class under `app/` must skip the names containing `__mutmut_` (mutmut adds its originals and mutants to a
-mutated class, see `protocol_methods` in `tests/integration/test_tenant_chokepoint.py`). A test that starts a Python child outside the sandbox is left out in `[tool.mutmut]` (`--ignore`, `--deselect`): the instrumented `app/` cannot find mutmut's config there. The workers fork from a fork server that has not started CUDA (`process_isolation`) and are at most three (`MUTATION_WORKERS` in `scripts/quality/testing.py`), since each holds the TensorRT engines on the GPU. A worker ends with `os._exit`, which skips pytest's clean-up of its temp directory, so `[tool.mutmut]` sets `tmp_path_retention_policy=failed` and `tests/conftest.py` removes the base temp directory when a session ends under mutmut (without both, thousands of mutants keep the Qdrant backups their tests wrote). `tests/__init__.py` gives every test process a `XDG_CONFIG_HOME` of its own, because a mutant that ignores the `--env-file` of a test would otherwise write `AXMEM_SERVER` to the settings file of the user, and every CLI test after it would fail on a server that does not exist. The gate also gives the whole `mutmut run` a data directory of its own: `XDG_DATA_HOME` names a temporary directory (`axmem-mutation-data-*` in `$TMPDIR`) whose `axmem/models` mirrors the model cache of the user, with real directories, the files up to 1 MiB (manifests, fingerprints, locks) copied and the large ones (`model.onnx`, `engine.plan`) as links, and removes it when the run ends, however it ends. The tests load the real models and TensorRT engines from there, so nothing is downloaded or built again, but a mutant that changes a path constant (the directory name of a model, the fingerprint of an engine) writes beside them, and the engine cache removes every fingerprint but its own, so without the mirror a run left directories of 128 MB each in `~/.local/share/axmem/models` and could remove the engine that the next run loads. A mutant that changes such a path now downloads the model and builds the engine again inside the temporary directory, which can take a few GB of `$TMPDIR` and a few minutes for each such mutant that no test kills first. A failed GPU preflight ends a pytest run with exit code 2, which mutmut books as "check was interrupted by user" (never "killed"), so inside a mutmut worker (`MUTANT_UNDER_TEST` is set) `tests/gpu_preflight.py` exits with 1 instead, and a mutant of `probe_gpu` that fails the preflight is killed; mutmut's clean run goes first and stops the gate when it fails, so a machine whose GPU is unusable never reaches a mutant. No workflow runs the gate: the
+mutated class, see `protocol_methods` in `tests/integration/test_tenant_chokepoint.py`). A test that starts a Python child outside the sandbox is left out in `[tool.mutmut]` (`--ignore`, `--deselect`): the instrumented `app/` cannot find mutmut's config there. The workers fork from a fork server that has not started CUDA (`process_isolation`) and are at most three (`MUTATION_WORKERS` in `scripts/quality/testing.py`), since each holds the TensorRT engines on the GPU. A worker ends with `os._exit`, which skips pytest's clean-up of its temp directory, so `[tool.mutmut]` sets `tmp_path_retention_policy=failed` and `tests/conftest.py` removes the base temp directory when a session ends under mutmut (without both, thousands of mutants keep the Qdrant backups their tests wrote). `tests/__init__.py` gives every test process a `XDG_CONFIG_HOME` of its own, because a mutant that ignores the `--env-file` of a test would otherwise write `AXIMEM_SERVER` to the settings file of the user, and every CLI test after it would fail on a server that does not exist. The gate also gives the whole `mutmut run` a data directory of its own: `XDG_DATA_HOME` names a temporary directory (`aximem-mutation-data-*` in `$TMPDIR`) whose `aximem/models` mirrors the model cache of the user, with real directories, the files up to 1 MiB (manifests, fingerprints, locks) copied and the large ones (`model.onnx`, `engine.plan`) as links, and removes it when the run ends, however it ends. The tests load the real models and TensorRT engines from there, so nothing is downloaded or built again, but a mutant that changes a path constant (the directory name of a model, the fingerprint of an engine) writes beside them, and the engine cache removes every fingerprint but its own, so without the mirror a run left directories of 128 MB each in `~/.local/share/aximem/models` and could remove the engine that the next run loads. A mutant that changes such a path now downloads the model and builds the engine again inside the temporary directory, which can take a few GB of `$TMPDIR` and a few minutes for each such mutant that no test kills first. A failed GPU preflight ends a pytest run with exit code 2, which mutmut books as "check was interrupted by user" (never "killed"), so inside a mutmut worker (`MUTANT_UNDER_TEST` is set) `tests/gpu_preflight.py` exits with 1 instead, and a mutant of `probe_gpu` that fails the preflight is killed; mutmut's clean run goes first and stops the gate when it fails, so a machine whose GPU is unusable never reaches a mutant. No workflow runs the gate: the
 tests it selects need the GPU and Docker, so it is a gate of the pre-push hook only. On a checkout of
 `main` that is level with its upstream the diff is empty, so give it a scope of its own, for example
 `MUTATION_TARGETS='app.utils.* app.config.*' MUTATION_MAX_SURVIVORS=50 git push`, and lower the tolerated survivors as
@@ -569,7 +569,7 @@ times below are the lead maintainer's targets, not guarantees, as in [SECURITY.m
 Two more checks read the same lock file and the same accepted-findings file. The `malware` gate fails on a locked package
 that is a known malicious package ([Malicious dependencies](#malicious-dependencies)), and the `vex` gate holds the
 OpenVEX document to the findings that were accepted ([Vulnerabilities that do not affect
-Axmem](#vulnerabilities-that-do-not-affect-axmem-vex)). Together with `trivy` they are the automatic evaluation of every
+Aximem](#vulnerabilities-that-do-not-affect-aximem-vex)). Together with `trivy` they are the automatic evaluation of every
 change against this policy (OSPS-VM-05.03): a change that breaks it turns the `trivy` job red.
 
 ### What is scanned
@@ -586,7 +586,7 @@ run reuses a database that is less than a day old). Three limits:
   repository, a setting that is not a file in it ([security](security.md#supply-chain)).
 * The scan does not cover the GitHub Actions, which are pinned to commits and updated through Dependabot pull requests, and
   it does not see which versions an installer picks for the dependencies of a dependency when a user installs the wheel: the
-  wheel pins Axmem's own dependencies, not theirs.
+  wheel pins Aximem's own dependencies, not theirs.
 * It checks no license: `scan.scanners` of `trivy.yaml` lists `vuln`, `secret` and `misconfig`, and no license scanner.
 
 ### Vulnerabilities
@@ -598,8 +598,8 @@ gives the finding.
 | Finding | What the policy requires | Who checks |
 |---|---|---|
 | HIGH or CRITICAL, with a fixed version | It blocks. It is fixed before the change is merged and before any release: bump the dependency to the smallest release that carries the fix (`uv lock --upgrade-package <name>`), run the tests, and name the advisory in the Security section of [CHANGELOG.md](../CHANGELOG.md). There is no waiting period | Automated: the `trivy` gate. It refuses a push in the `pre-push` hook and turns the `trivy` job of `quality.yml` red. No pull request, the maintainer's own included, merges while that job is red ([CONTRIBUTING.md](../CONTRIBUTING.md#code-review)); the hook is the first line of defence, not the only one, and `--no-verify` or `SKIP=trivy` skips only the hook ([Bypassing, deliberately](#bypassing-deliberately)). A release stops on it (see [Before a release](#before-a-release)) |
-| MEDIUM, with a fixed version | It does not block. The lead maintainer reads the advisory within 30 days of the alert and decides whether Axmem is affected, that is, whether the vulnerable code can be reached through a documented use of Axmem. Affected: the bump is required and ships in the next release at the latest. Not affected: the bump is taken with the next regular update (Dependabot opens its pull requests weekly) and the reason is written in the issue or the pull request | Maintainer duty. Dependabot alerts and security updates, and the Vulnerabilities check of the Scorecard run on `main`, report these findings; no gate does |
-| HIGH or CRITICAL, without a fixed version | `trivy` does not report it. The lead maintainer reads the advisory within 14 days of learning of it, the time that [SECURITY.md](../SECURITY.md#what-to-expect) allows for deciding on a report, and decides whether Axmem is affected. Affected: it is handled as a vulnerability report ([SECURITY.md](../SECURITY.md#what-happens-next)), with a workaround written in the Security section of the changelog, and the release waits or names the finding there. Not affected: the reason is written in an issue, and the finding is read again when a fix is out, when it falls under the first row | Maintainer duty, from the same reports |
+| MEDIUM, with a fixed version | It does not block. The lead maintainer reads the advisory within 30 days of the alert and decides whether Aximem is affected, that is, whether the vulnerable code can be reached through a documented use of Aximem. Affected: the bump is required and ships in the next release at the latest. Not affected: the bump is taken with the next regular update (Dependabot opens its pull requests weekly) and the reason is written in the issue or the pull request | Maintainer duty. Dependabot alerts and security updates, and the Vulnerabilities check of the Scorecard run on `main`, report these findings; no gate does |
+| HIGH or CRITICAL, without a fixed version | `trivy` does not report it. The lead maintainer reads the advisory within 14 days of learning of it, the time that [SECURITY.md](../SECURITY.md#what-to-expect) allows for deciding on a report, and decides whether Aximem is affected. Affected: it is handled as a vulnerability report ([SECURITY.md](../SECURITY.md#what-happens-next)), with a workaround written in the Security section of the changelog, and the release waits or names the finding there. Not affected: the reason is written in an issue, and the finding is read again when a fix is out, when it falls under the first row | Maintainer duty, from the same reports |
 | LOW, with a fixed version | It does not block and has no deadline: the bump is taken with the next regular update | Maintainer duty, from the same reports |
 | MEDIUM or LOW, without a fixed version | Nothing until a fix exists; then the second or the third row | Maintainer duty |
 
@@ -607,13 +607,13 @@ This is how six MEDIUM advisories against `fastmcp`, `mcp` and `opentelemetry-ap
 check and OSV-Scanner listed them and the gate had not stopped on them, so the lock file moved to the smallest releases that
 carry the fixes, and the Security section of the changelog names each advisory.
 
-**An exception.** A fixed HIGH or CRITICAL finding is ignored only when a bump cannot fix it now, or Axmem is not affected by
-it: the fix needs a release that breaks Axmem or the pinned TensorRT set (bumped by hand, see [GPU models](gpu-models.md)), or
-the finding is in code that Axmem never loads. That a bump is inconvenient is not a reason. The entry goes in `.trivyignore`,
+**An exception.** A fixed HIGH or CRITICAL finding is ignored only when a bump cannot fix it now, or Aximem is not affected by
+it: the fix needs a release that breaks Aximem or the pinned TensorRT set (bumped by hand, see [GPU models](gpu-models.md)), or
+the finding is in code that Aximem never loads. That a bump is inconvenient is not a reason. The entry goes in `.trivyignore`,
 with the reason in a comment on the line above and the review date as the expiry of the entry:
 
 ```
-# <package> <version>: why Axmem is not affected, or why the fix cannot be taken yet. Decided <date> by <maintainer>, issue #<n>.
+# <package> <version>: why Aximem is not affected, or why the fix cannot be taken yet. Decided <date> by <maintainer>, issue #<n>.
 <ID> exp:YYYY-MM-DD
 ```
 
@@ -622,14 +622,14 @@ gate fails again until a person looks: the dependency is bumped and the entry de
 new date. The date is at most 90 days after the day the entry is written. Trivy enforces the date; the `malware` and `vex`
 gates enforce the reason and the limit of 90 days as well, and review checks that the reason is true. An entry weakens a gate, so the change that adds one states the reason, and the lead
 maintainer decides; nobody else is consulted. `.trivyignore` holds no entry at present. An entry is also explained in the
-VEX document, and the `vex` gate fails without that ([below](#vulnerabilities-that-do-not-affect-axmem-vex)).
+VEX document, and the `vex` gate fails without that ([below](#vulnerabilities-that-do-not-affect-aximem-vex)).
 
 ### Malicious dependencies
 
 A malicious dependency is a package that was published to do harm: to take credentials, to open a way into a machine, to run
 code when it is installed or imported, or to be installed by mistake under a name close to another package's. It is not a
 vulnerability, which a release can fix. No version of it is acceptable, and the harm is done on the machine that installs it:
-the maintainer's, the CI runner's and that of whoever installs Axmem.
+the maintainer's, the CI runner's and that of whoever installs Aximem.
 
 **What counts.** A package of `uv.lock` or of the `package-lock.json` of the test harness image (`test_harness/docker`, which
 `npm ci` installs), at the version that is locked, that [OSV](https://osv.dev) lists with an identifier that starts with
@@ -638,7 +638,7 @@ gate matches that prefix and nothing else. A vulnerability is the business of `t
 found by no list, so a pass means that no locked package has been reported as malicious to that project, not that none is.
 
 **What the gate does.** The `malware` gate (`scripts/quality/malware.py`, standard library only) reads `uv.lock` and the
-`package-lock.json` of the harness image and asks `POST https://api.osv.dev/v1/querybatch` about every package but Axmem itself
+`package-lock.json` of the harness image and asks `POST https://api.osv.dev/v1/querybatch` about every package but Aximem itself
 (the root of each lock), with the name, the ecosystem (`PyPI`, `npm` for the second file; the name of an npm package is the
 last `node_modules/` segment of its key, scope included) and the locked version, in requests of at most 1,000 packages (the
 limit of the API). It follows `next_page_token` until no query has
@@ -684,12 +684,12 @@ vulnerability: the change does not merge and no release goes out while a lock fi
    the version.
 2. Treat every credential that the CI or the maintainer's machine could have exposed to the package as leaked, from the day the
    version entered the lock: the contents of the git-ignored `.env` file (`QODANA_TOKEN`), the GitHub login, the SSH and
-   signing keys and the browser sessions of the machine that ran `uv sync`, and any credential of an operator's host that Axmem
+   signing keys and the browser sessions of the machine that ran `uv sync`, and any credential of an operator's host that Aximem
    ran on. Rotate them as [If a credential leaks](security.md#if-a-credential-leaks) says. A hosted run holds no secret and a
    read-only token that ends with the run (`quality.yml` and `ci.yml`), and no PyPI token exists
    ([SUP-3](security.md#supply-chain)); a release is signed in CI by an OIDC identity, not by a stored key.
 3. Record it in the Security section of [CHANGELOG.md](../CHANGELOG.md): the package, the version, the advisory and what was
-   rotated. When a released version of Axmem pins the package (the wheel pins its own dependencies), handle it as a report of
+   rotated. When a released version of Aximem pins the package (the wheel pins its own dependencies), handle it as a report of
    a vulnerability ([SECURITY.md](../SECURITY.md#what-happens-next)) and release a version that does not.
 
 The existing time targets stay as they are: the 14 and 30 days of [Vulnerabilities](#vulnerabilities) are for findings that do
@@ -712,12 +712,12 @@ gates are stricter than trivy about it: an entry without `exp:`, without a reaso
 ends the comment), or with a date more than 90 days ahead fails the gate, where trivy would accept it and never expire it. An
 entry counts as expired from the start of its date, UTC, as trivy treats it.
 
-### Vulnerabilities that do not affect Axmem (VEX)
+### Vulnerabilities that do not affect Aximem (VEX)
 
-`security/axmem.openvex.json` is an [OpenVEX](https://github.com/openvex/spec) v0.2.0 document for the product
-`pkg:pypi/axmem`, written by the lead maintainer, Giovanni Manzoni. A VEX statement says whether a vulnerability that a scanner
+`security/aximem.openvex.json` is an [OpenVEX](https://github.com/openvex/spec) v0.2.0 document for the product
+`pkg:pypi/aximem`, written by the lead maintainer, Giovanni Manzoni. A VEX statement says whether a vulnerability that a scanner
 finds in a component is exploitable in the product. This document holds a statement only for a vulnerability in a component
-of Axmem that a person decided does not affect it, and it holds none today: no such decision has been made, `.trivyignore`
+of Aximem that a person decided does not affect it, and it holds none today: no such decision has been made, `.trivyignore`
 has no entry, and the findings that were reported so far were fixed by a bump, not explained away. The document is not generated
 from a scan, and no statement is written for a vulnerability that nobody has judged; an empty list is the honest state. It lies
 in the repository, outside the wheel and the sdist (the `package` gate keeps it out), and is read at the tag of a release. Trivy is
@@ -734,11 +734,11 @@ issue. For the exception the entry of `.trivyignore` and the statement go in the
   "vulnerability": {"name": "<the ID that trivy or OSV prints>"},
   "timestamp": "<UTC time of the decision, e.g. 2026-01-31T09:30:00Z>",
   "products": [
-    {"@id": "pkg:pypi/axmem", "subcomponents": [{"@id": "pkg:pypi/<package>@<locked version>"}]}
+    {"@id": "pkg:pypi/aximem", "subcomponents": [{"@id": "pkg:pypi/<package>@<locked version>"}]}
   ],
   "status": "not_affected",
   "justification": "<one of the five values below>",
-  "impact_statement": "<why Axmem is not affected, in a sentence a reader can check; issue #<n>>"
+  "impact_statement": "<why Aximem is not affected, in a sentence a reader can check; issue #<n>>"
 }
 ```
 
@@ -751,7 +751,7 @@ an accepted finding.
 | Status | In the document | May explain an entry of `.trivyignore` | The statement needs |
 |---|---|---|---|
 | `not_affected` | Yes | Yes, when it is the latest statement for that identifier | a `justification` from the list and an `impact_statement` |
-| `affected` | Yes, to record that Axmem is affected | No: an entry whose latest statement is `affected` fails the gate, because the document contradicts it | an `action_statement`: the remediation or the mitigation |
+| `affected` | Yes, to record that Aximem is affected | No: an entry whose latest statement is `affected` fails the gate, because the document contradicts it | an `action_statement`: the remediation or the mitigation |
 | `fixed` | Yes, to record that a release carries the fix | No: when the fix is in, nothing is left to accept and the entry is deleted | nothing more |
 | `under_investigation` | Yes, from the day the maintainer starts to read an advisory (the 14 and 30 day targets above) | No | nothing more |
 
@@ -782,39 +782,39 @@ the review of the diff, not by the gate.
 
 ### Licenses
 
-Axmem is `AGPL-3.0-only`; the files derived from Forgetful keep their MIT notice ([Licensing headers](#licensing-headers)).
-A dependency is acceptable when Axmem can be used together with it under that license. The license of a dependency is the
+Aximem is `AGPL-3.0-only`; the files derived from Forgetful keep their MIT notice ([Licensing headers](#licensing-headers)).
+A dependency is acceptable when Aximem can be used together with it under that license. The license of a dependency is the
 one in its package metadata (`License-Expression`, or the license classifier) and, when the metadata declares none, the
 license file that the package ships. A package that declares more than one license (`A AND B`) must satisfy the table for each of them, and one that offers a choice (`A OR B`)
-for the one that Axmem takes. A dependency of a dependency is checked when the lock file brings it in or changes its license. This is
+for the one that Aximem takes. A dependency of a dependency is checked when the lock file brings it in or changes its license. This is
 the project's rule for what it accepts, not legal advice.
 
 | License of the dependency | Rule |
 |---|---|
 | MIT, BSD-2-Clause, BSD-3-Clause, ISC, Apache-2.0, PSF-2.0, Zlib, 0BSD, Unlicense, CC0-1.0, public domain | Accepted |
-| MPL-2.0, LGPL-2.1-or-later, LGPL-3.0 | Accepted for a library that Axmem imports and does not modify |
+| MPL-2.0, LGPL-2.1-or-later, LGPL-3.0 | Accepted for a library that Aximem imports and does not modify |
 | GPL-3.0, GPL-2.0-or-later, AGPL-3.0 | Compatible with the AGPL-3.0, but accepted only after the issue that proposes the dependency has discussed it, because the license puts its own terms on the combined work |
 | GPL-2.0-only | Refused: it cannot be combined with a work under `AGPL-3.0-only` |
 | Any other license that the Open Source Initiative approves | Decided in the issue that proposes the dependency, after checking that the FSF lists it as compatible with the GPL-3.0 |
 | No license declared; a non-commercial, field-of-use or source-available license (for example CC-BY-NC, SSPL or BUSL); any other proprietary license | Refused, apart from the NVIDIA libraries below |
 
-The rule applies in full to the runtime dependencies of `pyproject.toml`, which Axmem imports and the wheel names as
+The rule applies in full to the runtime dependencies of `pyproject.toml`, which Aximem imports and the wheel names as
 requirements. The `dev` and `harness` groups are tools that the maintainer and CI run, not part of any package (the `package`
-gate keeps them out of the wheel and the sdist), so a copyleft license does not bind Axmem there (`pylint` is
+gate keeps them out of the wheel and the sdist), so a copyleft license does not bind Aximem there (`pylint` is
 `GPL-2.0-or-later`, for example); the refused licenses of the last row stay refused.
 
 **The NVIDIA libraries are the one exception.** `tensorrt-cu13`, `tensorrt-cu13-bindings` and `tensorrt-cu13-libs` are runtime
-dependencies under NVIDIA's proprietary license. Axmem does not redistribute them: they are not in the repository, the wheel
+dependencies under NVIDIA's proprietary license. Aximem does not redistribute them: they are not in the repository, the wheel
 or the sdist, and the `package` gate refuses a native library and a wheel that is not pure Python ([Package
-contents](#package-contents)). The person who installs Axmem fetches them from NVIDIA's package index
+contents](#package-contents)). The person who installs Aximem fetches them from NVIDIA's package index
 (`https://pypi.nvidia.com`), with `uv sync` or with the `--extra-index-url` of the install command in the README, under
-NVIDIA's terms. The AGPL covers Axmem's code only. Their license, and the licenses of the models, are in
+NVIDIA's terms. The AGPL covers Aximem's code only. Their license, and the licenses of the models, are in
 [GPU models](gpu-models.md#licenses-of-the-models-and-libraries); an image or a wheel of your own that contains them needs
-NVIDIA's terms, and Axmem ships none.
+NVIDIA's terms, and Aximem ships none.
 
 **How it is checked: by review, not by a gate.** No tool checks the license of a dependency. The `reuse` gate and
-`tests/architecture/test_licensing_headers.py` read the notices of Axmem's own files, and the `package` gate keeps third-party
-files out of the package; none of them reads the license of a package that Axmem depends on. A person checks it at two points:
+`tests/architecture/test_licensing_headers.py` read the notices of Aximem's own files, and the `package` gate keeps third-party
+files out of the package; none of them reads the license of a package that Aximem depends on. A person checks it at two points:
 
 * when a dependency is agreed in an issue, as [CONTRIBUTING.md](../CONTRIBUTING.md#rules-for-code) requires before a
   dependency is added: the issue states the license and where it was read, and the maintainer who agrees the dependency applies
@@ -860,7 +860,7 @@ any other: on `main`, shipped as a new version, with no backport ([SECURITY.md](
 
 ## Licensing headers
 
-Axmem is `AGPL-3.0-only`, copyright 2026 Giovanni Manzoni, and derived from Forgetful (copyright (c) 2025 Scott Raisbeck,
+Aximem is `AGPL-3.0-only`, copyright 2026 Giovanni Manzoni, and derived from Forgetful (copyright (c) 2025 Scott Raisbeck,
 MIT License, whose notice is kept in `LICENSE-FORGETFUL-MIT.md`). Every file of the checkout states its copyright and its
 license where a reader and a tool can read them, and the `reuse` gate fails a commit, a push and a hosted run when one does
 not. This is what the `copyright_per_file` and `license_per_file` criteria of the gold level of the OpenSSF Best Practices
@@ -893,7 +893,7 @@ neither does.
    Hulkito; `--follow` follows a rename. The last Forgetful commit is `6d0199e` (Scott Raisbeck, 2026-10-18) and every commit
    after it is the maintainer's, so another author means code that came from Forgetful. A file with no commit yet has no
    history and goes to the second test.
-2. Overlap, for a file that history does not mark (a module of Axmem that was split off a Forgetful module, a test that was
+2. Overlap, for a file that history does not mark (a module of Aximem that was split off a Forgetful module, a test that was
    copied and changed), which `--follow` cannot see. Take the code lines of the file: the lines of at least 25 characters
    once trimmed that do not start with `#`, `import ` or `from `, each distinct line counted once. Take the same lines of every
    Python file, shell script, workflow and Dockerfile of the Forgetful tree at `6d0199e`. The file is derived when one single
@@ -932,7 +932,7 @@ employer, who would then hold the copyright, and the headers cannot decide that.
 the same code, which differ from the one in the license text. Who wrote what is in the history of Forgetful
 (<https://github.com/ScottRBK/forgetful>), which `git log --follow` reads and which is the evidence the rule above uses. A
 change of this line is a change of the upstream notice and is made only when Forgetful makes it. The line of the maintainer
-(`2026 Giovanni Manzoni`) covers what Axmem added or changed, in the year it did.
+(`2026 Giovanni Manzoni`) covers what Aximem added or changed, in the year it did.
 
 **Everything else is covered in `REUSE.toml`**: the documents, the data and configuration files, the lock files, the images and
 the dotfiles have no room for a comment, or are generated. Its first annotation names types of files (`**/*.md`, `**/*.json`,
@@ -1007,7 +1007,7 @@ untested.
   decorators, framework hooks) into `[tool.vulture]` `ignore_decorators` / `ignore_names`
   rather than the whitelist. The whitelist is only parsed by vulture, never imported or executed, and
   vulture does not scan `tests/`.
-* New semgrep rules live in `.semgrep/axmem.yml` (rule ids are prefixed `axmem-`).
+* New semgrep rules live in `.semgrep/aximem.yml` (rule ids are prefixed `aximem-`).
 * Fix a bandit or semgrep finding when the code can be made safe (Qdrant writes go through
   `QdrantStore` only). Suppress only code that is safe
   by construction, inline and with the reason on the same line: `# nosec B603 - argv list from

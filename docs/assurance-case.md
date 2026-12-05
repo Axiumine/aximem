@@ -1,12 +1,12 @@
 # Assurance case
 
-This page argues that Axmem meets the security requirements in [docs/security.md](security.md), and says where the argument
+This page argues that Aximem meets the security requirements in [docs/security.md](security.md), and says where the argument
 is weak. It is written from the source and the tests as of 2026-10-29 (version `0.6.0rc1` plus the unreleased changes). It was
 written by the project side and has not been reviewed by an independent security reviewer. A [security review](security-review.md)
 of the requirements and of the security boundary exists, and says who prepared it (an AI coding agent, adopted by the lead maintainer on 2026-10-31) and what is still open.
 Where something is unknown or untested, this page says so.
 
-**Top claim.** Axmem meets its security requirements in [docs/security.md](security.md), for a deployment that follows the
+**Top claim.** Aximem meets its security requirements in [docs/security.md](security.md), for a deployment that follows the
 assumptions below.
 
 An assurance case is a chain: a claim, the sub-claims that support it, and the evidence (a file, a test, a gate) under each.
@@ -15,12 +15,12 @@ A reader can follow any claim down to something they can run. Evidence is named 
 
 ## Assumptions
 
-The claim holds only while these hold. Axmem does nothing to check them.
+The claim holds only while these hold. Aximem does nothing to check them.
 
 | # | Assumption |
 |---|---|
-| H1 | The host, its operating system, Python and the NVIDIA driver are not compromised, and only trusted people have shell access to the account that runs Axmem. |
-| H2 | Qdrant, and the API key for it, are reachable only by Axmem and the operator. |
+| H1 | The host, its operating system, Python and the NVIDIA driver are not compromised, and only trusted people have shell access to the account that runs Aximem. |
+| H2 | Qdrant, and the API key for it, are reachable only by Aximem and the operator. |
 | H3 | Any HTTP server that is not on loopback serves TLS itself (`SERVER_SSL_CERTFILE`, NET-7) or sits behind a TLS-terminating reverse proxy, and a reverse proxy or the network limits the rate of requests. Plain HTTP is the default, so this is a choice the operator has to make; the server warns at start when it is not made (NET-9). |
 | H4 | The identity provider (`jwt`, `introspection`) is trusted to say who is which tenant, and to issue tokens with the right audience. |
 | H5 | The accounts that can change the repository and the PyPI project are not compromised: the lead maintainer's, and the `@vivi7` account, which has admin access but is not a maintainer. [GOVERNANCE.md](../GOVERNANCE.md#access) says the `Axiumine` organization requires two-factor authentication; this page does not check it. |
@@ -35,8 +35,8 @@ The claim holds only while these hold. Axmem does nothing to check them.
 | Unauthenticated network attacker | Can send any HTTP request to a listener they can reach | Read or change memories, run code, exhaust the server |
 | Authenticated tenant, hostile | Holds a valid token of one tenant, sends any request | Read or change another tenant's memories, exceed their scopes |
 | Web page in the operator's browser | Can make the browser send requests to `127.0.0.1` | Drive a credential-free server (DNS rebinding, cross-origin POST) |
-| Agent steered by hostile content | A tenant's own client, tricked by text it read from a memory | Out of Axmem's control; see residual risks |
-| Supply-chain attacker | Can publish a malicious dependency, tamper with a GitHub Action, a model file, or the PyPI project | Run code on users' machines through Axmem |
+| Agent steered by hostile content | A tenant's own client, tricked by text it read from a memory | Out of Aximem's control; see residual risks |
+| Supply-chain attacker | Can publish a malicious dependency, tamper with a GitHub Action, a model file, or the PyPI project | Run code on users' machines through Aximem |
 | Careless operator | Misconfigures the server | Expose memories without noticing |
 
 Trusted and out of the model: the operator, the host, Qdrant and its key holders, the identity provider.
@@ -56,7 +56,7 @@ Trusted and out of the model: the operator, the host, Qdrant and its key holders
 
 ```mermaid
 flowchart LR
-    Client["Client: MCP, REST, CLI"] -->|"1 HTTP or stdio"| Server["Axmem server"]
+    Client["Client: MCP, REST, CLI"] -->|"1 HTTP or stdio"| Server["Aximem server"]
     Page["Web page in the operator's browser"] -.->|"1 HTTP to loopback"| Server
     Server -->|"2 HTTP(S) plus API key"| Qdrant[("Qdrant")]
     Server -->|"3 only when selected"| Remote["Embeddings provider, rerank service, identity provider"]
@@ -70,7 +70,7 @@ flowchart LR
 |---|---|---|
 | 1 | Client or page to server | AUTH-1 to AUTH-7, SCOPE-1, SCOPE-2, NET-1 to NET-5, NET-7 to NET-11 (TLS, plain-HTTP warning, security headers), SEC-6 (the key password), SEC-7 (in remote mode the CLI sends its token only to a server the person named, never to one a settings file of the working directory names; in local mode that file still names the Qdrant node and the provider URLs: [review](security-review.md#findings) SR-16) |
 | 2 | Server to Qdrant | TEN-1 to TEN-3 (the key itself admits every tenant), SEC-2, SEC-5 |
-| 3 | Server to optional services | NET-6 (nothing is contacted unless selected); the text sent is listed in [security.md](security.md#what-axmem-does-not-guarantee) |
+| 3 | Server to optional services | NET-6 (nothing is contacted unless selected); the text sent is listed in [security.md](security.md#what-aximem-does-not-guarantee) |
 | 4 | Server to disk | SEC-4, SUP-6 |
 | 5 | First start to the internet | SUP-6 (pinned revision, recorded hashes) |
 | 6 | Maintainer to user | SUP-1 to SUP-5, SUP-7, SUP-8 |
@@ -79,7 +79,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    G0["G0: Axmem meets docs/security.md"]
+    G0["G0: Aximem meets docs/security.md"]
     G1["G1: Only authenticated callers reach tenant data; the server never comes up open by accident"]
     G2["G2: A caller can use only the tools its scopes allow"]
     G3["G3: A tenant cannot reach another tenant's data"]
@@ -116,7 +116,7 @@ Not shown: that the identity provider issues tokens correctly (H4); that a stati
 | The instance ceiling bounds every token | `app/routes/mcp/scope_resolver.py`; `tests/integration/test_token_scope_fail_open.py`, `tests/e2e/test_token_scope_fail_open_e2e.py` (SCOPE-1) |
 | No route or tool skips the check | `app/routes/api/access.py` `ROUTE_TOOLS`, `rest_route`; `tests/e2e/test_rest_scopes_e2e.py` enumerates the routes of the application and fails for one that is neither mapped nor public; `tests/e2e/test_scoped_permissions_e2e.py` for the meta-tools (SCOPE-2) |
 
-Weak point: the defaults are permissive by design. `AXMEM_SCOPES` is `*`, a token with no `scope` claim gets that ceiling, and
+Weak point: the defaults are permissive by design. `AXIMEM_SCOPES` is `*`, a token with no `scope` claim gets that ceiling, and
 so does a static token. A least-privilege deployment has to set the ceiling.
 
 ### G3: tenant isolation
@@ -124,7 +124,7 @@ so does a static token. A least-privilege deployment has to set the ceiling.
 | Sub-claim | Evidence |
 |---|---|
 | Every Qdrant call that touches memories carries the tenant condition | `app/repositories/qdrant/store.py` `scoped`; `tests/integration/test_tenant_chokepoint.py` records the calls of every repository method on a real node and fails for a method that omits the tenant, or for a new method without a scenario (TEN-1) |
-| Qdrant is reached only through the store | the `qdrant` import contract (`pyproject.toml`), and the Semgrep rule `axmem-qdrant-write-outside-store` in `.semgrep/axmem.yml` for writes |
+| Qdrant is reached only through the store | the `qdrant` import contract (`pyproject.toml`), and the Semgrep rule `aximem-qdrant-write-outside-store` in `.semgrep/aximem.yml` for writes |
 | The result is isolation on every access path | `tests/e2e/test_tenant_isolation_e2e.py`, `tests/e2e/test_memory_link_ownership_e2e.py`, `tests/e2e/test_cross_user_reference_checks_e2e.py` (TEN-2, TEN-3) |
 
 Weak points: isolation is a filter, not a separate store (one process, one collection, one API key). The chokepoint test
@@ -173,7 +173,7 @@ the Qdrant API key is instance wide. A settings file in the working directory ca
 token, but it still names the Qdrant node and the provider URLs of a local-mode CLI, so a hostile file in a cloned repository
 can send the Qdrant key and the provider keys from the environment or the user settings file, and the memories, to a host of its own; the token is not
 sent there. This is accepted ([review](security-review.md#findings), SR-16; advice in
-[security.md](security.md#operating-axmem-securely)).
+[security.md](security.md#operating-aximem-securely)).
 
 ### G6: the supply chain
 
@@ -214,12 +214,12 @@ merge. Dynamic analysis is the end-to-end suite against a real server and those 
 ## Secure design principles
 
 The principles of Saltzer and Schroeder, *The Protection of Information in Computer Systems* (1975), with the mechanism in
-Axmem and an honest rating. The last two are the paper's additional ones.
+Aximem and an honest rating. The last two are the paper's additional ones.
 
-| Principle | In Axmem | Rating |
+| Principle | In Aximem | Rating |
 |---|---|---|
 | Economy of mechanism | The access-control code is small and in a few modules: `app/middleware/static_token.py` (50 lines), `app/middleware/loopback_guard.py`, `app/middleware/body_limit.py`, `app/routes/api/access.py`, `app/config/auth.py` and `app/middleware/auth.py`, and one function, `scoped`, for the tenant filter. TLS is not implemented here: `app/config/tls.py` (135 lines) checks the files and hands them to uvicorn and Python's `ssl`, and `app/middleware/security_headers.py` (73 lines) only adds headers. The whole stands on FastMCP, Starlette, uvicorn and Qdrant, which are large. | Partial |
-| Fail-safe defaults | No default `AUTH_MODE`; an incomplete mode, an unknown scope, an unmapped route, a token without `exp`, a missing issuer or audience, and a half-set TLS configuration (one file, a password alone, a file that does not load) all refuse, and the last never falls back to plain HTTP. But `AXMEM_SCOPES` defaults to `*` and a token with no scope claim gets it, `SERVER_HOST` defaults to `0.0.0.0` (safe against an anonymous caller only because a credential mode is then required), and TLS is off by default, so a credential mode on a reachable address still speaks plain HTTP until the operator turns TLS on or adds a proxy (the start warns). | Partial |
+| Fail-safe defaults | No default `AUTH_MODE`; an incomplete mode, an unknown scope, an unmapped route, a token without `exp`, a missing issuer or audience, and a half-set TLS configuration (one file, a password alone, a file that does not load) all refuse, and the last never falls back to plain HTTP. But `AXIMEM_SCOPES` defaults to `*` and a token with no scope claim gets it, `SERVER_HOST` defaults to `0.0.0.0` (safe against an anonymous caller only because a credential mode is then required), and TLS is off by default, so a credential mode on a reachable address still speaks plain HTTP until the operator turns TLS on or adds a proxy (the start warns). | Partial |
 | Complete mediation | Every REST route goes through `rest_route`, every MCP call through the meta-tool check, every Qdrant call through `scoped`; tests enumerate the routes and the repository methods. The only cached decision is a validated token, for at most `TOKEN_CACHE_TTL_SECONDS` and never past the token's expiry, so revocation of an introspected token can lag by that time. | Met, with the cache caveat |
 | Open design | The source is public under the AGPL, the mechanisms are described in the open, and the only secrets are keys and tokens. | Met |
 | Separation of privilege | Read and write are separate scopes, and a release needs a tag (restricted by a ruleset), a signing run and a reviewer's approval. But one token is enough to act as a tenant, and today one person holds every release role. | Partial |
@@ -236,32 +236,32 @@ Axmem and an honest rating. The last two are the paper's additional ones.
 | Category | Mitigation | Enforcing gate or test | Gap |
 |---|---|---|---|
 | A01 Broken access control | Tenant filter, scopes on every route and tool, fail-closed authentication | `tests/integration/test_tenant_chokepoint.py`, `tests/e2e/test_rest_scopes_e2e.py`, `tests/e2e/test_tenant_isolation_e2e.py` | Qdrant key is instance wide; default scope ceiling is `*` |
-| A02 Cryptographic failures | Axmem implements no cryptography; it uses SHA-256 for token hashes and cache keys, `hmac.compare_digest`, FastMCP's JWT verification, and Python's `ssl` for the optional TLS: 1.2 or later, ECDHE with AES-GCM or ChaCha20-Poly1305 on 1.2, no weaker suite offered, a half-set or unloadable key pair refuses to start, and the key password is a secret value (NET-7, NET-8, SEC-6) | `tests/integration/test_static_token_verifier.py`, `tests/integration/test_token_verifiers.py`, `tests/integration/test_tls_settings.py`, `tests/integration/test_tls_server.py`, `tests/e2e/test_tls_serve_e2e.py` | **Plain HTTP is the default**: TLS needs the option or a proxy (H3), and a server left on plain HTTP sends tokens and memories in clear text; a start-up warning is the only nudge (NET-9). No encryption of stored memories; plain SHA-256 for static tokens; no client certificates; a certificate renewal needs a restart; the permissions of the key file are not checked |
-| A03 Injection | No SQL; Qdrant filters are built from typed models in one function; no `eval`, `exec`, `pickle` or shell in `app/`; caller-supplied names are quoted in logs and errors | Semgrep `axmem-unsafe-deserialization`, `axmem-subprocess-shell-true`; Bandit; Ruff `S` | Prompt injection through stored content is not mitigated |
+| A02 Cryptographic failures | Aximem implements no cryptography; it uses SHA-256 for token hashes and cache keys, `hmac.compare_digest`, FastMCP's JWT verification, and Python's `ssl` for the optional TLS: 1.2 or later, ECDHE with AES-GCM or ChaCha20-Poly1305 on 1.2, no weaker suite offered, a half-set or unloadable key pair refuses to start, and the key password is a secret value (NET-7, NET-8, SEC-6) | `tests/integration/test_static_token_verifier.py`, `tests/integration/test_token_verifiers.py`, `tests/integration/test_tls_settings.py`, `tests/integration/test_tls_server.py`, `tests/e2e/test_tls_serve_e2e.py` | **Plain HTTP is the default**: TLS needs the option or a proxy (H3), and a server left on plain HTTP sends tokens and memories in clear text; a start-up warning is the only nudge (NET-9). No encryption of stored memories; plain SHA-256 for static tokens; no client certificates; a certificate renewal needs a restart; the permissions of the key file are not checked |
+| A03 Injection | No SQL; Qdrant filters are built from typed models in one function; no `eval`, `exec`, `pickle` or shell in `app/`; caller-supplied names are quoted in logs and errors | Semgrep `aximem-unsafe-deserialization`, `aximem-subprocess-shell-true`; Bandit; Ruff `S` | Prompt injection through stored content is not mitigated |
 | A04 Insecure design | Written requirements with tests, a threat model, fail-closed defaults, layering enforced by import contracts | this page; `imports` and `architecture` gates | No independent design review; no rate limiting or audit log by design |
-| A05 Security misconfiguration | Invalid settings stop the server with one line; a half-set TLS configuration stops it too instead of serving plain HTTP; CORS is off; `credentials` need named origins; loopback guard; fixed security headers on every answer, the refusals included; a warning when plain HTTP is served beyond loopback | `tests/integration/test_auth_startup_contract.py`, `tests/integration/test_cors_credentials.py`, `tests/integration/test_settings_failure_contract.py`, `tests/integration/test_tls_settings.py`, `tests/integration/test_security_headers.py`, `tests/e2e/test_security_headers_e2e.py` | Plain HTTP and `SERVER_HOST=0.0.0.0` remain the defaults (the warning does not refuse); the headers are fixed and absent from a `500`; operator can still put a proxy in front of `none`; a settings file in the working directory still sets `QDRANT_URL` and the provider URLs for a local-mode CLI (it can no longer set `AXMEM_SERVER`: SEC-7, [review](security-review.md#findings) SR-1), so a hostile file in a cloned repository can send the Qdrant key from the environment, and the memories, to a host of its own (accepted: SR-16) |
+| A05 Security misconfiguration | Invalid settings stop the server with one line; a half-set TLS configuration stops it too instead of serving plain HTTP; CORS is off; `credentials` need named origins; loopback guard; fixed security headers on every answer, the refusals included; a warning when plain HTTP is served beyond loopback | `tests/integration/test_auth_startup_contract.py`, `tests/integration/test_cors_credentials.py`, `tests/integration/test_settings_failure_contract.py`, `tests/integration/test_tls_settings.py`, `tests/integration/test_security_headers.py`, `tests/e2e/test_security_headers_e2e.py` | Plain HTTP and `SERVER_HOST=0.0.0.0` remain the defaults (the warning does not refuse); the headers are fixed and absent from a `500`; operator can still put a proxy in front of `none`; a settings file in the working directory still sets `QDRANT_URL` and the provider URLs for a local-mode CLI (it can no longer set `AXIMEM_SERVER`: SEC-7, [review](security-review.md#findings) SR-1), so a hostile file in a cloned repository can send the Qdrant key from the environment, and the memories, to a host of its own (accepted: SR-16) |
 | A06 Vulnerable and outdated components | Exact pins, hashed lock, `trivy` on every push and in CI; Dependabot proposes updates every week, and GitHub proposes security updates; fixed vulnerabilities are recorded in the changelog | `trivy` gate; `.github/dependabot.yml` (a setting of GitHub's service, so no test) | A maintainer has to merge the proposals, and nobody else reviews them; the TensorRT packages and the SLSA generator are bumped by hand; `trivy` ignores vulnerabilities without a fix; native libraries |
 | A07 Identification and authentication failures | Four explicit modes, `exp`, issuer and audience required, constant-time comparison | `tests/integration/test_token_verifiers.py`, `tests/e2e/test_auth_modes_e2e.py` | No lockout or rate limit; static tokens never expire; `nbf` is not checked; no MFA of our own (the identity provider's job) |
 | A08 Software and data integrity failures | Signed, reproducible releases; commit-pinned actions; hashed lock; model hashes; no deserialization of untrusted data | `tests/architecture/test_release_workflow.py`, `tests/architecture/test_workflows.py`, `tests/integration/test_tensorrt_model_contract.py` | Model hashes are trusted on first use; SLSA generator by tag; one release reviewer |
 | A09 Security logging and monitoring failures | Credential masking in logs; some rejections logged; `/health` reports a dead model | `tests/integration/test_logging_config_contract.py`, `tests/integration/test_token_verifier_rejections_logged.py` | No audit log, no alerting |
-| A10 Server-side request forgery | The server fetches only URLs the operator configured; no tool or route argument is fetched (`source_url` is stored text) | structure (no such code path); Semgrep `axmem-http-call-without-timeout` | Operator-configured URLs (JWKS, introspection, providers) are trusted |
+| A10 Server-side request forgery | The server fetches only URLs the operator configured; no tool or route argument is fetched (`source_url` is stored text) | structure (no such code path); Semgrep `aximem-http-call-without-timeout` | Operator-configured URLs (JWKS, introspection, providers) are trusted |
 
 ### CWE Top 25 (2024 edition)
 
 The edition is the 2024 one; later editions may list others. "Python" means the weakness needs memory-unsafe code, which
-Axmem does not contain: the wheel is pure Python (`py3-none-any`).
+Aximem does not contain: the wheel is pure Python (`py3-none-any`).
 
 | CWE | Weakness | Mitigation and enforcement | Gap |
 |---|---|---|---|
 | 79 | Cross-site scripting | The server returns JSON only and renders no HTML | A client that renders memory content must escape it |
-| 787, 125, 416, 119, 476, 190 | Memory-safety errors, integer overflow | Python; no C extension of Axmem's own | Native dependencies (TensorRT, CUDA, NumPy, tokenizers); `trivy` sees only known, fixed vulnerabilities |
+| 787, 125, 416, 119, 476, 190 | Memory-safety errors, integer overflow | Python; no C extension of Aximem's own | Native dependencies (TensorRT, CUDA, NumPy, tokenizers); `trivy` sees only known, fixed vulnerabilities |
 | 89 | SQL injection | No SQL database exists; filters are typed Qdrant models | None known |
 | 352 | Cross-site request forgery | Authentication is a bearer header, not a cookie; CORS off by default; the loopback guard refuses foreign `Origin` on a credential-free server (`tests/e2e/test_loopback_guard_e2e.py`, `tests/integration/test_cors_credentials.py`) | `CORS_ORIGINS=["*"]` with a token held by a page is the operator's choice |
 | 22 | Path traversal | No route or tool takes a path; paths come from the operator's command line; an export file is written without following a planted link (`app/utils/private_files.py`) | The operator commands trust the path they are given |
-| 78, 77 | OS command injection | No subprocess in `app/` or `main.py`; Semgrep `axmem-subprocess-shell-true`; Ruff and Bandit shell rules | `scripts/` call `git`, `gh` and `uv` with argument lists (Ruff `S603`/`S607` are waived there, on purpose) |
+| 78, 77 | OS command injection | No subprocess in `app/` or `main.py`; Semgrep `aximem-subprocess-shell-true`; Ruff and Bandit shell rules | `scripts/` call `git`, `gh` and `uv` with argument lists (Ruff `S603`/`S607` are waived there, on purpose) |
 | 862, 863 | Missing and incorrect authorization | `rest_route`, `ROUTE_TOOLS`, scope resolution, tenant filter | See A01 gaps |
-| 434 | Unrestricted file upload | No upload route; `axmem import` reads a file the operator names | None known |
-| 94 | Code injection | No `eval`/`exec` in `app/`; Semgrep `axmem-unsafe-deserialization`; Bandit | None known |
+| 434 | Unrestricted file upload | No upload route; `aximem import` reads a file the operator names | None known |
+| 94 | Code injection | No `eval`/`exec` in `app/`; Semgrep `aximem-unsafe-deserialization`; Bandit | None known |
 | 20 | Improper input validation | Pydantic models with bounds, strict query parsing, a body limit (`tests/e2e/test_request_bounds_e2e.py`, `tests/e2e/test_rest_malformed_requests_e2e.py`); the Atheris harness `fuzz/fuzz_request_arguments.py` for the coercion of tool arguments | The harnesses do not cover the HTTP surface or the parsing of request bodies by the models |
 | 287, 306 | Improper or missing authentication | Fail-closed start, request-level backstop, three public routes only, enumerated by a test | None known beyond A07 |
 | 269 | Improper privilege management | Scopes cannot widen the ceiling (`tests/integration/test_token_scope_fail_open.py` and `tests/e2e/test_token_scope_fail_open_e2e.py`) | Default ceiling is `*` |
@@ -275,7 +275,7 @@ Two weaknesses outside the Top 25 that the TLS option and the headers address:
 
 | CWE | Weakness | Mitigation and enforcement | Gap |
 |---|---|---|---|
-| 319 | Cleartext transmission of sensitive information | `SERVER_SSL_CERTFILE`/`SERVER_SSL_KEYFILE` (NET-7, NET-8); a warning at start for plain HTTP beyond loopback (NET-9); `Strict-Transport-Security` when this process serves TLS (NET-11); a Qdrant API key over `http://` to a remote host is warned about (SEC-5); `tests/integration/test_tls_server.py`, `tests/e2e/test_tls_serve_e2e.py` | **The default is plain HTTP.** No warning for the other credentials that can travel over `http://` (introspection client secret, rerank and gateway keys, JWKS fetch): [review](security-review.md#findings), SR-2; the CLI sends `AXMEM_TOKEN` to whatever `http://` server it is told to |
+| 319 | Cleartext transmission of sensitive information | `SERVER_SSL_CERTFILE`/`SERVER_SSL_KEYFILE` (NET-7, NET-8); a warning at start for plain HTTP beyond loopback (NET-9); `Strict-Transport-Security` when this process serves TLS (NET-11); a Qdrant API key over `http://` to a remote host is warned about (SEC-5); `tests/integration/test_tls_server.py`, `tests/e2e/test_tls_serve_e2e.py` | **The default is plain HTTP.** No warning for the other credentials that can travel over `http://` (introspection client secret, rerank and gateway keys, JWKS fetch): [review](security-review.md#findings), SR-2; the CLI sends `AXIMEM_TOKEN` to whatever `http://` server it is told to |
 | 1021 | Improper restriction of rendered UI layers (clickjacking) | `X-Frame-Options: DENY` and `frame-ancestors 'none'` on every answer except a `500` (NET-10); there is no page to frame | None known |
 
 ## Residual risks
@@ -286,7 +286,7 @@ Two weaknesses outside the Top 25 that the TLS option and the headers address:
    sends tokens and memories in clear text. The security headers are fixed and absent from a `500`.
 2. **Isolation is a filter.** One missed condition would expose every tenant, and the Qdrant API key bypasses it. The
    chokepoint test is the main defence.
-3. **Permissive defaults.** `AXMEM_SCOPES=*`, tokens without a scope claim, and static tokens get every tool.
+3. **Permissive defaults.** `AXIMEM_SCOPES=*`, tokens without a scope claim, and static tokens get every tool.
 4. **Prompt injection.** Stored content is returned as written. Defence belongs to the client.
 5. **One maintainer.** The lead maintainer writes, reviews and approves; a second reviewer is not required for
    the maintainer's own changes ([GOVERNANCE.md](../GOVERNANCE.md)), and the release approval is given by the same
@@ -306,7 +306,7 @@ Two weaknesses outside the Top 25 that the TLS option and the headers address:
     an independent person, and lists code findings that are not fixed (SR-2 to SR-6, SR-10 and SR-12 are open at the time of
     writing, 7 of its 16; SR-1, the only Medium, is fixed in the tree, as are SR-14 and SR-15; six are accepted limits, among them SR-16: a
     settings file in the working directory still names the Qdrant node and the provider URLs of a local-mode CLI, so running
-    `axmem` in a checkout you do not trust can send the Qdrant key from your environment or your user settings file, and the memories, to a host of the
+    `aximem` in a checkout you do not trust can send the Qdrant key from your environment or your user settings file, and the memories, to a host of the
     file's choosing; the review found none that reaches another tenant's data, which does not prove there is none). A second human
     reviewer has not read the code.
 

@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only AND MIT
 
-"""Version retrieval for Axmem."""
+"""Version retrieval for Aximem."""
 
 from importlib.metadata import PackageNotFoundError, version
 
@@ -12,7 +12,7 @@ def get_version() -> str:
     try:
         # unpacked: get_version() runs when app.config.settings is imported, and a mutant that hands version() None
         # instead of the name would raise there and end the whole test run, not one test
-        return version(*("axmem",))
+        return version(*("aximem",))
     except PackageNotFoundError:
         try:
             from app._version import __version__

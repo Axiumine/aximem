@@ -7,7 +7,7 @@
 without its endpoint) cannot build its auth provider. ``main`` builds the provider when it is imported, which
 every command does, so the refusal used to surface as a raw traceback from ``import main`` and to stop
 ``backup``, ``export`` and the other commands that never serve a request. These tests run the real ``main.py``
-in a child process, as the ``axmem`` console script does.
+in a child process, as the ``aximem`` console script does.
 """
 import os
 import subprocess

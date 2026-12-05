@@ -4,7 +4,7 @@
 """Integration tests for the access checks of the REST routes (app/routes/api/access.py)
 
 A REST route stands for the registry tool that does the same work, and answers like a call to that tool over MCP:
-401 for a missing or invalid credential, 403 when the instance ceiling (``AXMEM_SCOPES``) or the scopes of the
+401 for a missing or invalid credential, 403 when the instance ceiling (``AXIMEM_SCOPES``) or the scopes of the
 token do not permit the tool, 415 when a body is not declared as JSON. The routes are registered through
 ``rest_route`` on a real server with the real tool registry, and driven through the ASGI application.
 """
@@ -23,7 +23,7 @@ from app.routes.api.request_utils import RequestError
 from app.routes.mcp.scope_resolver import parse_scopes, resolve_permitted_tools
 from app.routes.mcp.tool_metadata_registry import register_all_tools_metadata
 from app.routes.mcp.tool_registry import ToolRegistry
-from app.routes.server_state import AxmemMCP
+from app.routes.server_state import AximemMCP
 from app.services.memory_service import MemoryService
 from app.services.re_embedding_service import ReEmbeddingService
 
@@ -72,9 +72,9 @@ def registry(memory_repository, tensorrt_embedder):
     return tools
 
 
-def _base(registry: ToolRegistry, ceiling: str = "*", auth: TokenVerifier | None = None) -> AxmemMCP:
+def _base(registry: ToolRegistry, ceiling: str = "*", auth: TokenVerifier | None = None) -> AximemMCP:
     """A server with the registry and the instance ceiling the lifespan attaches, and no route yet."""
-    mcp = AxmemMCP("rest-access-contract", auth=auth)
+    mcp = AximemMCP("rest-access-contract", auth=auth)
     mcp.registry = registry
     scopes = parse_scopes(ceiling)
     mcp._instance_permitted_tools = resolve_permitted_tools(scopes, registry)
@@ -89,7 +89,7 @@ def _answering(tool: str):
     return handler
 
 
-def _server(registry: ToolRegistry, ceiling: str = "*", auth: TokenVerifier | None = None) -> AxmemMCP:
+def _server(registry: ToolRegistry, ceiling: str = "*", auth: TokenVerifier | None = None) -> AximemMCP:
     """A server with every REST route behind ``rest_route``; each handler answers with the tenant it was given."""
     mcp = _base(registry, ceiling, auth)
     for method, path, tool, _ in ROUTES:
@@ -97,7 +97,7 @@ def _server(registry: ToolRegistry, ceiling: str = "*", auth: TokenVerifier | No
     return mcp
 
 
-def _client(mcp: AxmemMCP) -> httpx.AsyncClient:
+def _client(mcp: AximemMCP) -> httpx.AsyncClient:
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=mcp.http_app()), base_url="http://127.0.0.1:8123")
 
 
@@ -117,7 +117,7 @@ def _served(tool: str) -> tuple[int, dict[str, str]]:
     return 200, {"tool": tool, "tenant": "acme"}
 
 
-async def _answers(mcp: AxmemMCP, headers: dict[str, str]) -> dict[str, tuple[int, dict]]:
+async def _answers(mcp: AximemMCP, headers: dict[str, str]) -> dict[str, tuple[int, dict]]:
     """What every route of the table answers to a request with ``headers``, by route."""
     answers = {}
     async with _client(mcp) as http:

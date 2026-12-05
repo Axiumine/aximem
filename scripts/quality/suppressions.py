@@ -8,7 +8,7 @@ that ``malware`` reports (trivy does not know a ``MAL-`` identifier and leaves i
 An entry is a reason in a comment on the line above, then the identifier that the gate prints
 and the review date::
 
-    # <package> <version>: why Axmem is not affected. Decided <date> by <maintainer>, issue #<n>.
+    # <package> <version>: why Aximem is not affected. Decided <date> by <maintainer>, issue #<n>.
     <ID> exp:YYYY-MM-DD
 
 The date is at most ``MAX_DAYS`` days after the day the entry is written, and an entry counts as

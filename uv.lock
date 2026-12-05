@@ -159,7 +159,7 @@ wheels = [
 ]
 
 [[package]]
-name = "axmem"
+name = "aximem"
 source = { editable = "." }
 dependencies = [
     { name = "cuda-python" },

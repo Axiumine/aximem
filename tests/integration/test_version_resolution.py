@@ -16,7 +16,7 @@ def _package_not_installed(name: str) -> str:
 
 
 def test_installed_package_version_wins(monkeypatch):
-    monkeypatch.setattr(version_module, "version", lambda name: "9.8.7" if name == "axmem" else "?")
+    monkeypatch.setattr(version_module, "version", lambda name: "9.8.7" if name == "aximem" else "?")
 
     assert version_module.get_version() == "9.8.7"
 

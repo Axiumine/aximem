@@ -34,21 +34,21 @@ from app.version import get_version
 # NOTE: We deliberately do NOT call dotenv.load_dotenv() here. It promotes a
 # discovered .env into os.environ, which pydantic-settings ranks above every
 # env_file entry - letting a stray .env in the run directory outrank the user
-# config that `axmem auth login` writes to ~/.config/axmem/.env. The
+# config that `aximem auth login` writes to ~/.config/aximem/.env. The
 # env_file list below already encodes the documented precedence (user config
 # last => highest, since DotEnvSettingsSource merges files in order).
 
 # Platform-specific default paths
-_default_data_dir = Path(user_data_dir("axmem", ensure_exists=False))
-_default_config_dir = Path(user_config_dir("axmem", ensure_exists=False))
-# The settings file of the user, and the only one besides the one in the working directory that Axmem reads
+_default_data_dir = Path(user_data_dir("aximem", ensure_exists=False))
+_default_config_dir = Path(user_config_dir("aximem", ensure_exists=False))
+# The settings file of the user, and the only one besides the one in the working directory that Aximem reads
 USER_CONFIG_FILE = _default_config_dir / ".env"
 # The settings file of the working directory. It can arrive with a cloned repository, so it is not trusted to name
 # a server for the CLI to send its token and memories to
 WORKING_DIR_ENV_FILE = Path(".env")
 # Settings that name a server the CLI talks to; the file of the working directory may not set them (finding SR-1).
-# `axmem serve` run in that directory still takes every other setting from it.
-CLIENT_DESTINATION_SETTINGS = frozenset({"AXMEM_SERVER"})
+# `aximem serve` run in that directory still takes every other setting from it.
+CLIENT_DESTINATION_SETTINGS = frozenset({"AXIMEM_SERVER"})
 
 
 # Accepted values of the enumerated settings; the first entry is the default. Matching is
@@ -120,9 +120,9 @@ class _TrustedDotEnvSource(DotEnvSettingsSource):
 
 class Settings(BaseSettings):
     # Application Info
-    SERVICE_NAME: str = "Axmem"
+    SERVICE_NAME: str = "Aximem"
     SERVICE_VERSION: str = get_version()
-    SERVICE_DESCRIPTION: str = "Axmem Memory Service"
+    SERVICE_DESCRIPTION: str = "Aximem Memory Service"
 
     # Server Configuration
     SERVER_HOST: str = "0.0.0.0"  # nosec B104 - documented default; set SERVER_HOST to narrow it
@@ -136,12 +136,12 @@ class Settings(BaseSettings):
     # CORS Configuration (HTTP transport only)
     CORS_ENABLED: bool = False
     CORS_ORIGINS: list[str] = ["*"]
-    # Whether a browser may send credentials (cookies, HTTP authentication) with a cross-origin call. Axmem reads a
+    # Whether a browser may send credentials (cookies, HTTP authentication) with a cross-origin call. Aximem reads a
     # bearer token from a header, which needs none, so it is off; on, it needs named origins (see the validator)
     CORS_ALLOW_CREDENTIALS: bool = False
     # Host names besides localhost and loopback addresses that a server running AUTH_MODE=none answers to
     # (for example host.docker.internal, for a client in a container on this machine). See loopback_guard.
-    AXMEM_ALLOWED_HOSTS: list[str] = []
+    AXIMEM_ALLOWED_HOSTS: list[str] = []
 
     # TLS of the HTTP transport, served by this process (see app/config/tls.py). Both files or neither: one of them,
     # or a password without them, ends the start with an error instead of serving plain HTTP. Empty (the default)
@@ -157,7 +157,7 @@ class Settings(BaseSettings):
     # An API key is instance wide: it admits every tenant, tenant isolation is enforced by this service.
     QDRANT_API_KEY: SecretStr = SecretStr("")
     # Collections are named <prefix>_memories (an alias onto the live generation) and <prefix>_links.
-    QDRANT_COLLECTION_PREFIX: str = "axmem"
+    QDRANT_COLLECTION_PREFIX: str = "aximem"
     # Collection layout, fixed when the collection is created. The defaults suit one node; the verified
     # cluster profile for three nodes is 3 shards, 3 replicas and a write consistency factor of 2
     # (docs/configuration.md). The service refuses to start when an existing collection differs.
@@ -168,8 +168,8 @@ class Settings(BaseSettings):
     QDRANT_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, allow_inf_nan=False)
     # Attempts for a write that failed with an ambiguous error (timeout, reset, 5xx); retries reuse the claim token.
     QDRANT_WRITE_ATTEMPTS: int = Field(default=3, ge=1, le=10)
-    # Directory `axmem backup` writes its snapshot sets to. Empty keeps them in the data directory of the platform.
-    # `axmem export` does not use it: it writes the file named on the command line.
+    # Directory `aximem backup` writes its snapshot sets to. Empty keeps them in the data directory of the platform.
+    # `aximem export` does not use it: it writes the file named on the command line.
     BACKUP_DIR: str = ""
 
     # Authentication. The server fails closed: with AUTH_MODE unset it refuses to start.
@@ -206,10 +206,10 @@ class Settings(BaseSettings):
     TOKEN_CACHE_MAX_SIZE: int = 1000           # Maximum cached tokens
 
     # Scoped Permissions Configuration
-    AXMEM_SCOPES: str = "*"               # Comma-separated scopes (e.g. "read", "write:memories", "read:memories,write:memories")
+    AXIMEM_SCOPES: str = "*"               # Comma-separated scopes (e.g. "read", "write:memories", "read:memories,write:memories")
 
     # CLI Remote Mode Configuration
-    AXMEM_SERVER: str = ""                # Remote deployment URL for the CLI (empty = local mode)
+    AXIMEM_SERVER: str = ""                # Remote deployment URL for the CLI (empty = local mode)
 
     # MCP descriptor presentation
     MCP_DESCRIPTOR_MODE: str = "verbose"       # "verbose" (default) or "compact" meta-tool docstrings
@@ -350,7 +350,7 @@ class Settings(BaseSettings):
 
     @property
     def backup_directory(self) -> Path:
-        """Where ``axmem backup`` writes its snapshot sets (an export goes to the file named on its command line)."""
+        """Where ``aximem backup`` writes its snapshot sets (an export goes to the file named on its command line)."""
         return Path(self.BACKUP_DIR) if self.BACKUP_DIR else _default_data_dir / "backups"
 
     @property
@@ -483,17 +483,17 @@ def _names_set_in(path: Path) -> dict[str, str | None]:
 def ignored_server_notice() -> str | None:
     """The one-line note for a CLI that falls back to local mode because ``./.env`` names a server, else None.
 
-    Call it only when no ``--server`` or ``--local`` was given and ``AXMEM_SERVER`` resolved to nothing. It stays
+    Call it only when no ``--server`` or ``--local`` was given and ``AXIMEM_SERVER`` resolved to nothing. It stays
     silent when the setting is not in ``./.env``, is blank there, or exists in the environment or in the user's
     file (a blank value counts: whoever wrote it chose the mode). The note never repeats the ignored value.
     """
-    if not (_names_set_in(WORKING_DIR_ENV_FILE).get("AXMEM_SERVER") or "").strip():
+    if not (_names_set_in(WORKING_DIR_ENV_FILE).get("AXIMEM_SERVER") or "").strip():
         return None
-    if any(key.upper() == "AXMEM_SERVER" for key in os.environ) or "AXMEM_SERVER" in _names_set_in(USER_CONFIG_FILE):
+    if any(key.upper() == "AXIMEM_SERVER" for key in os.environ) or "AXIMEM_SERVER" in _names_set_in(USER_CONFIG_FILE):
         return None
     return (
-        "Note: ./.env sets AXMEM_SERVER, which the CLI ignores in the settings file of the working directory. "
-        f"Use --server, the AXMEM_SERVER environment variable or {USER_CONFIG_FILE} (written by `axmem auth login`)."
+        "Note: ./.env sets AXIMEM_SERVER, which the CLI ignores in the settings file of the working directory. "
+        f"Use --server, the AXIMEM_SERVER environment variable or {USER_CONFIG_FILE} (written by `aximem auth login`)."
     )
 
 

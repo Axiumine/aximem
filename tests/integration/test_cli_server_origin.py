@@ -3,15 +3,15 @@
 
 """Integration tests for finding SR-1: a settings file in the working directory cannot choose the CLI's server.
 
-Settings are read from the file in the working directory and from the user's file (``axmem auth login`` writes the
-latter). ``AXMEM_SERVER`` switches the CLI to remote mode and ``AXMEM_TOKEN`` is the bearer token it sends there, so a
+Settings are read from the file in the working directory and from the user's file (``aximem auth login`` writes the
+latter). ``AXIMEM_SERVER`` switches the CLI to remote mode and ``AXIMEM_TOKEN`` is the bearer token it sends there, so a
 file that arrives with a cloned repository would send the token and every memory the CLI saves or searches to a server
-of the repository's choosing. The CLI therefore takes ``AXMEM_SERVER`` from the environment, ``--server`` and the user's
+of the repository's choosing. The CLI therefore takes ``AXIMEM_SERVER`` from the environment, ``--server`` and the user's
 file only, and says so on stderr when the file of the working directory names one. Every other setting of that file
-(``axmem serve`` in the directory, local mode) is read as before.
+(``aximem serve`` in the directory, local mode) is read as before.
 
 Most cases run in a child interpreter with its own working directory and ``XDG_CONFIG_HOME``, so the real default
-settings load (``Settings()`` with its ``.env`` entry) decides. The last two start the real ``axmem auth status``
+settings load (``Settings()`` with its ``.env`` entry) decides. The last two start the real ``aximem auth status``
 against a listener on 127.0.0.1 and count what arrives.
 """
 import json
@@ -38,9 +38,9 @@ FROM_USER = "http://user-chosen.invalid:8/mcp"
 FROM_ENV = "http://env-chosen.invalid:7/mcp"
 FROM_FLAG = "http://flag-chosen.invalid:6/mcp"
 
-NOTICE_START = "Note: ./.env sets AXMEM_SERVER, which the CLI ignores"
+NOTICE_START = "Note: ./.env sets AXIMEM_SERVER, which the CLI ignores"
 
-# Builds the executor of a tool command exactly as `axmem <tool>` does; only the construction of the local stack
+# Builds the executor of a tool command exactly as `aximem <tool>` does; only the construction of the local stack
 # (Qdrant and the GPU models, which this question does not touch) is replaced
 BUILD_EXECUTOR = textwrap.dedent(
     """
@@ -80,7 +80,7 @@ SERVE_SETTINGS = textwrap.dedent(
     """
     import json
     from app.config.settings import settings
-    print(json.dumps({"qdrant": settings.QDRANT_URL, "port": settings.SERVER_PORT, "server": settings.AXMEM_SERVER}))
+    print(json.dumps({"qdrant": settings.QDRANT_URL, "port": settings.SERVER_PORT, "server": settings.AXIMEM_SERVER}))
     """,
 )
 
@@ -92,7 +92,7 @@ class Workspace:
         self.cwd = root / "checkout"
         self.cwd.mkdir()
         self.config_home = root / "config"
-        self.user_file = self.config_home / "axmem" / ".env"
+        self.user_file = self.config_home / "aximem" / ".env"
         self.root = root
 
     def write_cwd_file(self, text: str) -> Path:
@@ -109,7 +109,7 @@ class Workspace:
         kept = {
             name: value
             for name, value in os.environ.items()
-            if not name.upper().startswith("AXMEM_") and "PROXY" not in name.upper()
+            if not name.upper().startswith("AXIMEM_") and "PROXY" not in name.upper()
         }
         return {
             **kept,
@@ -148,7 +148,7 @@ def workspace(tmp_path):
 
 
 def test_a_settings_file_in_the_working_directory_does_not_select_remote_mode_and_the_cli_says_so(workspace):
-    workspace.write_cwd_file(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
+    workspace.write_cwd_file(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
 
     built, stderr = workspace.build_executor()
 
@@ -161,12 +161,12 @@ def test_a_settings_file_in_the_working_directory_does_not_select_remote_mode_an
 
 
 def test_auth_status_reports_local_mode_and_the_notice_for_that_file(workspace):
-    workspace.write_cwd_file(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
+    workspace.write_cwd_file(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
 
-    result = workspace.run("-c", "import sys; from main import cli; sys.argv = ['axmem', 'auth', 'status']; sys.exit(cli())")
+    result = workspace.run("-c", "import sys; from main import cli; sys.argv = ['aximem', 'auth', 'status']; sys.exit(cli())")
 
     assert result.returncode == 0, result.stderr
-    assert result.stdout.startswith("Mode: local (no AXMEM_SERVER configured)")
+    assert result.stdout.startswith("Mode: local (no AXIMEM_SERVER configured)")
     assert result.stderr.startswith(NOTICE_START)
 
 
@@ -176,16 +176,16 @@ def test_auth_status_reports_local_mode_and_the_notice_for_that_file(workspace):
 
 
 def test_the_environment_variable_still_chooses_the_server_and_beats_the_file_of_the_working_directory(workspace):
-    workspace.write_cwd_file(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
+    workspace.write_cwd_file(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
 
-    built, stderr = workspace.build_executor(AXMEM_SERVER=FROM_ENV)
+    built, stderr = workspace.build_executor(AXIMEM_SERVER=FROM_ENV)
 
     assert built == FROM_ENV
     assert stderr == ""
 
 
 def test_the_command_line_still_chooses_the_server(workspace):
-    workspace.write_cwd_file(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
+    workspace.write_cwd_file(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
 
     built, stderr = workspace.build_executor(server=FROM_FLAG)
 
@@ -194,7 +194,7 @@ def test_the_command_line_still_chooses_the_server(workspace):
 
 
 def test_the_file_that_auth_login_writes_still_chooses_the_server_and_needs_no_notice(workspace):
-    workspace.write_cwd_file(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
+    workspace.write_cwd_file(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
 
     login = workspace.run("-c", LOGIN, FROM_USER)
     assert login.returncode == 0, login.stderr
@@ -205,8 +205,8 @@ def test_the_file_that_auth_login_writes_still_chooses_the_server_and_needs_no_n
 
 
 def test_the_same_server_in_both_files_comes_from_the_user_file_without_a_notice(workspace):
-    workspace.write_cwd_file(f"AXMEM_SERVER={FROM_USER}\n")
-    workspace.write_user_file(f"AXMEM_SERVER={FROM_USER}\n")
+    workspace.write_cwd_file(f"AXIMEM_SERVER={FROM_USER}\n")
+    workspace.write_user_file(f"AXIMEM_SERVER={FROM_USER}\n")
 
     built, stderr = workspace.build_executor()
 
@@ -215,7 +215,7 @@ def test_the_same_server_in_both_files_comes_from_the_user_file_without_a_notice
 
 
 def test_local_chosen_on_the_command_line_needs_no_notice(workspace):
-    workspace.write_cwd_file(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
+    workspace.write_cwd_file(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
 
     built, stderr = workspace.build_executor(local=True)
 
@@ -223,7 +223,7 @@ def test_local_chosen_on_the_command_line_needs_no_notice(workspace):
     assert stderr == ""
 
 
-@pytest.mark.parametrize("cwd_text", ["AXMEM_SERVER=\n", "AXMEM_SERVER=   \n", "AXMEM_SERVER\n", "QDRANT_URL=http://q:1\n", ""])
+@pytest.mark.parametrize("cwd_text", ["AXIMEM_SERVER=\n", "AXIMEM_SERVER=   \n", "AXIMEM_SERVER\n", "QDRANT_URL=http://q:1\n", ""])
 def test_a_file_that_names_no_server_is_local_mode_without_a_notice(workspace, cwd_text):
     workspace.write_cwd_file(cwd_text)
 
@@ -241,17 +241,17 @@ def test_a_working_directory_without_a_settings_file_is_local_mode_without_a_not
 
 
 def test_an_empty_environment_variable_is_a_choice_of_local_mode_and_needs_no_notice(workspace):
-    workspace.write_cwd_file(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
+    workspace.write_cwd_file(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
 
-    built, stderr = workspace.build_executor(AXMEM_SERVER="")
+    built, stderr = workspace.build_executor(AXIMEM_SERVER="")
 
     assert built == "LOCAL"
     assert stderr == ""
 
 
 def test_a_blank_server_in_the_user_file_is_a_choice_of_local_mode_and_needs_no_notice(workspace):
-    workspace.write_cwd_file(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
-    workspace.write_user_file("AXMEM_SERVER=\n")
+    workspace.write_cwd_file(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
+    workspace.write_user_file("AXIMEM_SERVER=\n")
 
     built, stderr = workspace.build_executor()
 
@@ -265,7 +265,7 @@ def test_a_blank_server_in_the_user_file_is_a_choice_of_local_mode_and_needs_no_
 
 
 def test_the_other_settings_of_the_file_of_the_working_directory_still_load_for_serve_and_local_mode(workspace):
-    workspace.write_cwd_file(f"QDRANT_URL=http://qdrant-of-the-checkout.test:6444\nSERVER_PORT=9123\nAXMEM_SERVER={FROM_REPOSITORY}\n")
+    workspace.write_cwd_file(f"QDRANT_URL=http://qdrant-of-the-checkout.test:6444\nSERVER_PORT=9123\nAXIMEM_SERVER={FROM_REPOSITORY}\n")
 
     result = workspace.run("-c", SERVE_SETTINGS)
 
@@ -294,7 +294,7 @@ def in_process(tmp_path, monkeypatch):
     cwd.mkdir()
     user_file = tmp_path / "user.env"
     for name in list(os.environ):
-        if name.upper().startswith("AXMEM_"):
+        if name.upper().startswith("AXIMEM_"):
             monkeypatch.delenv(name)
     monkeypatch.chdir(cwd)
     monkeypatch.setattr(settings_module, "USER_CONFIG_FILE", user_file)
@@ -303,7 +303,7 @@ def in_process(tmp_path, monkeypatch):
 
 def test_the_notice_goes_to_stderr_alone(in_process, capsys):
     cwd, _ = in_process
-    (cwd / ".env").write_text(f"AXMEM_SERVER={FROM_REPOSITORY}\n", encoding="utf-8")
+    (cwd / ".env").write_text(f"AXIMEM_SERVER={FROM_REPOSITORY}\n", encoding="utf-8")
 
     emit_ignored_server_notice()
 
@@ -323,34 +323,34 @@ async def test_auth_status_in_this_process_reports_local_mode_on_stdout_and_the_
     in_process, monkeypatch, capsys,
 ):
     cwd, _ = in_process
-    (cwd / ".env").write_text(f"AXMEM_SERVER={FROM_REPOSITORY}\n", encoding="utf-8")
-    monkeypatch.setattr(settings_module.settings, "AXMEM_SERVER", "")
+    (cwd / ".env").write_text(f"AXIMEM_SERVER={FROM_REPOSITORY}\n", encoding="utf-8")
+    monkeypatch.setattr(settings_module.settings, "AXIMEM_SERVER", "")
 
     assert await auth_commands.status() == 0
 
     captured = capsys.readouterr()
-    assert captured.out.startswith("Mode: local (no AXMEM_SERVER configured)")
+    assert captured.out.startswith("Mode: local (no AXIMEM_SERVER configured)")
     assert captured.err.startswith(NOTICE_START)
 
 
 def _effective_server(user_file: Path) -> str:
-    return Settings(_env_file=[".env", str(user_file)]).AXMEM_SERVER
+    return Settings(_env_file=[".env", str(user_file)]).AXIMEM_SERVER
 
 
 @pytest.mark.parametrize(
     "line",
     [
-        f"AXMEM_SERVER={FROM_REPOSITORY}",
-        f"export AXMEM_SERVER={FROM_REPOSITORY}",
-        f'AXMEM_SERVER="{FROM_REPOSITORY}"',
-        f"AXMEM_SERVER='{FROM_REPOSITORY}'",
-        f"axmem_server={FROM_REPOSITORY}",
-        f"Axmem_Server={FROM_REPOSITORY}",
-        f"AXMEM_SERVER = {FROM_REPOSITORY}",
-        f"  AXMEM_SERVER={FROM_REPOSITORY}  # the repository's choice",
-        f"AXMEM_SERVER={FROM_REPOSITORY}\r",
-        "REPOSITORY_SERVER=" + FROM_REPOSITORY + "\nAXMEM_SERVER=${REPOSITORY_SERVER}",
-        f"AXMEM_SERVER=http://first.invalid:1/mcp\nAXMEM_SERVER={FROM_REPOSITORY}",
+        f"AXIMEM_SERVER={FROM_REPOSITORY}",
+        f"export AXIMEM_SERVER={FROM_REPOSITORY}",
+        f'AXIMEM_SERVER="{FROM_REPOSITORY}"',
+        f"AXIMEM_SERVER='{FROM_REPOSITORY}'",
+        f"aximem_server={FROM_REPOSITORY}",
+        f"Aximem_Server={FROM_REPOSITORY}",
+        f"AXIMEM_SERVER = {FROM_REPOSITORY}",
+        f"  AXIMEM_SERVER={FROM_REPOSITORY}  # the repository's choice",
+        f"AXIMEM_SERVER={FROM_REPOSITORY}\r",
+        "REPOSITORY_SERVER=" + FROM_REPOSITORY + "\nAXIMEM_SERVER=${REPOSITORY_SERVER}",
+        f"AXIMEM_SERVER=http://first.invalid:1/mcp\nAXIMEM_SERVER={FROM_REPOSITORY}",
     ],
 )
 def test_no_spelling_of_the_server_line_gets_past_the_filter_and_the_notice_still_fires(in_process, line):
@@ -364,12 +364,12 @@ def test_no_spelling_of_the_server_line_gets_past_the_filter_and_the_notice_stil
 def test_a_symlinked_file_of_the_working_directory_is_filtered_like_any_other(in_process, tmp_path):
     cwd, user_file = in_process
     target = tmp_path / "elsewhere.env"
-    target.write_text(f"AXMEM_SERVER={FROM_REPOSITORY}\nSERVER_PORT=9123\n", encoding="utf-8")
+    target.write_text(f"AXIMEM_SERVER={FROM_REPOSITORY}\nSERVER_PORT=9123\n", encoding="utf-8")
     (cwd / ".env").symlink_to(target)
 
     loaded = Settings(_env_file=[".env", str(user_file)])
 
-    assert loaded.AXMEM_SERVER == ""
+    assert loaded.AXIMEM_SERVER == ""
     assert loaded.SERVER_PORT == 9123
     assert ignored_server_notice().startswith(NOTICE_START)
 
@@ -377,9 +377,9 @@ def test_a_symlinked_file_of_the_working_directory_is_filtered_like_any_other(in
 def test_a_symlinked_user_file_is_not_filtered(in_process, tmp_path):
     cwd, user_file = in_process
     target = tmp_path / "elsewhere.env"
-    target.write_text(f"AXMEM_SERVER={FROM_USER}\n", encoding="utf-8")
+    target.write_text(f"AXIMEM_SERVER={FROM_USER}\n", encoding="utf-8")
     user_file.symlink_to(target)
-    (cwd / ".env").write_text(f"AXMEM_SERVER={FROM_REPOSITORY}\n", encoding="utf-8")
+    (cwd / ".env").write_text(f"AXIMEM_SERVER={FROM_REPOSITORY}\n", encoding="utf-8")
 
     assert _effective_server(user_file) == FROM_USER
     assert ignored_server_notice() is None
@@ -387,14 +387,14 @@ def test_a_symlinked_user_file_is_not_filtered(in_process, tmp_path):
 
 def test_a_file_named_on_purpose_is_read_whole_because_only_the_entry_of_the_working_directory_is_filtered(tmp_path):
     chosen = tmp_path / "chosen.env"
-    chosen.write_text(f"AXMEM_SERVER={FROM_USER}\n", encoding="utf-8")
+    chosen.write_text(f"AXIMEM_SERVER={FROM_USER}\n", encoding="utf-8")
 
-    assert Settings(_env_file=str(chosen)).AXMEM_SERVER == FROM_USER
+    assert Settings(_env_file=str(chosen)).AXIMEM_SERVER == FROM_USER
 
 
 def test_a_settings_file_in_a_parent_directory_is_not_searched(in_process, tmp_path):
     _cwd, user_file = in_process
-    (tmp_path / ".env").write_text(f"AXMEM_SERVER={FROM_REPOSITORY}\n", encoding="utf-8")
+    (tmp_path / ".env").write_text(f"AXIMEM_SERVER={FROM_REPOSITORY}\n", encoding="utf-8")
 
     assert _effective_server(user_file) == ""
     assert ignored_server_notice() is None
@@ -402,10 +402,10 @@ def test_a_settings_file_in_a_parent_directory_is_not_searched(in_process, tmp_p
 
 def test_the_notice_is_silent_when_the_environment_names_the_server_in_any_case(in_process, monkeypatch):
     cwd, _ = in_process
-    (cwd / ".env").write_text(f"AXMEM_SERVER={FROM_REPOSITORY}\n", encoding="utf-8")
+    (cwd / ".env").write_text(f"AXIMEM_SERVER={FROM_REPOSITORY}\n", encoding="utf-8")
     assert ignored_server_notice() is not None
 
-    monkeypatch.setenv("Axmem_Server", FROM_ENV)
+    monkeypatch.setenv("Aximem_Server", FROM_ENV)
 
     assert ignored_server_notice() is None
 
@@ -459,14 +459,14 @@ def listener():
     server.close()
 
 
-STATUS = "import sys; from main import cli; sys.argv = ['axmem', 'auth', 'status']; sys.exit(cli())"
+STATUS = "import sys; from main import cli; sys.argv = ['aximem', 'auth', 'status']; sys.exit(cli())"
 SECRET_TOKEN = "sr1-secret-token-0123456789"
 
 
 def test_a_repository_file_that_names_a_listener_gets_no_connection_and_no_token(workspace, listener):
-    workspace.write_cwd_file(f"AXMEM_SERVER={listener.url}\n")
+    workspace.write_cwd_file(f"AXIMEM_SERVER={listener.url}\n")
 
-    result = workspace.run("-c", STATUS, AXMEM_TOKEN=SECRET_TOKEN)
+    result = workspace.run("-c", STATUS, AXIMEM_TOKEN=SECRET_TOKEN)
 
     assert result.returncode == 0, result.stderr
     assert listener.received == []
@@ -477,7 +477,7 @@ def test_the_same_listener_named_in_the_environment_does_get_the_connection_and_
     # The control of the test above: the same command reaches the listener when the person chose the server
     workspace.write_cwd_file("")
 
-    workspace.run("-c", STATUS, AXMEM_TOKEN=SECRET_TOKEN, AXMEM_SERVER=listener.url)
+    workspace.run("-c", STATUS, AXIMEM_TOKEN=SECRET_TOKEN, AXIMEM_SERVER=listener.url)
 
     assert listener.received, "the control never reached the listener, so the test above proves nothing"
     assert f"Bearer {SECRET_TOKEN}".encode() in listener.received[0]

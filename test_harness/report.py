@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 from test_harness.safe_io import UnsafePathError, read_bytes
 
 _CONTRACT_EXAMPLE = {
-    "skill": "axmem-example",
+    "skill": "aximem-example",
     "verdict": "issues",
     "steps": [
         {

@@ -23,7 +23,7 @@ from app.middleware.token_verifiers import (
 from tests.jwt_support import sign_rs256
 
 ISSUER = "https://idp.example.test"
-AUDIENCE = "axmem-api"
+AUDIENCE = "aximem-api"
 
 
 @pytest.fixture
@@ -35,7 +35,7 @@ def rejections(monkeypatch, caplog):
 
 
 def _signed(keys: RSAKeyPair, **claims) -> str:
-    payload = {"sub": "alice", "client_id": "axmem-cli", "iss": ISSUER, "aud": AUDIENCE, "exp": int(time.time()) + 3600}
+    payload = {"sub": "alice", "client_id": "aximem-cli", "iss": ISSUER, "aud": AUDIENCE, "exp": int(time.time()) + 3600}
     payload.update(claims)
     payload = {name: value for name, value in payload.items() if value is not None}
     return sign_rs256(keys, payload)
@@ -48,7 +48,7 @@ def _introspecting(document: dict, audience: str | None = AUDIENCE) -> AudienceI
     return AudienceIntrospectionVerifier(
         audience=audience,
         introspection_url="https://idp.example.test/introspect",
-        client_id="axmem",
+        client_id="aximem",
         client_secret="secret",
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(answer)),
     )
@@ -65,7 +65,7 @@ async def test_a_signed_token_without_an_expiry_is_logged_with_the_client_and_ne
 
     assert await verifier.verify_token(token) is None
 
-    assert _lines(rejections.records) == [(logging.INFO, "Bearer token rejected for client axmem-cli: it has no exp claim")]
+    assert _lines(rejections.records) == [(logging.INFO, "Bearer token rejected for client aximem-cli: it has no exp claim")]
     assert token not in rejections.text
 
 
@@ -81,20 +81,20 @@ async def test_a_signed_token_with_an_expiry_leaves_no_line(rejections):
 
 
 async def test_an_active_token_for_another_audience_is_logged_with_the_client_and_never_the_token(rejections):
-    verifier = _introspecting({"active": True, "sub": "alice", "client_id": "axmem-cli", "aud": "another-application"})
+    verifier = _introspecting({"active": True, "sub": "alice", "client_id": "aximem-cli", "aud": "another-application"})
 
     assert await verifier.verify_token("opaque-secret-token") is None
 
     assert _lines(rejections.records) == [
-        (logging.INFO, "Bearer token rejected for client axmem-cli: its audience is not this server"),
+        (logging.INFO, "Bearer token rejected for client aximem-cli: its audience is not this server"),
     ]
     assert "opaque-secret-token" not in rejections.text
 
 
 async def test_an_active_token_for_this_audience_or_without_an_expected_audience_leaves_no_line(rejections):
     for audience, document in [
-        (AUDIENCE, {"active": True, "sub": "alice", "client_id": "axmem-cli", "aud": AUDIENCE}),
-        (None, {"active": True, "sub": "alice", "client_id": "axmem-cli", "aud": "another-application"}),
+        (AUDIENCE, {"active": True, "sub": "alice", "client_id": "aximem-cli", "aud": AUDIENCE}),
+        (None, {"active": True, "sub": "alice", "client_id": "aximem-cli", "aud": "another-application"}),
         (AUDIENCE, {"active": False}),
     ]:
         await _introspecting(document, audience=audience).verify_token("opaque")
