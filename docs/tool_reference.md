@@ -128,7 +128,7 @@ Create an atomic memory with automatic linking to related memories.
 
 **Parameters:**
 - `title` (required): Short, searchable title (max 200 chars)
-- `content` (required): Memory content - ONE concept (max 2000 chars, ~300-400 words)
+- `content` (required): Memory content - ONE concept, about 1,200 characters of technical text (hard limit 2000 chars). A memory whose text the search models cannot read in full (more than 445 tokens, counted on the longer of the embedding text and the reranker's text) is refused with its count: split it into linked memories
 - `importance` (required): Importance score 1-10 (9-10 = foundational, 7-8 = patterns, 5-6 = context)
 - `context` (required): Why the memory matters (max 500 chars)
 - `keywords` (required): Search keywords (max 10, each max 100 chars)
@@ -755,9 +755,9 @@ execute_aximem_tool(
 - **Link related memories** - Creates rich context for queries
 
 ### Long-form Knowledge
-- **Split detailed content (>400 words) into atomic memories** - ADRs, research and specifications become several memories, one concept each
+- **Split detailed content (more than about 1,200 characters of technical text) into atomic memories** - ADRs, research and specifications become several memories, one concept each
 - **Link the atoms to each other** - Use `link_memories` to preserve the connection between related pieces
-- **Keep code snippets short** - A memory holds ~2000 characters, so store the idea and point at the source file with `source_files`
+- **Keep code snippets short** - A memory holds about 1,200 characters of technical text, so store the idea and point at the source file with `source_files`
 
 ### Search & Retrieval
 - **Query early and often** - Check existing knowledge before creating duplicates

@@ -88,7 +88,10 @@ def register_memory_tools_metadata(
         {
             "name": "create_memory",
             "mutates": True,
-            "description": "Create atomic memory with auto-linking and lifecycle management. Stores single concepts (<400 words).",
+            "description": (
+                "Create atomic memory with auto-linking and lifecycle management. Stores one concept of about 1,200 characters "
+                "of technical text; a longer memory is refused, so split it into linked memories."
+            ),
             "parameters": [
                 {
                     "name": "title",
@@ -100,7 +103,7 @@ def register_memory_tools_metadata(
                 {
                     "name": "content",
                     "type": "str",
-                    "description": "Memory content (max 2000 characters, ~300-400 words) - single concept",
+                    "description": "Memory content - single concept, about 1,200 characters of technical text (a longer memory is refused)",
                     "required": True,
                     "example": "Selected XTTS-v2 for voice cloning - provides high quality output with low latency",
                 },

@@ -41,6 +41,7 @@
 - [CLI](#cli)
 - [Usage Examples](#usage-examples)
 - [How It Works](#how-it-works)
+- [Every word you save can be found](#every-word-you-save-can-be-found)
 - [Configuration](#configuration)
 - [Documentation](#documentation)
 - [Contributing](#contributing)
@@ -95,6 +96,7 @@ flowchart TD
 - Cross-encoder reranking to improve recall and precision of memory retrieval. It runs on an NVIDIA GPU with TensorRT 11 in strict fp32 and has no CPU path; see [GPU models](docs/gpu-models.md). A remote rerank service (`RERANKING_PROVIDER=HTTP`) or `RERANKING_ENABLED=false` runs without a GPU.
 - Standalone embeddings: the default `TensorRT` provider runs `BAAI/bge-small-en-v1.5` in this process on an NVIDIA GPU (strict fp32, CLS pooling, unit-length vectors) with no model service on the network. It has no CPU path; see [GPU models](docs/gpu-models.md). Other providers are explicit choices: the optional HTTP embeddings gateway (`EMBEDDING_PROVIDER=gateway`, nothing reads a `GATEWAY_*` setting unless it is selected), Azure, Google, OpenAI or Ollama. Switching providers or dimensions needs a re-embed, see [Embedding Migration](docs/embedding_migration.md)
 - Automatic linking of semantically similar memories, automating the creation of the knowledge graph.
+- No silent truncation: a memory that does not fit the models' 512-token window is refused, not cut, and the reranker shortens the query, never the memory.
 
 For the complete roadmap, see [Features Roadmap](docs/features_roadmap.md).
 
@@ -409,7 +411,7 @@ For complete documentation with extensive examples, see [Complete Tool Reference
 
 ### Atomic Memory Principle
 
-Inspired by Zettelkasten, each memory stores **one concept** in ~300-400 words:
+Inspired by Zettelkasten, each memory stores **one concept**, about 1,200 characters of technical text (the models that search read a fixed window of tokens, see below):
 - **Easily titled** – Forces clarity (200 char limit)
 - **Self-contained** – Understandable without external context
 - **Linkable** – Small units enable precise knowledge graphs
@@ -440,6 +442,18 @@ For vector search and optional cross-encoder reranking, see
 
 ---
 
+## Every word you save can be found
+
+**Every word you save can be found.** Small embedding and reranking models read a fixed window of tokens, 512 for the models Aximem runs, and silently ignore the rest. Technical notes are dense: on a real corpus of 294 agent notes we measured about 3 characters per token, so 2,000 characters already come to 650 to 810 tokens, and 168 of the 294 notes (57%) ran past the window. A memory server that accepts such a note stores all of it, but its end can never be found by meaning.
+
+Aximem never accepts a memory it cannot read in full. It counts each memory with the embedder's own tokenizer and refuses one that does not fit, naming the count, so the agent splits it into atomic, linked memories. The reranker always reads the whole memory: when a query and a memory do not fit the window together, the query is shortened, never the memory.
+
+In numbers: the limit is 445 tokens, the 512-token window minus 64 tokens kept for the reranker's query (`MEMORY_QUERY_RESERVED_TOKENS`) minus the 3 special tokens of a query and memory pair. The count is taken on the longer of the two texts the models read (the embedder's text and the reranker's labelled text), and the 2,000-character limit of the content stays as a first, cheap check.
+
+The limit applies to `create_memory` and `update_memory` when the embedder is the local TensorRT model, whose tokenizer the server holds. A remote embeddings provider tokenizes on its own side, so only the character limits apply to it. An edit that leaves the text alone (importance, project) is not refused, so memories stored before the limit existed stay editable. `aximem import` and `re-embed` copy the memories they are given and do not check their size.
+
+---
+
 ## Configuration
 
 **No configuration required** – Aximem uses sensible defaults out of the box.
@@ -447,6 +461,7 @@ For vector search and optional cross-encoder reranking, see
 ### Key Settings (Optional)
 
 - `MEMORY_TOKEN_BUDGET` – Max tokens for query results (default: `8000`)
+- `MEMORY_QUERY_RESERVED_TOKENS` – Tokens of the models' 512-token window kept for the reranker's query; a memory may have 512 minus this minus 3 tokens (default: `64`, so 445)
 - `EMBEDDING_PROVIDER` – `TensorRT` (default, in-process on the GPU), `Azure`, `Google`, `OpenAI`, `Ollama` or `gateway`
 - `EMBEDDING_MODEL` – For `TensorRT`, the Hugging Face repository of the ONNX model (default: `BAAI/bge-small-en-v1.5`)
 - `EMBEDDING_DIMENSIONS` – Vector width (default: `384`); checked against the model at startup (`TensorRT`) and against every reply of a remote provider

@@ -30,6 +30,8 @@ from app.repositories.embeddings.tensorrt_reranker import (
     TensorRTRerankAdapter,
 )
 from app.repositories.embeddings.tensorrt_runtime import process_gpu_bytes
+from app.utils.embedding_helpers import build_memory_text
+from tests.token_limit_support import TokenizerCounter, memory_with_tokens
 
 TOLERANCE = 2e-3
 
@@ -117,6 +119,35 @@ def test_a_pair_longer_than_512_tokens_is_truncated(tensorrt_reranker):
 
     assert np.isfinite(truncated)
     assert longer == pytest.approx(truncated, abs=1e-4)  # everything past 512 tokens is ignored
+
+
+def test_a_pair_over_the_window_is_cut_on_the_query_side_and_the_memory_is_read_whole(tensorrt_reranker):
+    counter = TokenizerCounter(tensorrt_reranker._tokenizer)
+    document = build_memory_text(memory_with_tokens(counter, 445, tags=["t"]))  # the largest memory the server accepts
+    answering_tail = build_memory_text(memory_with_tokens(counter, 445, tags=["the cache runs on host db2"]))
+    query = "which host runs the cache? " + "and why did the deploy fail " * 20
+    longer_query = query + "bananas and potassium " * 50
+
+    [first], [second], [other] = (
+        tensorrt_reranker.score(query, [document]),
+        tensorrt_reranker.score(longer_query, [document]),
+        tensorrt_reranker.score(query, [answering_tail]),
+    )
+
+    assert second == pytest.approx(first, abs=1e-4)  # past its 64 tokens of room the query is ignored
+    assert abs(other - first) > 0.05  # while the last words of the memory, which answer it, are read
+
+
+def test_a_memory_over_the_window_in_a_batch_leaves_the_other_pairs_cut_on_the_query_side_only(tensorrt_reranker):
+    counter = TokenizerCounter(tensorrt_reranker._tokenizer)
+    legacy = build_memory_text(memory_with_tokens(counter, 560))  # stored before the size limit existed
+    normal = build_memory_text(memory_with_tokens(counter, 445))
+    query = "which host runs the cache and why did the deploy fail " * 20
+
+    [_, together] = tensorrt_reranker.score(query, [legacy, normal])
+    [alone] = tensorrt_reranker.score(query, [normal])
+
+    assert together == pytest.approx(alone, abs=1e-3)
 
 
 def test_the_shortest_possible_pair_is_padded_into_the_profile(tensorrt_reranker):

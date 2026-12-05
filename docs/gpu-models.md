@@ -61,7 +61,8 @@ tolerances to make a bump pass.
 define it:
 
 1. The tokenizer (`tokenizer.json` of the model, run by the `tokenizers` library) adds `[CLS]` and
-   `[SEP]` and truncates to 512 tokens. Text beyond 512 tokens is cut off, not rejected.
+   `[SEP]` and truncates to 512 tokens. Text beyond 512 tokens is cut off, not rejected by the engine; the server
+   never lets a memory get that far (see "The size of a memory" below).
 2. A batch is padded to its longest text (never to fewer than 2 tokens), and the padding is masked.
 3. The hidden state at `[CLS]` is the embedding (CLS pooling).
 4. The vector is scaled to length 1 (L2 normalisation), so the dot product of two vectors is their
@@ -87,6 +88,31 @@ the width of the vector with the setting. A mismatch refuses to start with the c
 and releases the engine again. Memories that are already stored need `aximem --re-embed` after a
 model or width change ([embedding migration](embedding_migration.md)).
 
+### The size of a memory
+
+Both models read at most 512 tokens (`MAX_SEQUENCE` in `tensorrt_model.py`, which is `MODEL_WINDOW` in
+`app/utils/token_window.py`) and drop the rest. Technical notes run at about 3 characters per token, so the
+character limits alone do not keep a memory inside the window. `create_memory` and `update_memory` therefore count the
+memory with the embedder's own tokenizer (`TensorRTEmbeddingsAdapter.count_tokens`, a copy of the tokenizer that does not
+truncate) and refuse one that is too long:
+
+| Quantity | Value |
+|---|---|
+| Window both models read | 512 tokens |
+| Special tokens of the pair the reranker reads (`[CLS]` query `[SEP]` memory `[SEP]`) | 3 |
+| Tokens reserved for the reranker's query (`MEMORY_QUERY_RESERVED_TOKENS`) | 64 by default |
+| **Memory limit** = 512 - reserved - 3 | **445 tokens** by default |
+
+The count is the longer of two texts: the embedding text (`build_embedding_text`: title, content, context, keywords and
+tags) and the reranker's text (`build_memory_text`: the same fields with a label before each, about 11 to 20 tokens
+more). The reranker's text is nearly always the longer, so it decides. The refusal is a `MemoryTooLongError`
+("N tokens, the limit is M, split it into linked memories"): nothing is embedded or stored. An edit that leaves the text
+alone is not refused, so a memory stored before the limit existed can still be edited. A remote embeddings provider has no
+tokenizer on the server, so only the character limits apply when `EMBEDDING_PROVIDER` is not `TensorRT`.
+
+This rule is about the two ML models. The tokenizer has no weights and runs no inference, so counting tokens does not
+bring a CPU model path back.
+
 ## The reranker
 
 `RERANKING_PROVIDER=TensorRT` runs the cross-encoder `RERANKING_MODEL` the same way: the
@@ -95,6 +121,12 @@ engine returns one logit per pair, and the logits are the scores. A search score
 documents per engine call; more candidates (`DENSE_SEARCH_CANDIDATES` above 64) are scored in
 chunks. `RERANKING_WORKERS` sets how many execution contexts (and worker threads) serve
 concurrent searches.
+
+A pair that does not fit in 512 tokens is shortened on the query side only (the tokenizer's `only_first`
+truncation): the query is cut at its end, and the memory is read whole. The query keeps at least the room reserved by
+`MEMORY_QUERY_RESERVED_TOKENS` (64 tokens) beside a memory at the limit, and more beside a shorter memory. A memory of
+more than 508 tokens, which only exists when it was stored before the size limit (or with another embedder), leaves no room
+for even one query token; such a pair is cut the way it always was, the longer side first, so a search never fails on it.
 
 ## Precision
 

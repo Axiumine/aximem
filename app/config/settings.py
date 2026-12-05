@@ -29,6 +29,7 @@ from pydantic_settings import (
 )
 from pydantic_settings.exceptions import SettingsError
 
+from app.utils.token_window import MAX_QUERY_RESERVE
 from app.version import get_version
 
 # NOTE: We deliberately do NOT call dotenv.load_dotenv() here. It promotes a
@@ -216,7 +217,7 @@ class Settings(BaseSettings):
 
     # Memory Configuration
     MEMORY_TITLE_MAX_LENGTH: int = 200      # Must be "easily titled" - scannable
-    MEMORY_CONTENT_MAX_LENGTH: int = 2000   # ~300-400 words - single concept
+    MEMORY_CONTENT_MAX_LENGTH: int = 2000   # first, cheap check; the token limit (MEMORY_QUERY_RESERVED_TOKENS) is the real one
     MEMORY_CONTEXT_MAX_LENGTH: int = 500    # Brief contextual description
     MEMORY_KEYWORDS_MAX_COUNT: int = 10     # For semantic clustering
     MEMORY_TAGS_MAX_COUNT: int = 10         # For categorization
@@ -228,6 +229,9 @@ class Settings(BaseSettings):
     MEMORY_QUERY_CONTEXT_MAX_LENGTH: int = Field(default=2000, ge=1)   # Characters of the reason given with a search
     MEMORY_OBSOLETE_REASON_MAX_LENGTH: int = Field(default=500, ge=1)  # Characters of the reason for marking obsolete
     MEMORY_LINKS_MAX_PER_REQUEST: int = Field(default=50, ge=1)        # Memories one link request may name
+    # Tokens of the 512-token window kept for the reranker's query when a memory is checked for size: a memory may
+    # have 512 - this - 3 tokens (445 by default), see app/utils/token_window.py
+    MEMORY_QUERY_RESERVED_TOKENS: int = Field(default=64, ge=0, le=MAX_QUERY_RESERVE)
     MEMORY_TOKEN_BUDGET: int = 8000         # token budget for retrieved memories (to protect context window)
     MEMORY_MAX_MEMORIES: int = 20           # maximum number of memories that can be retrieved from a query
     # Seconds the start-up waits for the tiktoken encoding of the token counter (its data is fetched on first use unless

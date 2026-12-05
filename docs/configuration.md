@@ -577,10 +577,22 @@ one later does not make memories that were stored under the old limit unreadable
 
 ### `MEMORY_CONTENT_MAX_LENGTH`
 - **Default**: `2000`
-- **Description**: Maximum characters for memory content (~300-400 words)
+- **Description**: Maximum characters for memory content, a first and cheap check
 - **Rationale**: Enforces single-concept atomic memories (Zettelkasten principle)
-- **Note**: For longer content, split it into several atomic memories and link them
+- **Note**: The real limit is in tokens (see `MEMORY_QUERY_RESERVED_TOKENS`): about 1,200 characters of technical text.
+  For longer content, split it into several atomic memories and link them
 - **Example**: `MEMORY_CONTENT_MAX_LENGTH=2000`
+
+### `MEMORY_QUERY_RESERVED_TOKENS`
+- **Default**: `64` (0 to 508)
+- **Description**: Tokens of the 512-token window of the embedder and the reranker that are kept for the reranker's query
+  when a memory is checked for size. A memory may have 512 minus this value minus 3 special tokens: 445 tokens by default
+- **Effect**: `create_memory` and `update_memory` refuse a memory over that count (the longer of the embedding text and the
+  reranker's text, counted with the embedder's tokenizer), naming the count and the limit. Raising the value shrinks the
+  memories that are accepted and keeps more of a long query in the reranker; it never makes the reranker cut a memory
+- **Applies to**: `EMBEDDING_PROVIDER=TensorRT` only (the server holds no tokenizer for a remote provider); see
+  [GPU models](gpu-models.md#the-size-of-a-memory)
+- **Example**: `MEMORY_QUERY_RESERVED_TOKENS=64`
 
 ### `MEMORY_CONTEXT_MAX_LENGTH`
 - **Default**: `500`

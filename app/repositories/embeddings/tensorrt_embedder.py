@@ -12,7 +12,8 @@ when any step fails. There is no CPU path and nothing falls back to another prov
 A text becomes one vector the way the bge models define it: the tokenizer adds ``[CLS]`` and
 ``[SEP]`` and truncates to 512 tokens, the model's hidden state at ``[CLS]`` is the embedding
 (CLS pooling), and the vector is scaled to length 1 (L2 normalisation), so the dot product of two
-vectors is their cosine similarity.
+vectors is their cosine similarity. ``count_tokens`` counts a text with the same tokenizer and no truncation, which is how
+the server knows that a memory does not fit the 512 tokens the model reads (see ``app.utils.token_window``).
 
 The engine is built for batches of 1 to 64 texts and sequences of 2 to 512 tokens. A batch is
 padded to its longest text, and never to fewer than two tokens; more than 64 texts are embedded in
@@ -39,6 +40,7 @@ from app.repositories.embeddings.tensorrt_common import (
     pad_batch,
 )
 from app.repositories.embeddings.tensorrt_model import (
+    counting_tokenizer,
     fetch_model,
     load_tokenizer,
     model_slug,
@@ -79,6 +81,7 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
         gpu = probe_gpu()
         files = fetch_model(self.model, model_dir or settings.EMBEDDING_MODEL_DIR, "EMBEDDING_MODEL")
         self._tokenizer, self._pad_id = load_tokenizer(files.tokenizer)
+        self._counter = counting_tokenizer(self._tokenizer)
         opened = open_engine(
             onnx_path=files.onnx,
             model_sha256=files.onnx_sha256,
@@ -126,6 +129,10 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
         """One unit-length vector per text, in order. An empty list yields an empty list."""
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(self._executor, self.embed, texts)
+
+    def count_tokens(self, texts: list[str]) -> list[int]:
+        """The tokens of each text in full (the engine reads at most 512 of them), without ``[CLS]`` and ``[SEP]``."""
+        return [len(encoding.ids) for encoding in self._counter.encode_batch(texts, add_special_tokens=False)]
 
     @staticmethod
     def _require_text(texts: list[str]) -> None:

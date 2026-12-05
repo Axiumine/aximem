@@ -4,7 +4,7 @@
 
 """Provider-independent contract for generating embeddings."""
 
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 # Most texts one request to a batching provider may carry. ``generate_embeddings`` accepts any
 # number of texts; an adapter that sends them in groups never sends more than this per request.
@@ -21,4 +21,17 @@ class EmbeddingsAdapter(Protocol):
 
         An empty list yields an empty list without contacting the provider.
         """
+        ...
+
+
+@runtime_checkable
+class TokenCounting(Protocol):
+    """What an embeddings adapter adds when the server holds the tokenizer of its model.
+
+    The local TensorRT embedder has it. A remote provider tokenizes on its own side, so the server cannot count a
+    text's tokens for it and has no token limit to enforce for it (only the character limits of the request models).
+    """
+
+    def count_tokens(self, texts: list[str]) -> list[int]:
+        """The tokens of each text, in full and without the special tokens ``[CLS]`` and ``[SEP]``."""
         ...

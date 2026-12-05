@@ -15,6 +15,25 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Changed
 
+- **A memory that does not fit the models' window is refused instead of being cut.** The embedder and the reranker read at most
+  512 tokens and dropped the rest without a word, so the end of a long note could never be found by meaning (on a real corpus of
+  294 agent notes, which run at about 3 characters per token, 168 went past the window). `create_memory` and `update_memory` now
+  count the memory with the embedder's own tokenizer on the longer of the two texts the models read (the embedding text and the
+  reranker's labelled text) and refuse one over **445 tokens** (512, minus `MEMORY_QUERY_RESERVED_TOKENS` = 64 kept for the
+  reranker's query, minus the 3 special tokens of a pair) with `This memory is N tokens, the limit is M: ... Split it into linked
+  memories` (a `MemoryTooLongError`, a `ValueError` that MCP clients are shown as written, and a 400 on REST). Nothing is embedded
+  or stored. The 2,000-character limit stays as a first, cheap check, and the tool descriptions say about 1,200 characters of
+  technical text instead of "max ~400 words". What does not change: an edit that leaves the text alone (importance, project) is not
+  refused, so a memory stored before the limit stays editable; `aximem import` and `re-embed` do not check the size; with a remote
+  embeddings provider (the server holds no tokenizer for it) only the character limits apply. New setting
+  `MEMORY_QUERY_RESERVED_TOKENS` (default 64, 0 to 508).
+  - **The reranker shortens the query, never the memory.** The pair is truncated on the query side only (the tokenizer's
+    `only_first` strategy, which cut the longer side, usually the memory, until now). A memory of more than 508 tokens, which can
+    only be one stored before the limit, leaves no room for a query token: such a pair is cut the way it always was, so a search
+    never fails on it.
+  - `TensorRTEmbeddingsAdapter.count_tokens` counts with a copy of the model's tokenizer that does not truncate (the `TokenCounting`
+    protocol); the README has a section "Every word you save can be found"; `docs/gpu-models.md` documents the limit.
+
 - **Breaking: the product is renamed from Axmem to Aximem** (owner decision 2026-12-05, with the GitHub repository, now
   `Axiumine/aximem`). The rename is hard: there are no aliases, no deprecation period and no fallback for names, and the old
   variables are refused, not ignored (below). Only the data that the release candidates wrote is still read. Only two release candidates exist and nothing is deployed, so the cost of a clean break is the lowest it will

@@ -20,6 +20,7 @@ import pytest
 from huggingface_hub.errors import HfHubHTTPError
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
+from tokenizers.pre_tokenizers import Whitespace
 
 from app.exceptions import TensorRTStartupError
 from app.repositories.embeddings import tensorrt_model
@@ -30,6 +31,7 @@ from app.repositories.embeddings.tensorrt_model import (
     PINNED_REVISIONS,
     TOKENIZER_FILE,
     ModelFiles,
+    counting_tokenizer,
     fetch_model,
     load_tokenizer,
     model_slug,
@@ -463,6 +465,48 @@ def test_the_tokenizer_is_loaded_with_truncation_to_512_tokens_without_padding_a
     assert pad_id == 7
     assert tokenizer.truncation == {"max_length": 512, "stride": 0, "strategy": "longest_first", "direction": "right"}
     assert tokenizer.padding is None
+
+
+def whitespace_tokenizer_file(directory):
+    path = directory / TOKENIZER_FILE
+    tokenizer = Tokenizer(WordLevel({"[UNK]": 0, "a": 1, "b": 2, "[PAD]": 7}, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = Whitespace()
+    tokenizer.save(str(path))
+    return path
+
+
+def test_a_pair_is_cut_on_the_longer_side_unless_the_first_side_is_asked_for(tmp_path):
+    path = whitespace_tokenizer_file(tmp_path)
+
+    default, _ = load_tokenizer(path)
+    query_only, _ = load_tokenizer(path, truncation_strategy="only_first")
+
+    cut_longest = default.encode("a " * 200, "b " * 600)
+    cut_query = query_only.encode("a " * 600, "b " * 300)
+    assert default.truncation["strategy"] == "longest_first"
+    assert query_only.truncation == {"max_length": 512, "stride": 0, "strategy": "only_first", "direction": "right"}
+    assert (cut_longest.ids.count(1), cut_longest.ids.count(2)) == (200, 312)  # the memory side gave way, as it always did
+    assert (cut_query.ids.count(1), cut_query.ids.count(2)) == (212, 300)  # the query side gives way, the memory is whole
+
+
+def test_a_pair_whose_second_side_alone_fills_the_window_cannot_be_cut_on_the_first_side(tmp_path):
+    query_only, _ = load_tokenizer(whitespace_tokenizer_file(tmp_path), truncation_strategy="only_first")
+
+    with pytest.raises(Exception, match="Sequence to truncate too short"):
+        query_only.encode("a " * 10, "b " * 600)
+
+
+def test_the_counting_copy_of_a_tokenizer_keeps_every_token_and_leaves_the_original_cutting_at_512(tmp_path):
+    tokenizer, _ = load_tokenizer(whitespace_tokenizer_file(tmp_path))
+
+    counting = counting_tokenizer(tokenizer)
+
+    assert counting is not tokenizer  # a separate object: counting never touches the one an engine thread encodes with
+    assert len(counting.encode("a " * 1_000).ids) == 1_000
+    assert counting.truncation is None
+    assert counting.padding is None
+    assert len(tokenizer.encode("a " * 1_000).ids) == 512
+    assert tokenizer.truncation["max_length"] == 512
 
 
 def test_a_tokenizer_that_cannot_be_parsed_is_named_with_the_reason_and_the_directory_to_delete(tmp_path):

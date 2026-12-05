@@ -24,7 +24,7 @@ Good memories are:
 - "Use temperature 0.7 for creative tasks, 0.2 for factual queries"
 - "Scott prefers explicit error handling over silent fallbacks"
 
-**Limits:** 200 char title, ~300-400 words content
+**Limits:** 200 char title; content of about 1,200 characters of technical text (445 tokens in all, see [GPU models](gpu-models.md#the-size-of-a-memory): a longer memory is refused)
 
 **Provenance tracking:** Memories can optionally track their origin for traceability:
 - `source_repo` - Repository where the knowledge originated
@@ -102,7 +102,7 @@ When `false` (the default), agent-provided values take precedence and env values
 
 | Question | Answer |
 |----------|--------|
-| Is it detailed analysis or a guide (>300 words)? | Several linked **Memories** |
+| Is it detailed analysis or a guide (more than about 1,200 characters)? | Several linked **Memories** |
 | Is it a single fact, decision, or preference? | **Memory** |
 | Does it help scope/filter other knowledge? | A **project** scope on the memories |
 
@@ -112,7 +112,7 @@ When `false` (the default), agent-provided values take precedence and env values
 
 ### Long-form material
 
-**Memory** = single concept, scannable, <400 words
+**Memory** = single concept, scannable, about 1,200 characters of technical text
 
 Ask: "Is this ONE idea or MANY?" One idea = one memory. Many related ideas = several atomic memories, linked to each other.
 
@@ -171,7 +171,7 @@ You're developing a coding assistant agent. Here's the breakdown:
 
 | Type | Size | Contains | Links To |
 |---|---|---|---|
-| Memory | <400 words | One concept | Other memories of the same tenant |
+| Memory | About 1,200 characters | One concept | Other memories of the same tenant |
 | Project scope | A label | Scope/context | Memories carrying the label |
 
 The knowledge graph emerges from these connections. Memories are the atoms; project scopes provide structure and context.

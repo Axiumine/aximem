@@ -20,7 +20,7 @@ from uuid import UUID
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from app.exceptions import ConflictError
+from app.exceptions import ConflictError, MemoryTooLongError
 
 
 def _finite_float(token: str) -> float:
@@ -48,7 +48,8 @@ class RequestError(Exception):
 def handle_request_errors(
     handler: Callable[[Request], Awaitable[Response]],
 ) -> Callable[[Request], Awaitable[Response]]:
-    """Turn a ``RequestError`` raised inside a handler into its JSON error response, and a ``ConflictError`` into a 409.
+    """Turn a ``RequestError`` raised inside a handler into its JSON error response, a ``ConflictError`` into a 409
+    and a ``MemoryTooLongError`` (a memory with more tokens than the models read, nothing stored) into a 400.
 
     A ``ConflictError`` can come out of any read or write of a memory (a write that kept losing to other writers,
     replicas that kept holding different versions of a memory, a write whose outcome cannot be told), and
@@ -63,6 +64,8 @@ def handle_request_errors(
             return await handler(request)
         except RequestError as e:
             return JSONResponse({"error": e.message}, status_code=e.status_code)
+        except MemoryTooLongError as e:
+            return JSONResponse({"error": str(e)}, status_code=400)
         except ConflictError as e:
             return JSONResponse({"error": str(e)}, status_code=409)
 

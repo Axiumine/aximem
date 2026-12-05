@@ -199,7 +199,7 @@ class MemoryCreate(BaseModel):
 
     Follows atomic memory principles (Zettlekasten)
     - ONE concept per memory (easily titled, understood at first glance)
-    - for detailed analysis > 300 words, split it into several atomic memories
+    - for detailed analysis of more than about 1,200 characters of technical text, split it into several atomic memories
     and link them
 
     Examples:
@@ -215,7 +215,10 @@ class MemoryCreate(BaseModel):
     )
     content: _Content = Field(
         ...,
-        description="ONE concept, self-contained (max ~400 words). If >300 words, split it into several atomic memories.",
+        description=(
+            "ONE concept, self-contained: about 1,200 characters of technical text is the most the search models read "
+            "(a longer memory is refused). Split anything longer into several linked memories."
+        ),
     )
     context: str = Field(
         ...,
@@ -325,7 +328,7 @@ class MemoryUpdate(BaseModel):
     )
     content: _Content | None = Field(
         None,
-        description="New content (ONE concept, max ~400 words). Unchanged if null.",
+        description="New content (ONE concept, about 1,200 characters of technical text at most). Unchanged if null.",
     )
     context: _Context | None = Field(
         None,
