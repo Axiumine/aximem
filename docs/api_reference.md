@@ -351,7 +351,8 @@ never exceed the server's `MEMORY_TOKEN_BUDGET`, which applies when the field is
   "scores": [{"memory_id": "3f2b8c1e-5d4a-4e7b-9c6a-1b2d3e4f5a6b", "similarity": 0.83, "rerank_score": 0.97}],
   "total_count": 10,
   "token_count": 1520,
-  "truncated": false
+  "truncated": false,
+  "query_cut": null
 }
 ```
 
@@ -360,6 +361,8 @@ entry per primary memory in the same order (`rerank_score` is `null` unless rera
 entry of `linked_memories` names the primary it hangs from in `link_source_id`. `total_count` counts the primary and the linked
 memories returned and `token_count` the tokens they use. `truncated` is `true` when memories were dropped because of the token
 budget or `MEMORY_MAX_MEMORIES`.
+
+`query_cut` is `null` unless the query was longer than the models read, so a short query carries none. It is not an error: the query is answered, and the object says how much of it each step read, counted in tokens of the embedder's tokenizer: `query_tokens` (the query itself), `embedder_read` (vector search reads at most 510), `reranker_read` (the fewest tokens of the query that the reranker read in any of its pairs: it keeps what each memory leaves of 512 tokens, at least 64 beside a memory at the 445-token limit, and cuts the reason `query_context` before it cuts the query; `null` when nothing was reranked or the reranker is a remote service) and a plain `warning`, for example "Your query is 700 tokens: vector search read the first 510 and the reranker at least the first 64. Use a short query (under ~50 words) and put the reason in query_context." It has nothing to do with `truncated`, which is about results. A query is counted only when the embedder is the local TensorRT model.
 
 ### POST /api/v1/memories/{id}/links
 

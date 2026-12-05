@@ -11,6 +11,8 @@ number below is what both models and the size check share. This module only does
 
 # Tokens either model reads: 512, the position limit of both BERT-style models
 MODEL_WINDOW = 512
+# [CLS] and [SEP] around a single text, which is what the embedder reads
+SINGLE_SPECIAL_TOKENS = 2
 # [CLS], [SEP] and [SEP] around a query and a memory, which is what the reranker reads
 PAIR_SPECIAL_TOKENS = 3
 # The largest reserve that still leaves room for one token of memory

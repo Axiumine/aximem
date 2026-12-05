@@ -446,11 +446,13 @@ For vector search and optional cross-encoder reranking, see
 
 **Every word you save can be found.** Small embedding and reranking models read a fixed window of tokens, 512 for the models Aximem runs, and silently ignore the rest. Technical notes are dense: on a real corpus of 294 agent notes we measured about 3 characters per token, so 2,000 characters already come to 650 to 810 tokens, and 168 of the 294 notes (57%) ran past the window. A memory server that accepts such a note stores all of it, but its end can never be found by meaning.
 
-Aximem never accepts a memory it cannot read in full. It counts each memory with the embedder's own tokenizer and refuses one that does not fit, naming the count, so the agent splits it into atomic, linked memories. The reranker always reads the whole memory: when a query and a memory do not fit the window together, the query is shortened, never the memory.
+Aximem never accepts a memory it cannot read in full. It counts each memory with the embedder's own tokenizer and refuses one that does not fit, naming the count, so the agent splits it into atomic, linked memories. The reranker always reads the whole memory: when a query and a memory do not fit the window together, the query is shortened, never the memory, and the response says how much of the query each step read. A query longer than the window is shortened, and the response says how much of it each step read.
 
 In numbers: the limit is 445 tokens, the 512-token window minus 64 tokens kept for the reranker's query (`MEMORY_QUERY_RESERVED_TOKENS`) minus the 3 special tokens of a query and memory pair. The count is taken on the longer of the two texts the models read (the embedder's text and the reranker's labelled text), and the 2,000-character limit of the content stays as a first, cheap check.
 
 The limit applies to `create_memory` and `update_memory` when the embedder is the local TensorRT model, whose tokenizer the server holds. A remote embeddings provider tokenizes on its own side, so only the character limits apply to it. An edit that leaves the text alone (importance, project) is not refused, so memories stored before the limit existed stay editable. `aximem import` and `re-embed` copy the memories they are given and do not check their size.
+
+A query is not refused, since it is the agent's question and not stored data: `query_memory` answers it, and adds `query_cut` (the query's tokens, how many the embedder read, the fewest the reranker read) and a plain warning, only when something was cut. Keep the query a short phrase, under about 50 words, and put the reason in `query_context`, one sentence.
 
 ---
 

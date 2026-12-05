@@ -301,10 +301,10 @@ class TestBlankSearchQuery:
         adapter.generate_embedding = spy
 
         try:
-            scored = await memory_repo.search_scored(
+            scored = (await memory_repo.search_scored(
                 user_id=uuid4(), query="   ", query_context="ctx", k=3,
                 importance_threshold=None, project=None, exclude_ids=None,
-            )
+            )).results
         finally:
             adapter.generate_embedding = original
 

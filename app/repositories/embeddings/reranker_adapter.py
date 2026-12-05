@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only AND MIT
 
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 import httpx
 
@@ -16,6 +16,18 @@ class RerankAdapter(Protocol):
                      documents: list[str],
     ) -> list[tuple[int, float]]:
         ...
+
+@runtime_checkable
+class PairReading(Protocol):
+    """What a rerank adapter adds when it runs the model in this process and can say how a pair is cut.
+
+    The local TensorRT reranker has it. A remote rerank service cuts the pair on its own side, so nothing can be said.
+    """
+
+    def tokens_read(self, query: str, documents: list[str]) -> list[int]:
+        """How many tokens of ``query`` each (query, document) pair keeps when the pair is cut to the model's window."""
+        ...
+
 
 class HttpRerankAdapter:
     """Cross-encoder reranker using http"""

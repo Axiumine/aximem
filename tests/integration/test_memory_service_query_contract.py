@@ -89,7 +89,7 @@ async def test_a_query_asks_for_the_primary_memories_it_was_given_and_finds_the_
         "project": "atlas",
         "exclude_ids": None,
     }
-    [(found, _)] = queried.searches[0].result
+    [(found, _)] = queried.searches[0].result.results
     assert found.id == queried.anchor.id
 
 
@@ -105,7 +105,7 @@ async def test_a_query_asks_for_the_links_of_each_primary_without_the_primary_it
 
 
 async def test_a_query_answers_with_the_primary_the_linked_memory_and_the_score(queried):
-    [(_, score)] = queried.searches[0].result
+    [(_, score)] = queried.searches[0].result.results
 
     assert queried.result.query == ANCHOR[0]
     assert [memory.id for memory in queried.result.primary_memories] == [queried.anchor.id]

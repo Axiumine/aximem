@@ -54,10 +54,10 @@ async def _memories(stack, user_id, reranker, count, embeddings):
 
 
 async def _search_memories(repo, user_id, k, query="q"):
-    return await repo.search_scored(
+    return (await repo.search_scored(
         user_id=user_id, query=query, query_context="", k=k,
         importance_threshold=None, project=None, exclude_ids=None,
-    )
+    )).results
 
 
 async def test_memory_search_returns_k_when_k_exceeds_dense_candidates(
@@ -147,9 +147,9 @@ async def test_http_reranker_answering_in_document_order_still_picks_best_match(
     # the reranker receives: only a reranker that sorts by score picks it.
     with monkeypatch.context() as unranked:
         unranked.setattr(settings, "RERANKING_ENABLED", False)
-        dense = await stack.memory_repository(tensorrt_embedder).search_scored(
+        dense = (await stack.memory_repository(tensorrt_embedder).search_scored(
             user_id, "alpha", "", 3, None, None, None,
-        )
+        )).results
     assert next(memory.keywords for memory, _ in dense) == ["alpha"]
     assert "BESTMATCH" in [memory.keywords[0] for memory, _ in dense]
 

@@ -104,6 +104,16 @@ async def seed(world: World, *memories: MemoryCreate, tenant: UUID | None = None
 async def ask(world: World, query: str = "How is a service deployed?", *, context: str = "", k: int = 5,
               importance_threshold: int | None = None, project: str | None = None,
               exclude_ids: list[UUID] | None = None):
+    return (await ask_with_reading(
+        world, query, context=context, k=k, importance_threshold=importance_threshold, project=project,
+        exclude_ids=exclude_ids,
+    )).results
+
+
+async def ask_with_reading(world: World, query: str = "How is a service deployed?", *, context: str = "", k: int = 5,
+                           importance_threshold: int | None = None, project: str | None = None,
+                           exclude_ids: list[UUID] | None = None):
+    """The same search with everything it answers: the scored memories and what was read of the query."""
     return await world.repo.search_scored(
         user_id=world.tenant, query=query, query_context=context, k=k,
         importance_threshold=importance_threshold, project=project, exclude_ids=exclude_ids,

@@ -150,6 +150,29 @@ def test_a_memory_over_the_window_in_a_batch_leaves_the_other_pairs_cut_on_the_q
     assert together == pytest.approx(alone, abs=1e-3)
 
 
+def test_the_reranker_says_how_many_tokens_of_the_query_each_pair_keeps(tensorrt_reranker):
+    counter = TokenizerCounter(tensorrt_reranker._tokenizer)
+    largest = build_memory_text(memory_with_tokens(counter, 445))
+    medium = build_memory_text(memory_with_tokens(counter, 200))
+    query = "which host runs the cache? " + "and why did the deploy fail " * 20  # about 130 tokens
+
+    [query_tokens] = counter.count_tokens([query])
+    reads = tensorrt_reranker.tokens_read(query, [largest, medium, "a short note"])
+    long_reads = tensorrt_reranker.tokens_read(query * 8, [largest, medium])
+
+    assert reads == [64, query_tokens, query_tokens]  # beside the largest memory the query keeps 512 - 3 - 445
+    assert long_reads == [64, 512 - 3 - 200]
+    assert tensorrt_reranker.tokens_read(query, []) == []
+
+
+def test_the_reading_of_a_memory_over_the_window_is_a_count_not_a_failure(tensorrt_reranker):
+    legacy = build_memory_text(memory_with_tokens(TokenizerCounter(tensorrt_reranker._tokenizer), 560))
+
+    [read] = tensorrt_reranker.tokens_read("which host runs the cache", [legacy])
+
+    assert 0 < read <= 6  # the pair is cut the old way, longest side first: nothing of the short query is lost
+
+
 def test_the_shortest_possible_pair_is_padded_into_the_profile(tensorrt_reranker):
     [score] = tensorrt_reranker.score("", [""])
 

@@ -38,6 +38,10 @@ The vector search embeds `query` alone. When cross-encoder reranking runs, it al
 `query_context` to refine the ranking. Include exact identifiers in `query` when they
 matter, but search does not guarantee literal matches.
 
+Keep `query` a short phrase, under about 50 words, and `query_context` one sentence on why you
+ask. The models read a fixed window of tokens: a longer query is answered but cut, and the response
+says so in `query_cut` (see step 3).
+
 Done when: both `query` and `query_context` are written, not just a bare keyword.
 
 ## Step 2 — Scope deliberately
@@ -59,6 +63,9 @@ non-emptiness:
 
 - `truncated: true` → narrow the query (raise the threshold, scope the project) instead of
   accepting silent loss.
+- `query_cut` set → your query was longer than the models read (it says how many tokens each step
+  read). Ask again with a shorter phrase and put the reason in `query_context`; it is `null` when
+  nothing was cut.
 - A miss on the first angle → re-query from a different facet (the feature area, the
   technology, the error text) before concluding the knowledge doesn't exist.
 

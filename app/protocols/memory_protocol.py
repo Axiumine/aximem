@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.models.memory_models import Memory, MemoryCreate, MemoryScore, MemoryUpdate
+from app.models.memory_models import Memory, MemoryCreate, MemoryUpdate, ScoredSearch
 
 
 @dataclass
@@ -71,7 +71,8 @@ class MemoryRepository(Protocol):
             importance_threshold: int | None,
             project: str | None,
             exclude_ids: list[UUID] | None,
-    ) -> list[tuple[Memory, MemoryScore]]:
+    ) -> ScoredSearch:
+        """The best ``k`` memories with their scores, and how much of the query each step of the search read."""
         ...
 
     async def create_memory(

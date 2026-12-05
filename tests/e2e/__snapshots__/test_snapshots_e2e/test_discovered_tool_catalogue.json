@@ -172,13 +172,13 @@
             "type": "Optional[str]"
           },
           "query": {
-            "description": "Natural language search query",
+            "description": "A short phrase, under ~50 words (a longer query is cut and the response says how much was read)",
             "example": "What did we decide about authentication?",
             "required": true,
             "type": "str"
           },
           "query_context": {
-            "description": "Context explaining why you're searching (improves ranking)",
+            "description": "One sentence on why you are searching (improves ranking)",
             "example": "Implementing login system for new API",
             "required": true,
             "type": "str"
@@ -190,7 +190,7 @@
             "type": "bool"
           }
         },
-        "returns": "MemoryQueryResult with primary_memories, linked_memories, scores, total_count, token_count, truncated flag"
+        "returns": "MemoryQueryResult with primary_memories, linked_memories, scores, total_count, token_count, truncated flag, query_cut (only when the query was longer than the models read)"
       },
       {
         "category": "memory",

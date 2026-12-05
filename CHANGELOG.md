@@ -13,6 +13,21 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ## [Unreleased]
 
+### Added
+
+- **`query_memory` tells the agent when its query was cut.** The embedder reads at most 510 tokens of a query, and the
+  reranker reads the query beside each memory inside 512 tokens, so a long query was cut without a word. The response now has
+  `query_cut` (a new field, `null` when nothing was cut, unrelated to `truncated`, which still means results dropped by the
+  token budget): `query_tokens`, `embedder_read`, `reranker_read` (the fewest tokens of the query that the reranker read in any of
+  its pairs, 64 beside a memory at the 445-token limit; `null` when nothing was reranked or the reranker is a remote service) and a
+  plain `warning` ("Your query is 700 tokens: vector search read the first 510 and the reranker at least the first 64. Use a short
+  query (under ~50 words) and put the reason in query_context."). The query is accepted and answered, not refused: a cut query
+  still finds useful memories, and the agent decides whether to ask again. The reason `query_context` is cut before the query
+  and is not reported. Counts are taken with the embedder's tokenizer, so a remote embeddings provider reports none. The tool
+  descriptions say that `query` is a short phrase under ~50 words and `query_context` one sentence on why.
+  - `MemoryRepository.search_scored` returns a `ScoredSearch` (the scored memories and a `QueryReading`) instead of a bare
+    list, and the local reranker has `tokens_read` (how many tokens of the query a pair keeps).
+
 ### Changed
 
 - **A memory that does not fit the models' window is refused instead of being cut.** The embedder and the reranker read at most

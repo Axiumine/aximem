@@ -112,6 +112,10 @@ class TensorRTRerankAdapter:
             self.close()
             raise
 
+    def tokens_read(self, query: str, documents: list[str]) -> list[int]:
+        """How many tokens of ``query`` each pair keeps: the window less the memory, since the query side gives way."""
+        return [encoding.sequence_ids.count(0) for encoding in self._encode([(query, document) for document in documents])]
+
     async def rerank(self, query: str, documents: list[str]) -> list[tuple[int, float]]:
         """Score documents by relevance to query, best first."""
         if not documents:

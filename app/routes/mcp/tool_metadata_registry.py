@@ -242,14 +242,14 @@ def register_memory_tools_metadata(
                 {
                     "name": "query",
                     "type": "str",
-                    "description": "Natural language search query",
+                    "description": "A short phrase, under ~50 words (a longer query is cut and the response says how much was read)",
                     "required": True,
                     "example": "What did we decide about authentication?",
                 },
                 {
                     "name": "query_context",
                     "type": "str",
-                    "description": "Context explaining why you're searching (improves ranking)",
+                    "description": "One sentence on why you are searching (improves ranking)",
                     "required": True,
                     "example": "Implementing login system for new API",
                 },
@@ -308,7 +308,10 @@ def register_memory_tools_metadata(
                     "example": False,
                 },
             ],
-            "returns": "MemoryQueryResult with primary_memories, linked_memories, scores, total_count, token_count, truncated flag",
+            "returns": (
+                "MemoryQueryResult with primary_memories, linked_memories, scores, total_count, token_count, truncated flag, "
+                "query_cut (only when the query was longer than the models read)"
+            ),
             "examples": [
                 'execute_aximem_tool("query_memory", {"query": "authentication patterns", "query_context": "building API login", "k": 5})',
                 (

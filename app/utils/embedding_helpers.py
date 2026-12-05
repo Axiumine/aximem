@@ -71,5 +71,9 @@ def build_memory_text(memory: MemoryCreate) -> str:
     return "\n".join(memory_parts)
 
 
+# What the reranker's query side starts with when the search has a reason; the query follows it
+QUERY_PREFIX = "query: "
+
+
 def build_contextual_query(query: str, context: str) -> str:
-    return f"query: {query}, context: {context}"
+    return f"{QUERY_PREFIX}{query}, context: {context}"

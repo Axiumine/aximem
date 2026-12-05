@@ -268,7 +268,7 @@ optional replacement; create responses can additionally warn about similar obsol
 ([memory_service.py:374](app/services/memory_service.py#L374)).
 
 **Query:** [memory_service.py:73](app/services/memory_service.py#L73) asks the repository for
-scored primary results, optionally expands one-hop links, deduplicates, and applies token/count
+scored primary results (a `ScoredSearch`: the results and a `QueryReading` of how many tokens of the query the embedder and, through `PairReading.tokens_read`, the reranker read, which only the local TensorRT adapters can say; `query_cut_of` turns a reading that shows a cut into `query_cut` with a plain warning, and a query is never refused for its length), optionally expands one-hop links, deduplicates, and applies token/count
 budgets. A `project` scope restricts primaries; linked memories use the same scope only
 when `strict_project_filter` is enabled. Budget allocation prioritizes primary results before links
 ([memory_service.py:577](app/services/memory_service.py#L577)). Within each tier, the budget helper

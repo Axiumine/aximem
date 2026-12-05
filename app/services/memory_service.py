@@ -29,6 +29,8 @@ from app.models.memory_models import (
     MemorySummary,
     MemoryUpdate,
     ObsoleteMatch,
+    QueryCut,
+    QueryReading,
     clean_obsolete_reason,
     clean_scope,
 )
@@ -57,6 +59,29 @@ def _effective_token_budget(requested: int | None) -> int:
     if requested is None:
         return settings.MEMORY_TOKEN_BUDGET
     return min(requested, settings.MEMORY_TOKEN_BUDGET)
+
+
+def _read_phrase(read: int, query_tokens: int) -> str:
+    """"all of it" or "the first N", for a step that read ``read`` of the ``query_tokens`` tokens of a query."""
+    return "all of it" if read >= query_tokens else f"the first {read}"
+
+
+def query_cut_of(reading: QueryReading | None) -> QueryCut | None:
+    """The report of a query that was longer than the models read, or None when nothing was cut.
+
+    A query is the agent's question, not stored data, so a cut query is answered all the same and the agent decides whether
+    to ask again: the response says how much of the query each step read, in a plain warning.
+    """
+    if reading is None or not reading.was_cut:
+        return None
+    steps = [f"vector search read {_read_phrase(reading.embedder_read, reading.query_tokens)}"]
+    if reading.reranker_read is not None:
+        steps.append(f"the reranker at least {_read_phrase(reading.reranker_read, reading.query_tokens)}")
+    warning = (
+        f"Your query is {reading.query_tokens} tokens: {' and '.join(steps)}. "
+        "Use a short query (under ~50 words) and put the reason in query_context."
+    )
+    return QueryCut(**reading.model_dump(), warning=warning)
 
 
 class MemoryService:
@@ -91,7 +116,7 @@ class MemoryService:
             MemoryQueryResults with primary memories, linked memories, and metadata
         """
         logger.info("querying primary memories", extra={"query_length": len(memory_query.query)})
-        scored = await self.memory_repo.search_scored(
+        searched = await self.memory_repo.search_scored(
             user_id=user_id,
             query=memory_query.query,
             query_context=memory_query.query_context,
@@ -100,6 +125,7 @@ class MemoryService:
             project=memory_query.project,
             exclude_ids=None,
         )
+        scored = searched.results
         primary_memories = [m for m, _ in scored]
         score_by_id = {m.id: s for m, s in scored}
         logger.info("primary memory query completed", extra={"number of messages found": len(primary_memories)})
@@ -138,6 +164,7 @@ class MemoryService:
             total_count=len(final_primaries) + len(final_linked),
             token_count=token_count,
             truncated=truncated,
+            query_cut=query_cut_of(searched.reading),
         )
 
     async def _query_linked_memories(
