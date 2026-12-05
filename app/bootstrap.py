@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.config.legacy_settings import (
     ensure_legacy_scopes_replaced,
+    ensure_no_axmem_variables,
     warn_about_legacy_settings,
     warn_about_old_config_files,
 )
@@ -307,6 +308,7 @@ def load_token_counter() -> None:
 
 async def build_runtime() -> Runtime:
     """Build the full runtime stack: adapters -> Qdrant -> repository -> services -> registry -> scopes."""
+    ensure_no_axmem_variables()
     ensure_legacy_scopes_replaced()
     warn_about_legacy_settings()
     warn_about_old_config_files()

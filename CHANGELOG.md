@@ -16,14 +16,18 @@ without the mark, with the commit that landed it, in the commit that lands it.
 ### Changed
 
 - **Breaking: the product is renamed from Axmem to Aximem** (owner decision 2026-12-05, with the GitHub repository, now
-  `Axiumine/aximem`). The rename is hard: there are no aliases, no deprecation period and no fallback, and nothing reads the
-  old names. Only two release candidates exist and nothing is deployed, so the cost of a clean break is the lowest it will
+  `Axiumine/aximem`). The rename is hard: there are no aliases, no deprecation period and no fallback for names, and the old
+  variables are refused, not ignored (below). Only the data that the release candidates wrote is still read. Only two release candidates exist and nothing is deployed, so the cost of a clean break is the lowest it will
   ever be. What changes for a user:
   - the distribution and the console script are `aximem` (`uv tool install ... aximem`, `uvx aximem`); the module is still
     `main` and the Python package `app`;
   - the variables are `AXIMEM_SERVER`, `AXIMEM_TOKEN`, `AXIMEM_SCOPES` and `AXIMEM_ALLOWED_HOSTS` (and `AXIMEM_VERSION` for the
-    Nix build); a variable of the old names is ignored, so an `AXMEM_SCOPES` that is no longer read leaves the instance
-    ceiling at `*`: rename it before the first start;
+    Nix build). A variable of the old names (any `AXMEM_*`, in the environment or in a settings file) is **refused, not
+    ignored**: the server (`aximem serve` and the launcher with `--transport`) and the CLI commands that run in this process
+    (local mode: no `--server`) end at start with `Error: Variables of the old product name are set and are not read any more:
+    AXMEM_SCOPES (now AXIMEM_SCOPES), ...`, which names each variable and its `AXIMEM_` name, even when the new one is set too
+    and never with a value (the operator commands and the CLI against a `--server` do not use the scope ceiling and do not check). Ignoring an `AXMEM_SCOPES` would have raised the instance ceiling to `*`
+    without a word. Rename the variables before the first start;
   - the folders are `~/.config/aximem` (the settings file that `aximem auth login` writes) and `~/.local/share/aximem` (the
     models, the engine cache and the backups), and the default `QDRANT_COLLECTION_PREFIX` is `aximem`, so a server that
     starts with the new default opens collections of its own and finds none of the old memories;
@@ -31,7 +35,11 @@ without the mark, with the commit that landed it, in the commit that lands it.
     `SERVICE_NAME` is `Aximem`, and a client that registered the server as `axmem` has to register it again under the new
     name (its tools were `mcp__axmem__...`);
   - the metadata key under which a memory collection records its embedder is `aximem_embedder` (it was `axmem_embedder`), and
-    the format name of an export file is `aximem-export` (it was `axmem-export`);
+    the format name of an export file is `aximem-export` (it was `axmem-export`). Both new names are the only ones written, and
+    what the release candidates wrote is still read, because it is data and not a name: `aximem import` accepts an export
+    whose header says `axmem-export` (same version, so a backup of `axmem` 0.6.0rc1 or rc2 imports), and a memory collection
+    that records its embedder only under `axmem_embedder` is judged by that record (a different embedder is refused as before)
+    and gets the record again under the new key at the next start, with one info line;
   - the skills are `aximem-cli-setup`, `aximem-context-gather`, `aximem-encode-repo`, `aximem-explore`, `aximem-mcp-setup`,
     `aximem-recall` and `aximem-remember`, the client guides and their `aximem-setup` commands follow, and so do the README
     title, the badges and the URLs (`github.com/Axiumine/aximem`);
@@ -40,14 +48,14 @@ without the mark, with the commit that landed it, in the commit that lands it.
     the SBOM and provenance file names (`aximem-<version>.cdx.json`, `aximem-artefacts.intoto.jsonl`).
 
   To keep existing data, before the first start of the new version:
-  - set `QDRANT_COLLECTION_PREFIX=axmem` (the collections keep their names). The first start logs that the memory collection
-    "did not record which embedder made its vectors" and records the configured one under the new key, so keep the embedder
-    settings as they were until then;
+  - set `QDRANT_COLLECTION_PREFIX=axmem` (the collections keep their names; their embedder record is read under the old key
+    and written under the new one at the first start);
   - move `~/.local/share/axmem` to `~/.local/share/aximem`, or set `EMBEDDING_MODEL_DIR`, `EMBEDDING_ENGINE_CACHE_DIR`,
     `RERANKING_MODEL_DIR`, `RERANKING_ENGINE_CACHE_DIR` and `BACKUP_DIR` to the old folders;
   - move the settings file `~/.config/axmem/.env` to `~/.config/aximem/.env` and rename `AXMEM_SERVER`, `AXMEM_TOKEN`,
-    `AXMEM_SCOPES` and `AXMEM_ALLOWED_HOSTS` wherever they are set (a shell profile, a unit file, a client configuration);
-  - to import an export file written before this change, change the value of `format` in its first line to `aximem-export`.
+    `AXMEM_SCOPES` and `AXMEM_ALLOWED_HOSTS` wherever they are set (a shell profile, a unit file, a client configuration, a
+    settings file): the start is refused while one is left;
+  - nothing to do for an export file written by a release candidate: `aximem import <file>` reads it.
 
   The old PyPI project `axmem` holds `0.6.0rc1` and `0.6.0rc2`; the first `aximem` release is pending, and until it exists the
   README tells how to install from a checkout. The two old versions are to be yanked with the reason "renamed to aximem".

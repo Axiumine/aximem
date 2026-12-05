@@ -17,6 +17,10 @@ Three things follow:
 - ``ensure_legacy_scopes_replaced`` refuses to start when ``FORGETFUL_SCOPES`` is set and ``AXIMEM_SCOPES``
   is not. That is the one removed setting whose silence fails open: the instance would allow every tool
   instead of the tools the operator had chosen.
+- ``ensure_no_axmem_variables`` refuses to start when any variable of the old product name (``AXMEM_*``) is set,
+  whatever it is, and names each one with its ``AXIMEM_*`` replacement. The rename to Aximem has no aliases; an
+  ignored ``AXMEM_SCOPES`` would fail open in the same way, and an ignored ``AXMEM_SERVER`` would send a command
+  that was meant for a remote server to the local one.
 
 The list holds exact names, matched without regard to case (as ``Settings`` reads them): a prefix would flag
 variables that belong to other software (``POSTGRES_PORT``, ``SQLITE_TMPDIR``, ``DEFAULT_USER_AGENT``).
@@ -107,6 +111,11 @@ SCOPES_NOTE = (
 )
 
 
+# The prefix of the variables of the release candidates (Axmem 0.6.0rc1 and rc2) and the prefix that replaces it
+OLD_PREFIX = "AXMEM_"
+NEW_PREFIX = "AXIMEM_"
+
+
 class LegacySettingsError(ValueError):
     """An earlier setting that restricted the server is still present and nothing replaces it."""
 
@@ -166,6 +175,31 @@ def ensure_legacy_scopes_replaced(
             "without AXIMEM_SCOPES the instance would allow every tool. Set AXIMEM_SCOPES to the scopes you want "
             "(for example the value of FORGETFUL_SCOPES), or to '*' to allow every tool on purpose, and remove "
             "FORGETFUL_SCOPES.",
+        )
+
+
+def ensure_no_axmem_variables(
+    environ: Mapping[str, str] | None = None,
+    dotenv_paths: Sequence[Path] | None = None,
+) -> None:
+    """Refuse to start when any variable of the old product name (``AXMEM_*``) is set, in the environment or a dotenv file.
+
+    The rename of Axmem to Aximem has no aliases: a variable of the old name is not read. Ignoring it is not harmless,
+    because ``AXMEM_SCOPES`` limited the tools and ``AXIMEM_SCOPES`` defaults to ``*`` (every tool), and an
+    ``AXMEM_SERVER`` or ``AXMEM_TOKEN`` would leave a command local or without a credential. So a variable of the old
+    name stops the start, even a blank one, and the message names each with the name that replaces it (never a value).
+
+    Raises:
+        LegacySettingsError: at least one name starts with ``AXMEM_`` (compared without regard to case, as ``Settings`` reads them)
+    """
+    old = [name for name in sorted(_configured_values(environ, dotenv_paths)) if name.startswith(OLD_PREFIX)]
+    if old:
+        listing = ", ".join(f"{name} (now {NEW_PREFIX}{name.removeprefix(OLD_PREFIX)})" for name in old)
+        raise LegacySettingsError(
+            f"Variables of the old product name are set and are not read any more: {listing}. The product was renamed "
+            "from Axmem to Aximem and its variables follow, without aliases. Ignoring them would be unsafe (an ignored "
+            "AXMEM_SCOPES would allow every tool), so rename them, in the shell profile, the service file, the client "
+            "configuration and the settings files, and start again.",
         )
 
 

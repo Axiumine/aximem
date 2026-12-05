@@ -439,12 +439,13 @@ def _http_middleware() -> list[Middleware]:
 
 
 def _configuration_refusal(transport: str, host: str) -> str | None:
-    """Why the configuration must not serve (no authentication mode, an incomplete one, an old scope ceiling, a TLS
-    configuration that is half set or unusable), if so."""
+    """Why the configuration must not serve (no authentication mode, an incomplete one, a variable of the old product
+    name, an old scope ceiling, a TLS configuration that is half set or unusable), if so."""
     from app.config.auth import AuthConfigError, ensure_startup_allowed
     from app.config.legacy_settings import (
         LegacySettingsError,
         ensure_legacy_scopes_replaced,
+        ensure_no_axmem_variables,
     )
     from app.config.tls import TlsConfigError, ensure_tls_usable
 
@@ -452,6 +453,7 @@ def _configuration_refusal(transport: str, host: str) -> str | None:
         ensure_startup_allowed(transport, host)
         if _auth_refusal is not None:
             raise _auth_refusal
+        ensure_no_axmem_variables()
         ensure_legacy_scopes_replaced()
         ensure_tls_usable(transport)
     except (AuthConfigError, LegacySettingsError, TlsConfigError) as exc:

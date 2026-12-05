@@ -52,6 +52,9 @@ from app.utils.private_files import open_new_private_text_file
 logger = logging.getLogger(__name__)
 
 FORMAT = "aximem-export"
+# The format name of the release candidates (Axmem 0.6.0rc1 and rc2), same version: an import reads their files, an export
+# never writes it. Backups must stay readable across the rename of the product
+LEGACY_FORMAT = "axmem-export"
 FORMAT_VERSION = 1
 IMPORT_BATCH = 64
 
@@ -207,7 +210,7 @@ class QdrantArchiveAdapter:
             header = json.loads(line.decode())
         except (ValueError, RecursionError) as exc:  # not UTF-8, not JSON, nested too deep, or a number of thousands of digits
             raise ValueError("The file is not an Aximem export: its first line is not JSON") from exc
-        if not isinstance(header, dict) or header.get("format") != FORMAT:
+        if not isinstance(header, dict) or header.get("format") not in (FORMAT, LEGACY_FORMAT):
             raise ValueError("The file is not an Aximem export: the header names another format")
         if header.get("version") != FORMAT_VERSION:
             raise ValueError(f"Export format version {header.get('version')} is not supported (expected {FORMAT_VERSION})")

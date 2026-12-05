@@ -51,6 +51,9 @@ LINK_INDEXES: dict[str, qm.KeywordIndexParams | qm.PayloadSchemaType] = {
 
 # The metadata key under which a memory generation records what produced its vectors
 EMBEDDER_KEY = "aximem_embedder"
+# The key of the release candidates (Axmem 0.6.0rc1 and rc2): read when EMBEDDER_KEY is missing, so that a collection they
+# made keeps its record, and never written
+LEGACY_EMBEDDER_KEY = "axmem_embedder"
 
 # Link points carry no vector worth searching; Qdrant still wants one per point, so each holds a single
 # number and the collection builds no HNSW graph for them.
@@ -251,7 +254,8 @@ class QdrantSchema:
         taken to be the configured one and records it now.
         """
         wanted = embedder_identity(self.dimensions)
-        recorded = await self._recorded_embedder(client, generation)
+        metadata = await self._embedder_metadata(client, generation)
+        recorded = self._recorded_in(metadata)
         if recorded is None:
             await client.update_collection(generation, metadata={EMBEDDER_KEY: wanted})
             logger.warning(
@@ -264,6 +268,13 @@ class QdrantSchema:
                 f"settings describe {_describe_identity(wanted)} (EMBEDDING_PROVIDER, EMBEDDING_MODEL, EMBEDDING_DIMENSIONS, "
                 "EMBEDDING_TF32, GATEWAY_BACKEND, GATEWAY_MODEL). Run `aximem re-embed` to embed the memories again with "
                 "the configured embedder, or change the settings back",
+            )
+        elif EMBEDDER_KEY not in metadata:
+            await client.update_collection(generation, metadata={EMBEDDER_KEY: wanted})
+            logger.info(
+                "The memory collection recorded its embedder under the key of the release candidates (axmem_embedder); "
+                "recorded it under the current key",
+                extra={"generation": generation},
             )
 
     # ---- generations ------------------------------------------------------------------------------
@@ -312,7 +323,19 @@ class QdrantSchema:
 
     @staticmethod
     async def _recorded_embedder(client: AsyncQdrantClient, generation: str) -> Any:
-        return ((await client.get_collection(generation)).config.metadata or {}).get(EMBEDDER_KEY)
+        return QdrantSchema._recorded_in(await QdrantSchema._embedder_metadata(client, generation))
+
+    @staticmethod
+    async def _embedder_metadata(client: AsyncQdrantClient, generation: str) -> dict[str, Any]:
+        return dict((await client.get_collection(generation)).config.metadata or {})
+
+    @staticmethod
+    def _recorded_in(metadata: dict[str, Any]) -> Any:
+        """The embedder that the metadata of a generation records, or ``None`` when it records none.
+
+        The current key wins when both are there; the key of the release candidates is read when the current one is missing.
+        """
+        return metadata.get(EMBEDDER_KEY, metadata.get(LEGACY_EMBEDDER_KEY))
 
     async def live_exists(self) -> bool:
         return await self._read(lambda client: self._generation_behind(client, self.names.live)) is not None

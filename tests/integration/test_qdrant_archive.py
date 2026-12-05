@@ -14,7 +14,12 @@ import pytest
 
 from app.models.memory_models import MemoryUpdate
 from app.repositories.qdrant import archive as archive_module
-from app.repositories.qdrant.archive import FORMAT, FORMAT_VERSION, QdrantArchiveAdapter
+from app.repositories.qdrant.archive import (
+    FORMAT,
+    FORMAT_VERSION,
+    LEGACY_FORMAT,
+    QdrantArchiveAdapter,
+)
 from app.repositories.qdrant.store import SYSTEM
 from tests.backup_restore_cases import seed_memories
 
@@ -100,6 +105,19 @@ async def test_a_file_without_a_matching_header_is_refused_before_anything_is_st
         await adapter.import_memories(path)
 
     assert await stack.store.count(SYSTEM, stack.schema.names.live) == 0
+
+
+async def test_an_export_of_a_release_candidate_imports_like_a_current_one(donor, tmp_path):
+    stack, _repo, adapter, _user_id, originals, lines = donor
+    await empty(stack)
+    header = {**json.loads(lines[0]), "format": LEGACY_FORMAT}
+    path = write(tmp_path / "release-candidate.jsonl", [json.dumps(header), *lines[1:]])
+
+    summary = await adapter.import_memories(path)
+
+    assert (summary.memories, summary.links, summary.skipped) == (len(originals), 1, 0)
+    assert await stack.store.count(SYSTEM, stack.schema.names.live) == len(originals)
+    assert header["format"] != json.loads(lines[0])["format"] == FORMAT  # what an export writes is the current name only
 
 
 # ---- the lines -------------------------------------------------------------------------------------------

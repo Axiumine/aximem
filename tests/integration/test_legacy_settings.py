@@ -19,6 +19,7 @@ from app.config.legacy_settings import (
     LEGACY_SETTINGS,
     LegacySettingsError,
     ensure_legacy_scopes_replaced,
+    ensure_no_axmem_variables,
     legacy_setting_names,
     warn_about_legacy_settings,
 )
@@ -233,6 +234,97 @@ async def test_building_the_runtime_refuses_an_old_ceiling_that_nothing_replaces
     monkeypatch.delenv("AXIMEM_SCOPES", raising=False)
 
     with pytest.raises(LegacySettingsError, match="AXIMEM_SCOPES"):
+        await build_runtime()
+
+
+# ============================================
+# A variable of the old product name (AXMEM_*) refuses to start: the rename has no aliases
+# ============================================
+
+REFUSAL = (
+    "Variables of the old product name are set and are not read any more: {listing}. The product was renamed "
+    "from Axmem to Aximem and its variables follow, without aliases. Ignoring them would be unsafe (an ignored "
+    "AXMEM_SCOPES would allow every tool), so rename them, in the shell profile, the service file, the client "
+    "configuration and the settings files, and start again."
+)
+
+
+def test_a_variable_of_the_old_product_name_is_refused_and_named_with_the_name_that_replaces_it():
+    with pytest.raises(LegacySettingsError) as refused:
+        ensure_no_axmem_variables({"AXMEM_SCOPES": "read", "OTHER": "x"}, [])
+
+    assert str(refused.value) == REFUSAL.format(listing="AXMEM_SCOPES (now AXIMEM_SCOPES)")
+    assert isinstance(refused.value, ValueError)
+
+
+def test_every_variable_of_the_old_name_is_listed_in_order_and_no_value_is_repeated():
+    environ = {"AXMEM_TOKEN": "sk-secret-value", "AXMEM_SERVER": "https://old-host.example/mcp", "AXMEM_ALLOWED_HOSTS": "[]"}
+
+    with pytest.raises(LegacySettingsError) as refused:
+        ensure_no_axmem_variables(environ, [])
+
+    listing = "AXMEM_ALLOWED_HOSTS (now AXIMEM_ALLOWED_HOSTS), AXMEM_SERVER (now AXIMEM_SERVER), AXMEM_TOKEN (now AXIMEM_TOKEN)"
+    assert str(refused.value) == REFUSAL.format(listing=listing)
+    assert "sk-secret-value" not in str(refused.value)
+    assert "old-host.example" not in str(refused.value)
+
+
+@pytest.mark.parametrize("environ", [
+    {"axmem_scopes": "read"},  # Settings reads names without regard to case
+    {"AXMEM_SCOPES": ""},  # a blank value is a variable that is set
+    {"AXMEM_VERSION": "1", "AXIMEM_SCOPES": "read"},  # the new name beside it does not excuse the old one
+    {"AXMEM_": "x"},
+])
+def test_the_refusal_does_not_depend_on_case_value_or_the_new_name_being_set(environ):
+    with pytest.raises(LegacySettingsError, match="old product name"):
+        ensure_no_axmem_variables(environ, [])
+
+
+@pytest.mark.parametrize("environ", [
+    {"AXIMEM_SCOPES": "read", "AXIMEM_SERVER": "https://memory.example/mcp"},
+    {"MY_AXMEM_SERVER": "x", "NOT_AXMEM_SCOPES": "x", "AXMEM": "x", "AXMEMORY_X": "x", "XAXMEM_X": "x"},  # not the prefix
+    {"FORGETFUL_SCOPES": "read"},  # refused by ensure_legacy_scopes_replaced, not by this
+    {"OTHER": "x"},
+    {},
+])
+def test_the_new_names_and_names_that_only_contain_the_old_one_are_allowed(environ):
+    ensure_no_axmem_variables(environ, [])
+
+
+def test_the_refusal_reads_the_dotenv_files_as_well_as_the_environment(tmp_path):
+    old = tmp_path / "old"
+    old.write_text("axmem_server=https://memory.example/mcp\nAXMEM_BARE\nAIMEM_X=1\n")
+    new = tmp_path / "new"
+    new.write_text("AXIMEM_SERVER=https://memory.example/mcp\n")
+
+    with pytest.raises(LegacySettingsError) as refused:
+        ensure_no_axmem_variables({}, [old, new])  # a bare name sets nothing, so only AXMEM_SERVER is named
+
+    assert str(refused.value) == REFUSAL.format(listing="AXMEM_SERVER (now AXIMEM_SERVER)")
+    ensure_no_axmem_variables({}, [new])
+
+
+def test_the_refusal_reads_the_process_environment_and_the_dotenv_files_of_the_settings_by_default(monkeypatch, tmp_path):
+    monkeypatch.setitem(legacy_settings.Settings.model_config, "env_file", [])
+    monkeypatch.delenv("AXMEM_TOKEN", raising=False)
+    ensure_no_axmem_variables()
+    monkeypatch.setenv("AXMEM_TOKEN", "x")
+    with pytest.raises(LegacySettingsError, match=r"AXMEM_TOKEN \(now AXIMEM_TOKEN\)"):
+        ensure_no_axmem_variables()
+
+    monkeypatch.delenv("AXMEM_TOKEN")
+    env_file = tmp_path / "settings"
+    env_file.write_text("AXMEM_SCOPES=read\n")
+    monkeypatch.setitem(legacy_settings.Settings.model_config, "env_file", [str(env_file)])
+    with pytest.raises(LegacySettingsError, match=r"AXMEM_SCOPES \(now AXIMEM_SCOPES\)"):
+        ensure_no_axmem_variables()
+
+
+async def test_building_the_runtime_refuses_a_variable_of_the_old_product_name(runtime_settings, monkeypatch, no_dotenv):
+    monkeypatch.setenv("AXMEM_SCOPES", "read")
+    monkeypatch.setenv("AXIMEM_SCOPES", "read")  # the new name is set too: the old one is still refused
+
+    with pytest.raises(LegacySettingsError, match=r"AXMEM_SCOPES \(now AXIMEM_SCOPES\)"):
         await build_runtime()
 
 

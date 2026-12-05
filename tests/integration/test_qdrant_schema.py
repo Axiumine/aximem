@@ -20,6 +20,7 @@ from app.repositories.qdrant import schema as schema_module
 from app.repositories.qdrant.client import NodePool
 from app.repositories.qdrant.schema import (
     EMBEDDER_KEY,
+    LEGACY_EMBEDDER_KEY,
     LINK_INDEXES,
     LINK_VECTOR,
     MEMORY_INDEXES,
@@ -28,6 +29,7 @@ from app.repositories.qdrant.schema import (
     embedder_identity,
 )
 from tests.qdrant_support import drop_prefix
+from tests.schema_support import OTHER_MODEL, live_with_metadata
 
 
 @pytest.fixture
@@ -383,6 +385,63 @@ async def test_a_memory_collection_that_recorded_no_embedder_takes_the_configure
     caplog.clear()
     await schema.ensure()
     assert not [record for record in caplog.records if "did not record which embedder" in record.getMessage()]
+
+
+def test_the_key_of_the_release_candidates_is_the_one_they_wrote():
+    assert (EMBEDDER_KEY, LEGACY_EMBEDDER_KEY) == ("aximem_embedder", "axmem_embedder")
+
+
+async def test_a_collection_of_a_release_candidate_keeps_its_record_which_is_read_under_the_old_key_and_written_under_the_new(
+    schema, pool, caplog,
+):
+    wanted = embedder_identity(settings.EMBEDDING_DIMENSIONS)
+    generation = await live_with_metadata(pool, schema, {LEGACY_EMBEDDER_KEY: wanted})
+    caplog.set_level(logging.INFO, logger=schema_module.logger.name)
+
+    await schema.ensure()
+
+    assert await recorded_embedder(pool, generation) == wanted
+    assert not [record for record in caplog.records if "did not record which embedder" in record.getMessage()]
+    [moved] = [record for record in caplog.records if "under the key of the release candidates" in record.getMessage()]
+    assert moved.levelno == logging.INFO
+    assert moved.generation == generation
+    assert moved.getMessage() == (
+        "The memory collection recorded its embedder under the key of the release candidates (axmem_embedder); "
+        "recorded it under the current key"
+    )
+    caplog.clear()
+    await schema.ensure()  # the new key is there now: nothing is said again
+    assert not [record for record in caplog.records if record.name == schema_module.logger.name and record.levelno >= logging.INFO]
+
+
+async def test_the_old_key_does_not_hide_a_collection_whose_vectors_another_embedder_made(schema, pool):
+    other = embedder_identity(settings.EMBEDDING_DIMENSIONS) | {"model": OTHER_MODEL}
+    await live_with_metadata(pool, schema, {LEGACY_EMBEDDER_KEY: other})
+
+    with pytest.raises(QdrantStartupError, match="holds vectors made with") as refused:
+        await schema.ensure()
+
+    assert OTHER_MODEL in str(refused.value)
+    assert EMBEDDER_KEY not in (await pool.clients[0].get_collection(await schema.live_generation())).config.metadata
+
+
+async def test_the_new_key_wins_when_both_are_recorded(schema, pool, caplog):
+    wanted = embedder_identity(settings.EMBEDDING_DIMENSIONS)
+    other = wanted | {"model": OTHER_MODEL}
+    caplog.set_level(logging.INFO, logger=schema_module.logger.name)
+    await live_with_metadata(pool, schema, {EMBEDDER_KEY: wanted, LEGACY_EMBEDDER_KEY: other})
+
+    await schema.ensure()  # the old record names another model, and is not looked at
+
+    said = [record.getMessage() for record in caplog.records if record.name == schema_module.logger.name]
+    assert not [text for text in said if "release candidates" in text or "did not record" in text]
+
+async def test_the_new_key_is_the_record_even_when_the_old_one_matches_the_settings(schema, pool):
+    wanted = embedder_identity(settings.EMBEDDING_DIMENSIONS)
+    await live_with_metadata(pool, schema, {EMBEDDER_KEY: wanted | {"model": OTHER_MODEL}, LEGACY_EMBEDDER_KEY: wanted})
+
+    with pytest.raises(QdrantStartupError, match="holds vectors made with"):
+        await schema.ensure()
 
 
 async def test_a_record_of_the_embedder_that_cannot_be_read_is_a_mismatch(schema, pool):

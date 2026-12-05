@@ -8,6 +8,7 @@ by creating the collection the way an earlier configuration would have.
 """
 from typing import Any
 
+from qdrant_client import models as qm
 from qdrant_client.http.exceptions import UnexpectedResponse
 
 from app.repositories.qdrant.schema import EMBEDDER_KEY, embedder_identity
@@ -96,4 +97,16 @@ async def other_embedder_live(pool: Any, schema: Any) -> str:
     identity = embedder_identity(schema.dimensions)
     await pool.clients[0].update_collection(generation, metadata={EMBEDDER_KEY: {**identity, "model": OTHER_MODEL}})
     await schema.activate(generation)
+    return generation
+
+
+async def live_with_metadata(pool: Any, schema: Any, metadata: dict[str, Any]) -> str:
+    """Make a collection that holds exactly ``metadata`` (a record of its embedder under the keys the test chooses) the live one."""
+    generation = schema.names.new_generation()
+    await pool.clients[0].create_collection(
+        generation,
+        vectors_config=qm.VectorParams(size=schema.dimensions, distance=qm.Distance.COSINE),
+        metadata=metadata,
+    )
+    await schema.make_live(generation)
     return generation

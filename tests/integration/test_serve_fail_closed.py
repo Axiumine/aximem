@@ -162,6 +162,22 @@ def test_an_old_scope_ceiling_that_nothing_replaces_means_no_server(monkeypatch,
     assert "AXIMEM_SCOPES" in err
 
 
+@pytest.mark.parametrize("transport", ["http", "stdio"])
+def test_a_variable_of_the_old_product_name_means_no_server_even_when_the_new_one_is_set(monkeypatch, runners, capsys, transport):
+    monkeypatch.setitem(legacy_settings.Settings.model_config, "env_file", [])
+    monkeypatch.setattr(settings, "AUTH_MODE", "none")
+    monkeypatch.setenv("AXIMEM_SCOPES", "read")
+    monkeypatch.setenv("AXMEM_SCOPES", "read")
+    monkeypatch.setenv("AXMEM_ALLOWED_HOSTS", "[]")
+
+    code = main._serve(transport, "127.0.0.1", 8020)
+
+    err = capsys.readouterr().err
+    assert code == 1
+    assert runners == []
+    assert "AXMEM_ALLOWED_HOSTS (now AXIMEM_ALLOWED_HOSTS), AXMEM_SCOPES (now AXIMEM_SCOPES)" in err
+
+
 def test_the_old_scope_ceiling_is_no_obstacle_once_the_new_one_is_set(monkeypatch, runners, old_scopes_only):
     monkeypatch.setattr(settings, "AUTH_MODE", "none")
     monkeypatch.setattr(settings, "CORS_ENABLED", False)

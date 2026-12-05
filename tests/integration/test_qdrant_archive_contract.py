@@ -18,7 +18,12 @@ import pytest
 from app.exceptions import OperatorCommandError
 from app.models.memory_models import Memory, MemoryCreate
 from app.repositories.qdrant import archive as archive_module
-from app.repositories.qdrant.archive import FORMAT, QdrantArchiveAdapter, _uuid
+from app.repositories.qdrant.archive import (
+    FORMAT,
+    LEGACY_FORMAT,
+    QdrantArchiveAdapter,
+    _uuid,
+)
 from app.repositories.qdrant.payloads import link_id
 from app.repositories.qdrant.schema import Written
 from app.repositories.qdrant.store import (
@@ -289,6 +294,31 @@ async def test_a_file_that_is_not_an_export_is_refused_with_the_reason(world, tm
 
     with pytest.raises(ValueError) as refused:
         await adapter.import_memories(write(tmp_path / "refused.jsonl", [first_line]))
+
+    assert str(refused.value) == message
+
+
+def test_the_format_names_are_the_current_one_and_the_one_of_the_release_candidates():
+    assert (FORMAT, LEGACY_FORMAT) == ("aximem-export", "axmem-export")
+
+
+@pytest.mark.parametrize("name", [FORMAT, LEGACY_FORMAT])
+def test_the_header_of_an_export_of_either_name_and_of_version_one_is_read(name):
+    QdrantArchiveAdapter._read_header(json.dumps({"kind": "header", "format": name, "version": 1}).encode())
+
+
+@pytest.mark.parametrize(("header", "message"), [
+    ({"format": LEGACY_FORMAT, "version": 2}, "Export format version 2 is not supported (expected 1)"),
+    ({"format": LEGACY_FORMAT}, "Export format version None is not supported (expected 1)"),
+    ({"format": "Axmem-export", "version": 1}, "The file is not an Aximem export: the header names another format"),
+    ({"format": "axmem-export ", "version": 1}, "The file is not an Aximem export: the header names another format"),
+    ({"format": "forgetful-export", "version": 1}, "The file is not an Aximem export: the header names another format"),
+    ({"format": None, "version": 1}, "The file is not an Aximem export: the header names another format"),
+    ({"format": [LEGACY_FORMAT], "version": 1}, "The file is not an Aximem export: the header names another format"),
+])
+def test_the_old_name_is_accepted_with_the_version_of_the_format_and_nothing_near_it(header, message):
+    with pytest.raises(ValueError) as refused:
+        QdrantArchiveAdapter._read_header(json.dumps(header).encode())
 
     assert str(refused.value) == message
 

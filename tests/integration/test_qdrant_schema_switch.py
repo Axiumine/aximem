@@ -18,6 +18,7 @@ from app.repositories.qdrant import schema as schema_module
 from app.repositories.qdrant.client import NodePool
 from app.repositories.qdrant.schema import (
     EMBEDDER_KEY,
+    LEGACY_EMBEDDER_KEY,
     QdrantSchema,
     Written,
     _describe_identity,
@@ -28,6 +29,7 @@ from tests.schema_support import (
     Calls,
     Recorder,
     changes,
+    live_with_metadata,
     other_embedder_live,
 )
 
@@ -125,6 +127,24 @@ async def test_a_write_after_the_switch_is_refused_with_what_it_means_for_the_wr
         wanted=_describe_identity(embedder_identity(server.dimensions)),
         outcome=outcome,
     )
+
+
+async def test_a_generation_that_records_its_embedder_under_the_old_key_is_judged_by_that_record(schema, pool):
+    wanted = embedder_identity(schema.dimensions)
+    other = wanted | {"model": OTHER_MODEL}
+    server = QdrantSchema(pool, schema.names)
+    generation = await live_with_metadata(pool, schema, {LEGACY_EMBEDDER_KEY: other})
+
+    with pytest.raises(EmbedderChangedError) as refused:
+        await server.writable_generation()
+
+    assert str(refused.value) == SWITCH.format(
+        generation=generation, recorded=_describe_identity(other), wanted=_describe_identity(wanted), outcome="Nothing was written.",
+    )
+    spare = await live_with_metadata(pool, schema, {LEGACY_EMBEDDER_KEY: wanted})
+    assert await QdrantSchema(pool, schema.names).writable_generation() == spare
+    metadata = (await pool.clients[0].get_collection(spare)).config.metadata
+    assert metadata == {LEGACY_EMBEDDER_KEY: wanted}  # a write path only looks: ``ensure`` is what records the new key
 
 
 async def test_the_record_of_a_generation_is_read_once_while_it_stays_live_and_again_when_the_alias_moves(schema, pool):
