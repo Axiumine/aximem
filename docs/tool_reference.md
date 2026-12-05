@@ -92,6 +92,24 @@ execute_aximem_tool(
 )
 ```
 
+### Server instructions
+
+Besides the three meta-tools, the server sends a short text with its MCP `initialize` answer (the `instructions` field of
+the protocol). Clients that show it put it in front of the model next to the tool list, so a model that has read nothing
+else already knows when to look something up and how to save:
+
+- **Before work on a topic**, run `query_memory` with a query that names the topic, a `query_context` that says why, and the
+  `project` (the repository or project folder name).
+- **To save**, run `create_memory`: one concept per memory, always with a `project`, the content within
+  `MEMORY_CONTENT_MAX_LENGTH` characters (2,000 by default), a context, keywords, tags and an importance.
+- **To change a memory**, `update_memory` edits it by id and `mark_memory_obsolete` retires it, with `superseded_by` naming
+  its replacement.
+- No secrets, passwords or tokens.
+
+The text is `SERVER_INSTRUCTIONS` in [instructions.py](../app/routes/mcp/instructions.py); a test checks that every tool and
+argument it names exists. A client that does not show server instructions loses nothing but this reminder: the same
+guidance is in the descriptions of the meta-tools.
+
 ---
 
 ## Tool Categories Overview

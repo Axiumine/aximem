@@ -13,6 +13,15 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ## [Unreleased]
 
+### Added
+
+- **The MCP server sends instructions with its `initialize` answer** (FastMCP `instructions`; item 2.2 of the owner's plan).
+  The text is short and names the real tool names: before work on a topic, run `query_memory` with the topic, why you ask and the
+  project; to save, run `create_memory` with one concept per memory, a project and the content within
+  `MEMORY_CONTENT_MAX_LENGTH`; to change, `update_memory` or `mark_memory_obsolete` with `superseded_by`; never save a secret. It is
+  `SERVER_INSTRUCTIONS` in `app/routes/mcp/instructions.py`, and a test checks that every tool and argument it names exists in the
+  registry or on the meta-tools. A client that does not show server instructions sees no difference.
+
 ### Changed
 
 - **Breaking: the product is renamed from Axmem to Aximem** (owner decision 2026-12-05, with the GitHub repository, now

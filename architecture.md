@@ -12,7 +12,7 @@ Alembic are gone; memory ids are UUIDs; tenants have no stored record), and for 
 and environment variables to Axmem, and for the rename of Axmem to Aximem (2026-12-05; names only, no structure changed), and for the documentation that positions Aximem as a standalone memory server (no
 code changed), and for the review of authentication and the REST routes (token verifiers, scope checks on the REST routes,
 the loopback guard, the refusal of an old `FORGETFUL_SCOPES`, an incomplete auth mode that refuses only `serve`), and for the review of the TensorRT and
-provider errors (an unparsable tokenizer, the engine cache, an unavailable engine, the GPU probe, the width check of the remote providers, `BACKUP_DIR`), and for the review of the documentation (line anchors re-derived from the code, the link id with its tenant, the tiktoken pre-load), and for CI that runs only the static checks on hosted runners while the pre-push hook runs the GPU suites, and for the teardown of the TensorRT engines after a failure, and for the review of cluster-scale behaviour (complete scans, snapshot clean-up, the write-time embedder check, four nodes and a restore into another cluster), and for the security headers and the TLS option of the HTTP server, on the local branch that was then called `axmem` and is now `main`.
+provider errors (an unparsable tokenizer, the engine cache, an unavailable engine, the GPU probe, the width check of the remote providers, `BACKUP_DIR`), and for the review of the documentation (line anchors re-derived from the code, the link id with its tenant, the tiktoken pre-load), and for CI that runs only the static checks on hosted runners while the pre-push hook runs the GPU suites, and for the teardown of the TensorRT engines after a failure, and for the review of cluster-scale behaviour (complete scans, snapshot clean-up, the write-time embedder check, four nodes and a restore into another cluster), and for the security headers and the TLS option of the HTTP server, and for the server instructions of the MCP initialize answer (2026-12-05), on the local branch that was then called `axmem` and is now `main`.
 This is a selective interpretation, not an exhaustive dependency inventory.
 The component groupings below are inferred for readability; the described execution paths
 and wiring were verified against source. Line numbers are inspection starting points and may drift.
@@ -105,6 +105,11 @@ The active MCP surface is registered by [meta_tools.py:335](app/routes/mcp/meta_
 3. `execute_aximem_tool` rejects argument names that are not identifiers
    ([line 295](app/routes/mcp/meta_tools.py#L295)), checks the name/permissions
    ([line 313](app/routes/mcp/meta_tools.py#L313)), injects context, and dispatches it.
+
+The server also sends `SERVER_INSTRUCTIONS` ([instructions.py](app/routes/mcp/instructions.py)) with its MCP `initialize` answer:
+`main.py` passes it to `AximemMCP` as FastMCP's `instructions`, and it tells a client's model when to query (before work on a
+topic, with the project) and how to save, in the names of the meta-tools and of the memory tools behind them. A test
+([test_server_instructions.py](tests/integration/test_server_instructions.py)) checks that every name in it is registered.
 
 Failures leave the meta-tools through [tool_errors.py:34](app/routes/mcp/tool_errors.py#L34): domain and
 argument errors keep their authored message, while Qdrant and other unexpected errors are logged

@@ -33,6 +33,7 @@ import tiktoken
 from fastmcp import Client
 
 from app.config.settings import settings
+from app.routes.mcp.instructions import SERVER_INSTRUCTIONS
 from tests.qdrant_support import drop_prefix, unique_prefix
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -266,6 +267,8 @@ async def test_the_whole_memory_workflow_runs_with_only_the_gpu_and_the_model_fi
     check_static_token_is_the_only_way_in(base_url)
 
     async with Client(f"{base_url}/mcp", auth=TOKEN) as client:
+        # the server tells a client how to use it with its initialize answer
+        assert client.initialize_result.instructions == SERVER_INSTRUCTIONS
         # create: the second backup memory is similar enough to be linked to the first automatically
         first = await create(client, "Backup policy v1", BACKUP_V1, ["policy", "backup", "tenant"])
         second = await create(client, "Backup policy v2", BACKUP_V2, ["policy", "backup", "daily"])
