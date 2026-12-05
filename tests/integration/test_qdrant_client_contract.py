@@ -406,17 +406,20 @@ async def test_the_nodes_are_asked_for_their_versions_strictly_unless_told_other
 
 @pytest.mark.parametrize(
     ("version", "too_old"),
-    [("1.18.9", True), ("1.19", True), ("1.19.0", False), ("1.19.1", False), ("1.20.0", False), ("2.0.0", False)],
+    [
+        ("1.18.9", True), ("1.19.2", True), ("1.20", True), ("1.20.0", False), ("1.20.3", False), ("1.21.0", False),
+        ("2.0.0", False),
+    ],
 )
-async def test_the_minimum_server_version_itself_is_supported(version, too_old, monkeypatch):
-    monkeypatch.setattr(client_module, "MINIMUM_SERVER_VERSION", (1, 19, 0))
+async def test_the_minimum_server_version_itself_is_supported(version, too_old):
+    assert client_module.MINIMUM_SERVER_VERSION == (1, 20, 0)  # the BM25 scoring of a full-text index needs 1.20.0
     pool = pool_of(ScriptedClient())
     answering(pool, lambda _request: httpx.Response(200, json={"version": version}))
 
     if too_old:
         with pytest.raises(QdrantStartupError) as refused:
             await pool.require_supported_server()
-        assert str(refused.value) == f"Qdrant {version} at http://node0:6333 is too old: version 1.19.0 or later is required"
+        assert str(refused.value) == f"Qdrant {version} at http://node0:6333 is too old: version 1.20.0 or later is required"
     else:
         await pool.require_supported_server()
 

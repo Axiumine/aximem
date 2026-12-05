@@ -35,8 +35,11 @@ Get any operation's schema at runtime: `how_to_use_aximem_tool` (MCP) or
 
 `query_context` is a required parameter alongside `query`; the call errors without it.
 The vector search embeds `query` alone. When cross-encoder reranking runs, it also uses
-`query_context` to refine the ranking. Include exact identifiers in `query` when they
-matter, but search does not guarantee literal matches.
+`query_context` to refine the ranking. A keyword search runs beside it on the content and the
+title, so an exact identifier in `query` (an issue number such as `#2335`, a host such as `db2`, an
+ADR id, a branch name, a port) finds the memory that holds it even when its meaning is about
+something else; a word matches whole (`db` does not find `db2`), and a literal match is still
+not guaranteed.
 
 Keep `query` a short phrase, under about 50 words, and `query_context` one sentence on why you
 ask. The models read a fixed window of tokens: a longer query is answered but cut, and the response

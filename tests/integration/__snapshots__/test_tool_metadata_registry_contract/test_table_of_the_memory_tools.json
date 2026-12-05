@@ -157,7 +157,7 @@
   },
   {
     "category": "memory",
-    "description": "Semantic search across memories to find relevant information",
+    "description": "Semantic and keyword search across memories (meaning, and exact tokens such as issue numbers or host names)",
     "examples": [
       "execute_aximem_tool(\"query_memory\", {\"query\": \"authentication patterns\", \"query_context\": \"building API login\", \"k\": 5})",
       "execute_aximem_tool(\"query_memory\", {\"query\": \"database design\", \"query_context\": \"schema review\", \"importance_threshold\": 8, \"k\": 3})"

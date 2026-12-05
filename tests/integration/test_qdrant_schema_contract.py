@@ -15,10 +15,10 @@ from app.repositories.qdrant.client import NodePool
 from app.repositories.qdrant.schema import (
     EMBEDDER_KEY,
     LINK_INDEXES,
-    MEMORY_INDEXES,
     CollectionNames,
     QdrantSchema,
     embedder_identity,
+    memory_indexes,
 )
 from tests.schema_support import Stop, changes, record_requests
 
@@ -82,7 +82,7 @@ async def test_a_start_creates_the_links_then_the_memories_with_the_layout_of_th
     indexes = changes(calls, "create_payload_index")
     assert [(call[1], call[2]) for call in indexes] == [
         *(((links, field), {"field_schema": spec, "wait": True}) for field, spec in LINK_INDEXES.items()),
-        *(((generation, field), {"field_schema": spec, "wait": True}) for field, spec in MEMORY_INDEXES.items()),
+        *(((generation, field), {"field_schema": spec, "wait": True}) for field, spec in memory_indexes().items()),
     ]
     [alias] = changes(calls, "update_collection_aliases")
     assert alias[1:] == ((), {"change_aliases_operations": [
@@ -108,7 +108,7 @@ async def test_a_new_generation_is_one_collection_with_its_indexes_and_no_alias(
     generation = await schema.create_generation()
 
     assert [call[1] for call in changes(calls, "create_collection")] == [(generation,)]
-    assert [call[1][1] for call in changes(calls, "create_payload_index")] == list(MEMORY_INDEXES)
+    assert [call[1][1] for call in changes(calls, "create_payload_index")] == list(memory_indexes())
     assert changes(calls, "update_collection_aliases") == []
     assert await schema.vector_width(generation) == settings.EMBEDDING_DIMENSIONS
 

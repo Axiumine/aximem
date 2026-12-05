@@ -9,7 +9,8 @@ import pytest
 from tests.token_limit_support import memory_with_tokens
 
 WARNING = (
-    "Your query is 700 tokens: vector search read the first 510 and the reranker at least the first 62. "
+    "Your query is 700 tokens: vector search read the first 510, the reranker at least the first 62 and keyword search "
+    "all 700 words. "
     "Use a short query (under ~50 words) and put the reason in query_context."
 )
 
@@ -41,7 +42,7 @@ async def test_rest_search_reports_what_each_step_read_of_a_long_query(http_clie
     assert response.status_code == 200
     body = response.json()
     assert body["query_cut"] == {
-        "query_tokens": 700, "embedder_read": 510, "reranker_read": 62, "warning": WARNING,
+        "query_tokens": 700, "embedder_read": 510, "reranker_read": 62, "keyword_read": 700, "warning": WARNING,
     }
     assert body["truncated"] is False
     assert body["primary_memories"]

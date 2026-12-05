@@ -237,7 +237,7 @@ def register_memory_tools_metadata(
         },
         {
             "name": "query_memory",
-            "description": "Semantic search across memories to find relevant information",
+            "description": "Semantic and keyword search across memories (meaning, and exact tokens such as issue numbers or host names)",
             "parameters": [
                 {
                     "name": "query",

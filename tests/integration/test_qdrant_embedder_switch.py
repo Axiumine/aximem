@@ -22,9 +22,9 @@ from app.repositories.qdrant import archive as archive_module
 from app.repositories.qdrant.archive import QdrantArchiveAdapter
 from app.repositories.qdrant.schema import (
     EMBEDDER_KEY,
-    MEMORY_INDEXES,
     QdrantSchema,
     embedder_identity,
+    memory_indexes,
 )
 from app.repositories.qdrant.store import Scope
 from app.routes.mcp.tool_errors import client_error_detail
@@ -56,7 +56,7 @@ async def switch_to_a_generation_that_records_nothing(stack, repo) -> str:
     client = stack.pool.clients[0]
     generation = stack.schema.names.new_generation()
     await client.create_collection(generation, vectors_config=qm.VectorParams(size=stack.schema.dimensions, distance=qm.Distance.COSINE))
-    await QdrantSchema._ensure_indexes(client, generation, MEMORY_INDEXES)
+    await QdrantSchema._ensure_indexes(client, generation, memory_indexes())
     await repo.activate_generation(generation)
     return generation
 

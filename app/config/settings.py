@@ -60,6 +60,9 @@ LOG_FORMATS = ("console", "json")
 LOG_LEVELS = ("INFO", "DEBUG", "WARNING", "ERROR", "CRITICAL")
 # AUTH_MODE has no default choice: a blank value stays blank and the server refuses to start
 AUTH_MODES = ("none", "jwt", "introspection", "static")
+# The memory text fields a keyword leg can search. ``tags`` is left out: it already carries the keyword index that filters
+# need, and a payload field has one index. A choice is lower case, in this order
+LEXICAL_SEARCH_FIELD_CHOICES = ("title", "content", "context", "keywords")
 _CHOICES = {
     "EMBEDDING_PROVIDER": EMBEDDING_PROVIDERS,
     "RERANKING_PROVIDER": RERANKING_PROVIDERS,
@@ -306,7 +309,14 @@ class Settings(BaseSettings):
     RERANKING_TF32: bool = False                 # True lets the engine use TF32 tensor cores (faster, not exact fp32)
     RERANKING_MODEL_DIR: str = str(_default_data_dir / "models" / "reranker")  # model.onnx and tokenizer.json, fetched once
     RERANKING_ENGINE_CACHE_DIR: str = str(_default_data_dir / "models" / "tensorrt")  # built engines, one directory per fingerprint
-    DENSE_SEARCH_CANDIDATES: int = 20 # number of candidates to retrieve from the dense search
+    DENSE_SEARCH_CANDIDATES: int = 20 # number of candidates each leg of a search (dense, and each keyword field) retrieves
+    # Keyword leg: a full-text index with BM25 scoring (Qdrant 1.20) beside the dense leg, fused by reciprocal rank fusion.
+    # It finds exact tokens (#2335, db2, ADR-0042) that a dense embedding blurs. Off, search is dense plus the reranker.
+    LEXICAL_SEARCH_ENABLED: bool = True
+    # The memory fields that get a full-text index and a keyword leg: any of title, content, context, keywords
+    LEXICAL_SEARCH_FIELDS: list[str] = ["content"]
+    # How much the dense leg counts against each keyword leg in the fusion (Qdrant's RRF weights: a keyword leg counts 1)
+    LEXICAL_SEARCH_DENSE_WEIGHT: float = Field(default=2.0, gt=0, allow_inf_nan=False)
 
     @field_validator("QDRANT_URL")
     @classmethod
@@ -374,6 +384,18 @@ class Settings(BaseSettings):
     def _validate_choice_setting(cls, value: str, info: ValidationInfo) -> str:
         field_name = _field_name(info)
         return canonical_choice(field_name, value, _CHOICES[field_name])
+
+    @field_validator("LEXICAL_SEARCH_FIELDS")
+    @classmethod
+    def _validate_lexical_search_fields(cls, value: list[str]) -> list[str]:
+        """The fields in lower case, each once, in the order given; at least one, all of them fields a keyword leg can search."""
+        fields = list(dict.fromkeys(name.strip().lower() for name in value))
+        if not fields or any(name not in LEXICAL_SEARCH_FIELD_CHOICES for name in fields):
+            # Like canonical_choice, the message never repeats a configured value
+            raise ValueError(
+                "LEXICAL_SEARCH_FIELDS must name at least one of " + ", ".join(LEXICAL_SEARCH_FIELD_CHOICES) + " and nothing else",
+            )
+        return fields
 
     @field_validator("AUTH_MODE")
     @classmethod

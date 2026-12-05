@@ -601,6 +601,12 @@ class QueryReading(BaseModel):
             "room); null when nothing was reranked or the reranker cannot say"
         ),
     )
+    keyword_read: int | None = Field(
+        default=None,
+        description=(
+            "Words of the query that keyword search read (it has no window, so all of them); null when keyword search is off"
+        ),
+    )
 
     @property
     def was_cut(self) -> bool:

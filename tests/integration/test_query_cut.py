@@ -58,7 +58,7 @@ async def test_a_short_query_reports_nothing_cut_though_the_reading_is_taken(see
     )).reading
 
     assert result.query_cut is None
-    assert reading == QueryReading(query_tokens=30, embedder_read=30, reranker_read=30)
+    assert reading == QueryReading(query_tokens=30, embedder_read=30, reranker_read=30, keyword_read=30)
 
 
 async def test_a_700_token_query_reports_what_each_step_read_and_says_what_to_do(seeded):
@@ -70,8 +70,10 @@ async def test_a_700_token_query_reports_what_each_step_read_and_says_what_to_do
         query_tokens=700,
         embedder_read=510,  # the window less [CLS] and [SEP]
         reranker_read=62,  # the pair with the memory at the limit leaves 512 - 3 - 445 = 64, less "query:" before the query
+        keyword_read=700,  # keyword search has no window: every word of the query
         warning=(
-            "Your query is 700 tokens: vector search read the first 510 and the reranker at least the first 62. "
+            "Your query is 700 tokens: vector search read the first 510, the reranker at least the first 62 and keyword "
+            "search all 700 words. "
             "Use a short query (under ~50 words) and put the reason in query_context."
         ),
     )
@@ -99,7 +101,8 @@ async def test_a_query_the_embedder_read_whole_but_the_reranker_cut_says_so(seed
     assert result.query_cut is not None
     assert (result.query_cut.query_tokens, result.query_cut.embedder_read, result.query_cut.reranker_read) == (100, 100, 62)
     assert result.query_cut.warning.startswith(
-        "Your query is 100 tokens: vector search read all of it and the reranker at least the first 62. ",
+        "Your query is 100 tokens: vector search read all of it, the reranker at least the first 62 and keyword search "
+        "all 100 words. ",
     )
 
 
@@ -119,9 +122,9 @@ async def test_without_a_reranker_only_vector_search_is_reported(memory_reposito
     result = await MemoryService(memory_repository).query_memory(tenant, asked(a_query(700)))
 
     assert result.query_cut == QueryCut(
-        query_tokens=700, embedder_read=510, reranker_read=None,
+        query_tokens=700, embedder_read=510, reranker_read=None, keyword_read=700,
         warning=(
-            "Your query is 700 tokens: vector search read the first 510. "
+            "Your query is 700 tokens: vector search read the first 510 and keyword search all 700 words. "
             "Use a short query (under ~50 words) and put the reason in query_context."
         ),
     )
@@ -154,7 +157,7 @@ async def test_a_reranker_that_cannot_say_how_it_cuts_leaves_its_count_out(
 
     reading = (await repo.search_scored(tenant, a_query(700), "", 2, None, None, None)).reading
 
-    assert reading == QueryReading(query_tokens=700, embedder_read=510, reranker_read=None)
+    assert reading == QueryReading(query_tokens=700, embedder_read=510, reranker_read=None, keyword_read=700)
 
 
 def test_a_reading_is_a_cut_when_a_step_with_a_window_read_less_than_the_query_has():
@@ -173,8 +176,35 @@ def test_the_warning_names_each_step_that_has_a_count_and_the_words_all_of_it_wh
     cut = query_cut_of(QueryReading(query_tokens=700, embedder_read=510, reranker_read=64))
 
     assert cut is not None
-    assert cut.model_dump(exclude={"warning"}) == {"query_tokens": 700, "embedder_read": 510, "reranker_read": 64}
+    assert cut.model_dump(exclude={"warning"}) == {
+        "query_tokens": 700, "embedder_read": 510, "reranker_read": 64, "keyword_read": None,
+    }
     assert cut.warning == (
         "Your query is 700 tokens: vector search read the first 510 and the reranker at least the first 64. "
         "Use a short query (under ~50 words) and put the reason in query_context."
+    )
+
+
+def test_keyword_search_is_named_last_with_the_words_it_read_and_never_makes_a_cut_by_itself():
+    with_keywords = query_cut_of(QueryReading(query_tokens=700, embedder_read=510, reranker_read=64, keyword_read=300))
+    only_keywords_differ = QueryReading(query_tokens=100, embedder_read=100, reranker_read=100, keyword_read=40)
+
+    assert with_keywords is not None
+    assert with_keywords.warning == (
+        "Your query is 700 tokens: vector search read the first 510, the reranker at least the first 64 and keyword search "
+        "all 300 words. Use a short query (under ~50 words) and put the reason in query_context."
+    )
+    assert query_cut_of(only_keywords_differ) is None
+
+
+async def test_with_the_keyword_leg_off_nothing_is_said_of_it(seeded, monkeypatch):
+    service, tenant = seeded
+    monkeypatch.setattr(settings, "LEXICAL_SEARCH_ENABLED", False)
+
+    result = await service.query_memory(tenant, asked(a_query(700)))
+
+    assert result.query_cut is not None
+    assert result.query_cut.keyword_read is None
+    assert result.query_cut.warning.startswith(
+        "Your query is 700 tokens: vector search read the first 510 and the reranker at least the first 62. ",
     )

@@ -15,6 +15,9 @@ The ways to run without the GPU are explicit choices: another embeddings provide
 remote rerank service) or `RERANKING_ENABLED=false` (no reranking). Nothing switches to them by
 itself.
 
+The keyword leg of a search (see [Search](search.md)) is plain text processing inside Qdrant: it has no weights, no model
+and no GPU, so the rule above, which is about the two ML models, is not touched by it.
+
 Both models run in one process on one CUDA context, so the GPU memory of the pair is the number to
 plan with (see [GPU memory](#gpu-memory)).
 

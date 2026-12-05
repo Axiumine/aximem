@@ -77,8 +77,11 @@ def query_cut_of(reading: QueryReading | None) -> QueryCut | None:
     steps = [f"vector search read {_read_phrase(reading.embedder_read, reading.query_tokens)}"]
     if reading.reranker_read is not None:
         steps.append(f"the reranker at least {_read_phrase(reading.reranker_read, reading.query_tokens)}")
+    if reading.keyword_read is not None:
+        steps.append(f"keyword search all {reading.keyword_read} words")
+    said = steps[0] if len(steps) == 1 else f"{', '.join(steps[:-1])} and {steps[-1]}"
     warning = (
-        f"Your query is {reading.query_tokens} tokens: {' and '.join(steps)}. "
+        f"Your query is {reading.query_tokens} tokens: {said}. "
         "Use a short query (under ~50 words) and put the reason in query_context."
     )
     return QueryCut(**reading.model_dump(), warning=warning)

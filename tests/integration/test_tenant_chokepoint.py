@@ -107,11 +107,29 @@ def _count_violations(call: Call, tenant: UUID) -> list[str]:
     return [] if carries_tenant(call.kwargs.get("count_filter"), tenant) else ["count without the tenant condition"]
 
 
+def _leg_violations(legs: list[qm.Prefetch], tenant: UUID) -> list[str]:
+    """What, among the legs of a fused search, lets the tenant read a point it does not own or weigh a term by another's text."""
+    found = [] if legs else ["fused query_points without legs"]
+    for leg in legs:
+        if not carries_tenant(leg.filter, tenant):
+            found.append("prefetch without the tenant condition")
+        if not isinstance(leg.query, list | qm.TextQuery):
+            found.append("prefetch by point id instead of by vector or by text")
+        if isinstance(leg.query, qm.TextQuery):
+            idf = leg.params.idf if leg.params is not None else None
+            if not (isinstance(idf, qm.IdfCorpusParams) and carries_tenant(idf.corpus, tenant)):
+                found.append("text prefetch whose term statistics are not the tenant's")
+    return found
+
+
 def _query_violations(call: Call, tenant: UUID) -> list[str]:
     found = []
     if not carries_tenant(call.kwargs.get("query_filter"), tenant):
         found.append("query_points without the tenant condition")
-    if not isinstance(call.kwargs.get("query"), list):
+    query = call.kwargs.get("query")
+    if isinstance(query, qm.RrfQuery):  # a search fused from legs, each of which must carry the tenant
+        found += _leg_violations(list(call.kwargs.get("prefetch") or []), tenant)
+    elif not isinstance(query, list):
         found.append("query_points by point id instead of by vector")
     return found
 
@@ -469,10 +487,48 @@ def _tenant(tenant: UUID) -> qm.Condition:
             "delete without a tenant-filtered selector",
         ),
         (Call("retrieve", ("c",), {"ids": [str(uuid4())]}), "unclassified client call retrieve"),
+        (
+            Call("query_points", ("c",), {"query": qm.RrfQuery(rrf=qm.Rrf()), "query_filter": None, "prefetch": []}),
+            "fused query_points without legs",
+        ),
+        (
+            Call("query_points", ("c",), {
+                "query": qm.RrfQuery(rrf=qm.Rrf()), "query_filter": None, "prefetch": [qm.Prefetch(query=[0.1], limit=1)],
+            }),
+            "prefetch without the tenant condition",
+        ),
+        (
+            Call("query_points", ("c",), {
+                "query": qm.RrfQuery(rrf=qm.Rrf()), "query_filter": None,
+                "prefetch": [qm.Prefetch(query=str(uuid4()), limit=1)],
+            }),
+            "prefetch by point id instead of by vector or by text",
+        ),
     ],
 )
 def test_the_detector_reports_each_way_around_the_tenant_condition(call, expected):
     assert expected in tenant_violations([call], uuid4())
+
+
+def test_the_detector_reports_a_text_leg_whose_term_statistics_are_not_the_tenants():
+    tenant = uuid4()
+    mine = _filter(_tenant(tenant))
+    without = qm.Prefetch(query=qm.TextQuery(text="x"), filter=mine, limit=1)
+    foreign = qm.Prefetch(
+        query=qm.TextQuery(text="x"), filter=mine, limit=1,
+        params=qm.SearchParams(idf=qm.IdfCorpusParams(corpus=_filter(_tenant(uuid4())))),
+    )
+    own = qm.Prefetch(
+        query=qm.TextQuery(text="x"), filter=mine, limit=1, params=qm.SearchParams(idf=qm.IdfCorpusParams(corpus=mine)),
+    )
+
+    def fused(*legs: qm.Prefetch) -> Call:
+        return Call("query_points", ("c",), {"query": qm.RrfQuery(rrf=qm.Rrf()), "query_filter": mine, "prefetch": list(legs)})
+
+    expected = "text prefetch whose term statistics are not the tenant's"
+    assert expected in tenant_violations([fused(without)], tenant)
+    assert expected in tenant_violations([fused(foreign)], tenant)
+    assert tenant_violations([fused(own, qm.Prefetch(query=[0.1], filter=mine, limit=1))], tenant) == []
 
 
 def test_a_tenant_condition_in_a_should_does_not_count():

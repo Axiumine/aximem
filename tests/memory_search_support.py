@@ -76,7 +76,12 @@ class World:
 
 
 def build_world(isolated_stack, embedding_spy, tensorrt_embedder, tensorrt_reranker, monkeypatch) -> World:
+    """The repository on collections of its own, with the reranker and the keyword leg off: a search is by the vector alone.
+
+    A test of the hybrid search turns ``LEXICAL_SEARCH_ENABLED`` on again (``tests/integration/test_qdrant_hybrid_search.py``).
+    """
     monkeypatch.setattr(settings, "RERANKING_ENABLED", False)
+    monkeypatch.setattr(settings, "LEXICAL_SEARCH_ENABLED", False)
     reranker = RerankSpy(tensorrt_reranker)
     repo = isolated_stack.memory_repository(embedding_spy, reranker)
     spy = StoreSpy(repo.store)

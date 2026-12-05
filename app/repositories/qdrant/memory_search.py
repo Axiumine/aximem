@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only AND MIT
 
-"""Vector search, reranking and similarity lookups for the Qdrant memory repository"""
+"""Hybrid search, reranking and similarity lookups for the Qdrant memory repository"""
+import re
 from typing import cast
 from uuid import UUID
 
@@ -44,8 +45,12 @@ def _search_filter(
     return where
 
 
+# A word as the ``word`` tokenizer of a Qdrant full-text index sees it: a run of letters and digits (``#2335`` is ``2335``)
+_KEYWORD_TERM = re.compile(r"[^\W_]+")
+
+
 class QdrantMemorySearchMixin(QdrantMemoryBase):
-    """Semantic search, optional reranking and similar-memory lookups"""
+    """Hybrid (dense and keyword) search, optional reranking and similar-memory lookups"""
 
     async def search(
         self,
@@ -78,7 +83,10 @@ class QdrantMemorySearchMixin(QdrantMemoryBase):
         project: str | None,
         exclude_ids: list[UUID] | None,
     ) -> ScoredSearch:
-        """Search by vector similarity, then optionally rerank candidates (with scores).
+        """Search by vector similarity and by keyword, fuse the two, then optionally rerank candidates (with scores).
+
+        The keyword leg (``LEXICAL_SEARCH_ENABLED``) finds the exact tokens, such as ``#2335`` or ``db2``, that a dense
+        embedding blurs, so a memory that the vector search ranked low is still a candidate for the reranker.
 
         The answer also says how much of the query each step read (``ScoredSearch.reading``), which only an embedder that can
         count tokens (the local TensorRT model) can tell.
@@ -86,8 +94,9 @@ class QdrantMemorySearchMixin(QdrantMemoryBase):
         scope = Scope.of(user_id)
         # Never fetch fewer candidates than the caller asked for when reranking
         wanted = max(k, settings.DENSE_SEARCH_CANDIDATES) if settings.RERANKING_ENABLED else k
-        candidates = await self._dense_candidates(
-            scope, query, wanted, _search_filter(importance_threshold, project, exclude_ids),
+        candidates = await self._candidates(
+            scope, query, wanted, max(k, settings.DENSE_SEARCH_CANDIDATES),
+            _search_filter(importance_threshold, project, exclude_ids),
         )
         chosen, pair_reads = await self._rerank(candidates, query, query_context, k)
 
@@ -140,16 +149,27 @@ class QdrantMemorySearchMixin(QdrantMemoryBase):
             query_tokens=query_tokens,
             embedder_read=min(query_tokens, MODEL_WINDOW - SINGLE_SPECIAL_TOKENS),
             reranker_read=reranker_read,
+            keyword_read=len(_KEYWORD_TERM.findall(query)) if settings.LEXICAL_SEARCH_ENABLED else None,
         )
 
-    async def _dense_candidates(self, scope: Scope, query: str, limit: int, where: Where) -> list[Point]:
+    async def _candidates(self, scope: Scope, query: str, limit: int, leg_limit: int, where: Where) -> list[Point]:
+        """The ``limit`` best points for the query, with the cosine similarity of each.
+
+        Hybrid when ``LEXICAL_SEARCH_ENABLED``: the dense leg and a keyword leg per field of ``LEXICAL_SEARCH_FIELDS``, each
+        returning ``leg_limit`` points, fused by reciprocal rank fusion (the order is the fused one). Otherwise the dense leg alone.
+        """
         query_text = query.strip()
         if not query_text:
             # Nothing to embed: providers either return a constant vector (arbitrary hits
             # with real-looking scores) or reject empty input
             return []
         vector = await self._generate_embeddings(query_text)
-        return await self.store.search(scope, self.memories, query=vector, where=where, limit=limit)
+        if not settings.LEXICAL_SEARCH_ENABLED:
+            return await self.store.search(scope, self.memories, query=vector, where=where, limit=limit)
+        return await self.store.search_hybrid(
+            scope, self.memories, vector=vector, text=query_text, fields=settings.LEXICAL_SEARCH_FIELDS,
+            dense_weight=settings.LEXICAL_SEARCH_DENSE_WEIGHT, where=where, limit=limit, leg_limit=leg_limit,
+        )
 
     async def find_similar_memories(self, user_id: UUID, memory_id: UUID, max_links: int) -> list[Memory]:
         return [m for m, _ in await self.find_similar_memories_scored(

@@ -31,11 +31,39 @@ cross-encoder reranking.
 
 ## Query Search Pipeline
 
-`query_memory` searches by vector similarity. When reranking is enabled and more
-than `k` candidates are returned, a cross-encoder reranks them using `query` and
-`query_context`. The query and every memory are embedded on the NVIDIA GPU with TensorRT in strict fp32
-by default (see [GPU models](gpu-models.md)), and the local reranker runs there too; `RERANKING_PROVIDER=HTTP` sends the candidates to a rerank service
-instead. There is no sparse full-text search or reciprocal rank fusion.
+`query_memory` searches in two ways at once and fuses them:
+
+1. **Dense leg.** The query is embedded and Qdrant returns the memories nearest to it by cosine similarity. This finds a
+   memory by its meaning, and it is where a paraphrase is found.
+2. **Keyword leg.** Qdrant ranks the memories by BM25 against the words of the query, on a full-text index of the
+   `content` of each memory (`LEXICAL_SEARCH_FIELDS`, one leg per field; `title`, `context` and `keywords` can be added). This finds a memory by an exact
+   token, which a dense embedding blurs: `#2335`, `db2`, `ADR-0042`, a branch name, a port, a commit hash. The `word`
+   tokenizer splits on anything that is not a letter or a digit, so `#2335` is found by `2335`, `db2` stays one term and
+   `ADR-0042` is `adr` and `0042`. A term matches whole: `db` does not find `db2`. The leg reads the whole query, with no
+   window, and a point matches when it holds any of the words (the more of them, and the rarer, the higher it ranks). The
+   statistics of the ranking (how rare a word is) are those of the tenant's own memories.
+3. **Fusion.** Qdrant fuses the legs by reciprocal rank fusion (ranks, not scores, so the two kinds of score need no
+   common scale), with the dense leg counting `LEXICAL_SEARCH_DENSE_WEIGHT` (2) against 1 for each keyword leg: with equal
+   weights the keyword legs pushed memories that the vector search had right out of the first five (see the evaluation in the
+   changelog). Each leg returns `DENSE_SEARCH_CANDIDATES` memories (at least `k`), the fusion returns the same number
+   when reranking is on and `k` when it is off.
+4. **Rerank.** When reranking is enabled and more than `k` candidates are returned, a cross-encoder reranks them using
+   `query` and `query_context`; a memory only the keyword leg found is a candidate like any other.
+
+Every leg and the fusion carry the same filter: the tenant, active memories, and the optional importance, project and
+excluded ids. `similarity` of a result stays the cosine similarity of the memory to the query (the fusion score has no fixed
+range, so it is not reported); the order before the reranker is the fused one. The query and every memory are embedded
+on the NVIDIA GPU with TensorRT in strict fp32 by default (see [GPU models](gpu-models.md)), and the local reranker runs
+there too; `RERANKING_PROVIDER=HTTP` sends the candidates to a rerank service instead. The keyword leg is plain text
+processing inside Qdrant (no model, no GPU). `LEXICAL_SEARCH_ENABLED=false` goes back to the dense leg and the reranker alone,
+without touching any data.
+
+Automatic linking and the obsolete-memory warning use the dense leg alone: they compare a stored memory with others, which
+is what the vector is for.
+
+The full-text indexes are made at start on the live collection (they are built from the memories that are stored, with no
+re-embedding), and a start refuses an index that has no BM25 scoring or another tokenizer, which is what a Qdrant older
+than 1.20.0 leaves (it accepts the parameter and drops it). Aximem therefore needs Qdrant 1.20.0 or newer.
 
 ---
 

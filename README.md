@@ -91,8 +91,9 @@ flowchart TD
 - Fail-closed authentication: JWT, token introspection or static bearer tokens, one tenant per credential; a server with no `AUTH_MODE` refuses to start
 - Tenant isolation: a tenant reads and changes only its own memories, over MCP, REST and the CLI
 - Meta-tool discovery: only three tools are exposed to the client application to preserve the context window.
-- One datastore: [Qdrant](https://qdrant.tech/) 1.19 or newer holds the memories, their links and their vectors, on a single node or on a cluster. No SQL database, no migrations. Every write waits for the server and is made conditional where two writers could meet, so concurrent updates never silently lose one another (a lost race answers 409).
+- One datastore: [Qdrant](https://qdrant.tech/) 1.20 or newer holds the memories, their links and their vectors, on a single node or on a cluster. No SQL database, no migrations. Every write waits for the server and is made conditional where two writers could meet, so concurrent updates never silently lose one another (a lost race answers 409).
 - Stores memories as vectors so they can be retrieved with natural-language queries from AI agents.
+- Hybrid search: a keyword leg (a Qdrant full-text index with BM25 scoring on the content) runs beside the vector search, the two are fused by reciprocal rank fusion, and the cross-encoder reranks the result. Exact tokens such as `#2335`, `db2` or `ADR-0042`, which a dense embedding blurs, are found as well as paraphrases. `LEXICAL_SEARCH_ENABLED=false` turns the keyword leg off; see [Search](docs/search.md).
 - Cross-encoder reranking to improve recall and precision of memory retrieval. It runs on an NVIDIA GPU with TensorRT 11 in strict fp32 and has no CPU path; see [GPU models](docs/gpu-models.md). A remote rerank service (`RERANKING_PROVIDER=HTTP`) or `RERANKING_ENABLED=false` runs without a GPU.
 - Standalone embeddings: the default `TensorRT` provider runs `BAAI/bge-small-en-v1.5` in this process on an NVIDIA GPU (strict fp32, CLS pooling, unit-length vectors) with no model service on the network. It has no CPU path; see [GPU models](docs/gpu-models.md). Other providers are explicit choices: the optional HTTP embeddings gateway (`EMBEDDING_PROVIDER=gateway`, nothing reads a `GATEWAY_*` setting unless it is selected), Azure, Google, OpenAI or Ollama. Switching providers or dimensions needs a re-embed, see [Embedding Migration](docs/embedding_migration.md)
 - Automatic linking of semantically similar memories, automating the creation of the knowledge graph.
@@ -170,7 +171,7 @@ The environment needs Python 3.14. The first `aximem` release will be a release 
 Aximem runs directly on the host; there are no container images or compose files of its own. You need:
 
 - [uv](https://docs.astral.sh/uv/) (it installs the Python 3.14 the project pins in `.python-version`)
-- a Qdrant server of version 1.19.0 or newer (the tests run 1.19.2). The server checks the version of every node at start and refuses an older one
+- a Qdrant server of version 1.20.0 or newer (the tests run 1.20.3). The server checks the version of every node at start and refuses an older one
 
 ```bash
 git clone https://github.com/Axiumine/aximem.git
@@ -469,6 +470,7 @@ A query is not refused, since it is the agent's question and not stored data: `q
 - `EMBEDDING_DIMENSIONS` – Vector width (default: `384`); checked against the model at startup (`TensorRT`) and against every reply of a remote provider
 - `RERANKING_ENABLED` – Rerank search results (default: `true`; needs an NVIDIA GPU unless `RERANKING_PROVIDER=HTTP`)
 - `RERANKING_PROVIDER` – `TensorRT` (default, local GPU) or `HTTP`
+- `LEXICAL_SEARCH_ENABLED`, `LEXICAL_SEARCH_FIELDS`, `LEXICAL_SEARCH_DENSE_WEIGHT` – The keyword leg of search, the memory fields it searches and how much the dense leg counts against it in the fusion (default: on, `["content"]`, `2.0`; a leg can also search `title`, `context` and `keywords`)
 - `MEMORY_NUM_AUTO_LINK` – Auto-link count (default: `3`, set `0` to disable)
 - `MEMORY_SIMILARITY_THRESHOLD` – Minimum cosine similarity for auto-links (default: `0.7`)
 - `SERVER_PORT` – HTTP server port (default: `8020`)

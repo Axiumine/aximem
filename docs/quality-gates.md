@@ -108,7 +108,7 @@ run with exit code 2 and the cause when no GPU is visible, TensorRT cannot be im
 installed) asks for more pytest workers than the GPU memory holds.
 
 **Qdrant requirement.** The integration and end-to-end suites run on a real Qdrant node and the cluster suite on three
-nodes, all started through Docker from `qdrant/qdrant:v1.19.2` (`tests/qdrant_support.py` does the starting and removes
+nodes, all started through Docker from `qdrant/qdrant:v1.20.3` (`tests/qdrant_support.py` does the starting and removes
 the containers). The preflight pulls the image when it is not local, so a clean or pruned runner needs no manual step
 but needs the registry (a pull may take up to half an hour). A run that cannot start Qdrant, because Docker is missing or
 unreachable or the pull fails, ends with exit code 2 and the cause, it never skips.

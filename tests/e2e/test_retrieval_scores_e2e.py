@@ -9,9 +9,13 @@ from app.config.settings import settings
 
 
 @pytest.mark.asyncio
-async def test_scores_aligned_and_non_increasing(mcp_client):
-    prev_rerank = settings.RERANKING_ENABLED
+@pytest.mark.parametrize("keyword_leg", [False, True], ids=["dense search", "hybrid search"])
+async def test_scores_aligned_and_non_increasing(mcp_client, keyword_leg):
+    """Each score belongs to the memory at its position. By the vector alone the similarities also fall down the list; with the
+    keyword leg the order is the fused one, and a similarity (always the cosine to the query) need not fall with it."""
+    prev_rerank, prev_leg = settings.RERANKING_ENABLED, settings.LEXICAL_SEARCH_ENABLED
     settings.RERANKING_ENABLED = False
+    settings.LEXICAL_SEARCH_ENABLED = keyword_leg
     try:
         topics = [
             ("Astronomy baselines", "Mars has two small moons named Phobos and Deimos.", ["mars", "moons"]),
@@ -55,9 +59,11 @@ async def test_scores_aligned_and_non_increasing(mcp_client):
             assert -1.0 <= score["similarity"] <= 1.0
             assert score["rerank_score"] is None
         sims = [s["similarity"] for s in scores]
-        assert sims == sorted(sims, reverse=True)
+        if not keyword_leg:
+            assert sims == sorted(sims, reverse=True)
     finally:
         settings.RERANKING_ENABLED = prev_rerank
+        settings.LEXICAL_SEARCH_ENABLED = prev_leg
 
 
 @pytest.mark.asyncio

@@ -149,8 +149,8 @@ A client must verify the certificate. The `aximem` CLI does (`--server https://a
 
 ## Qdrant Configuration
 
-Qdrant is the only datastore. It holds the memories, their links and their vectors. Aximem needs Qdrant 1.19.0 or
-newer (the tests pin `qdrant/qdrant:v1.19.2`) and checks the version of every node that answers at start. There is no SQL database
+Qdrant is the only datastore. It holds the memories, their links and their vectors. Aximem needs Qdrant 1.20.0 or
+newer (the tests pin `qdrant/qdrant:v1.20.3`) and checks the version of every node that answers at start. There is no SQL database
 and no migration: the collections are created at start, and a change of the stored layout is a re-embed or an
 export and import.
 
@@ -823,10 +823,30 @@ ENFORCE_ENV_OVERWRITE=true
 
 ### `DENSE_SEARCH_CANDIDATES`
 - **Default**: `20`
-- **Description**: Number of candidates to retrieve from dense (embedding) search before re-ranking
+- **Description**: Number of candidates each leg of a search (the dense leg, and each field of the keyword leg) retrieves before the fusion and the reranker
 - **Performance**: Higher values = better recall, slower queries
 - **Note**: A search for `k` results always fetches at least `k` candidates, so values below `k` never reduce the number of results. Reranking only reorders candidates when there are more of them than `k`
 - **Example**: `DENSE_SEARCH_CANDIDATES=100`
+
+### `LEXICAL_SEARCH_ENABLED`
+- **Default**: `true`
+- **Description**: Whether `query_memory` runs a keyword leg beside the dense leg and fuses the two by reciprocal rank fusion before reranking
+- **Effect**: The keyword leg finds the exact tokens (`#2335`, `db2`, `ADR-0042`) that a dense embedding blurs. `false` goes back to the dense leg alone, with no change to the stored data (the full-text indexes are then no longer made at start, and existing ones are left as they are). Needs Qdrant 1.20.0 or newer, which is the minimum for every setting
+- **Note**: Automatic linking and the obsolete-memory warning always use the dense leg. See [Search](search.md)
+- **Example**: `LEXICAL_SEARCH_ENABLED=false`
+
+### `LEXICAL_SEARCH_FIELDS`
+- **Default**: `["content"]`
+- **Description**: The memory fields that get a full-text index (the `word` tokenizer, BM25 scoring) and a keyword leg; a JSON list of `title`, `content`, `context` and `keywords`. `tags` cannot be named: its payload index serves the filters, and a field has one index
+- **Note**: On a corpus of 684 agent notes the content alone did best; a leg on the title, or on the keywords, added noise (see the evaluation in the changelog)
+- **Effect**: Each field is one more leg in the fusion, with one more index that Qdrant keeps up to date on every write. A field added to the list gets its index on the live collection at the next start, built from the stored memories; a field taken off leaves its index in place. A start refuses an index that has no BM25 scoring or another tokenizer
+- **Example**: `LEXICAL_SEARCH_FIELDS=["content","title"]`
+
+### `LEXICAL_SEARCH_DENSE_WEIGHT`
+- **Default**: `2.0` (a number above 0)
+- **Description**: How much the dense leg counts against each keyword leg when Qdrant fuses them by reciprocal rank fusion (its `weights`; a keyword leg counts 1)
+- **Effect**: Higher keeps the memories the vector search ranks first nearer the top; lower lets an exact token outweigh them. Qdrant's weighted fusion saturates, so a large weight does not silence a keyword match
+- **Example**: `LEXICAL_SEARCH_DENSE_WEIGHT=1.0`
 
 ### Azure Embedding Provider Configuration
 
@@ -1140,10 +1160,10 @@ DENSE_SEARCH_CANDIDATES=100
 ## Troubleshooting
 
 ### Qdrant Connection Issues
-- The server refuses to start with `Error: Qdrant at <url> cannot be reached or did not report its version` when no node answers: check `QDRANT_URL` and that the node runs. Qdrant answers its version request without a key, so a wrong or missing API key is found by the first real request and ends the start (and `re-embed`, `backup`, `export` and the other operator commands) with `Error: Qdrant refused the request (HTTP 401): check QDRANT_API_KEY` (HTTP 403 the same). The checks `serve` makes before it binds anything (the scope ceiling parses, the embedder and the reranker build, Qdrant answers and holds the layout the settings describe) all end as one `Error: <cause>` line with exit code 1, never as a traceback. A node that does not answer while another one does is logged (`A Qdrant node did not answer; going on with the others`) and skipped, so a cluster that lost a node still starts; every node that answers must still be version 1.19.0 or later
+- The server refuses to start with `Error: Qdrant at <url> cannot be reached or did not report its version` when no node answers: check `QDRANT_URL` and that the node runs. Qdrant answers its version request without a key, so a wrong or missing API key is found by the first real request and ends the start (and `re-embed`, `backup`, `export` and the other operator commands) with `Error: Qdrant refused the request (HTTP 401): check QDRANT_API_KEY` (HTTP 403 the same). The checks `serve` makes before it binds anything (the scope ceiling parses, the embedder and the reranker build, Qdrant answers and holds the layout the settings describe) all end as one `Error: <cause>` line with exit code 1, never as a traceback. A node that does not answer while another one does is logged (`A Qdrant node did not answer; going on with the others`) and skipped, so a cluster that lost a node still starts; every node that answers must still be version 1.20.0 or later
 - `The settings file <path> of an earlier version is not read any more, so its N setting(s) do not apply (...)` at start: `~/.config/forgetful/.env` or `docker/.env` exists and is no longer read; move the settings you still need into `~/.config/aximem/.env` (or the settings file of the working directory), under the names this version uses
 - `Settings of an earlier version are ignored (...)` at start: the environment or a dotenv file still names a setting of the SQL store, the OAuth providers, `DEFAULT_USER_*`, the FastEmbed and ONNX providers, a removed feature, or `FORGETFUL_SCOPES`, `FORGETFUL_SERVER` or `FORGETFUL_TOKEN`. Aximem reads none of them; the warning names each one and what replaces it (an old `FORGETFUL_SCOPES` without `AXIMEM_SCOPES` stops the start instead, see above). Data held in a SQL database is not read or migrated
-- `Qdrant <version> at <url> is too old: version 1.19.0 or later is required`: upgrade the node
+- `Qdrant <version> at <url> is too old: version 1.20.0 or later is required`: upgrade the node
 - `Qdrant collection <name> does not match the settings`: the shard, replica or vector layout of the existing collection differs from `QDRANT_*` or `EMBEDDING_DIMENSIONS`; see above
 - A `409` on an update means another writer changed the memory in the same moment, or that the replicas of a cluster kept holding different versions of it; read it again and repeat the change (a `409` that says the outcome cannot be told means the change may have been applied: read the memory before repeating it)
 
