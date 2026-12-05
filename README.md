@@ -89,7 +89,8 @@ flowchart TD
 - Configure either **STDIO** or **HTTP** transport mechanism (or stand up two services to support both)
 - Fail-closed authentication: JWT, token introspection or static bearer tokens, one tenant per credential; a server with no `AUTH_MODE` refuses to start
 - Tenant isolation: a tenant reads and changes only its own memories, over MCP, REST and the CLI
-- Meta-tool discovery: only three tools are exposed to the client application to preserve the context window.
+- Meta-tool discovery: only three tools are exposed to the client application to preserve the context window. The server also sends short instructions with its MCP `initialize` answer: when to look something up and how to save.
+- Living notes: `create_memory` takes an optional `key`. Saving again with the same project and key stores the new memory as the live one and marks the earlier one obsolete, so the history is kept, search returns only the latest, and two saves at the same moment never leave two live memories ([tool reference](docs/tool_reference.md#living-notes-key)).
 - One datastore: [Qdrant](https://qdrant.tech/) 1.19 or newer holds the memories, their links and their vectors, on a single node or on a cluster. No SQL database, no migrations. Every write waits for the server and is made conditional where two writers could meet, so concurrent updates never silently lose one another (a lost race answers 409).
 - Stores memories as vectors so they can be retrieved with natural-language queries from AI agents.
 - Cross-encoder reranking to improve recall and precision of memory retrieval. It runs on an NVIDIA GPU with TensorRT 11 in strict fp32 and has no CPU path; see [GPU models](docs/gpu-models.md). A remote rerank service (`RERANKING_PROVIDER=HTTP`) or `RERANKING_ENABLED=false` runs without a GPU.

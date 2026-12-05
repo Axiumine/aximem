@@ -86,11 +86,17 @@ def test_a_new_memory_is_stored_at_version_one_active_with_every_field_under_its
     payload = memory_payload(TENANT, MemoryCreate(**FULL, project="proj"), token="claim-1", now=NOW)
 
     assert payload == {
-        **FULL, TENANT_KEY: str(TENANT), "project": ["proj"], "is_obsolete": False, "obsolete_reason": None,
+        **FULL, TENANT_KEY: str(TENANT), "project": ["proj"], "key": None, "is_obsolete": False, "obsolete_reason": None,
         "superseded_by": None, "obsoleted_at": None, "created_at": NOW_STAMP, "updated_at": NOW_STAMP,
         VERSION_KEY: 1, TOKEN_KEY: "claim-1", HISTORY_KEY: [],
     }
     assert tuple(name for name in payload if name in PLAIN_FIELDS) == PLAIN_FIELDS
+
+
+def test_a_new_memory_stores_its_key_next_to_its_project():
+    payload = memory_payload(TENANT, MemoryCreate(**FULL, project="proj", key="runbook"), token="claim-1", now=NOW)
+
+    assert (payload["key"], payload["project"]) == ("runbook", ["proj"])
 
 
 def test_a_new_memory_without_a_scope_stores_an_empty_scope_list():
@@ -109,10 +115,15 @@ def test_a_stored_memory_is_copied_at_its_own_version_with_its_lifecycle(far_eas
     payload = payload_of(stored, token="claim-2")
 
     assert payload == {
-        **FULL, TENANT_KEY: str(TENANT), "project": ["proj"], "is_obsolete": True, "obsolete_reason": "replaced",
+        **FULL, TENANT_KEY: str(TENANT), "project": ["proj"], "key": None, "is_obsolete": True, "obsolete_reason": "replaced",
         "superseded_by": str(SECOND), "obsoleted_at": "2026-02-03T04:05:06+00:00", "created_at": EARLIER_STAMP,
         "updated_at": NOW_STAMP, VERSION_KEY: 4, TOKEN_KEY: "claim-2", HISTORY_KEY: [],
     }
+
+
+def test_a_stored_memory_is_copied_with_its_key():
+    assert payload_of(stored_memory(key="runbook"), token="claim-2")["key"] == "runbook"
+    assert payload_of(stored_memory(), token="claim-2")["key"] is None
 
 
 def test_an_active_stored_memory_is_copied_without_lifecycle_values():
@@ -156,7 +167,7 @@ def test_a_refresh_raises_the_version_by_one_and_changes_nothing_else():
 
 def point_payload(**changes) -> dict:
     return {
-        **FULL, TENANT_KEY: str(TENANT), "project": ["proj"], "is_obsolete": False, "obsolete_reason": None,
+        **FULL, TENANT_KEY: str(TENANT), "project": ["proj"], "key": None, "is_obsolete": False, "obsolete_reason": None,
         "superseded_by": None, "obsoleted_at": None, "created_at": EARLIER_STAMP, "updated_at": NOW_STAMP,
         VERSION_KEY: 4, TOKEN_KEY: "claim-1", HISTORY_KEY: [], **changes,
     }
@@ -186,6 +197,21 @@ def test_a_point_without_a_scope_or_lifecycle_values_is_an_active_memory_with_no
     assert (memory.project, memory.linked_memory_ids, memory.is_obsolete) == (None, [], False)
     assert (memory.superseded_by, memory.obsoleted_at, memory.obsolete_reason) == (None, None, None)
     assert memory_from_point(Point(FIRST, point_payload(project=None))).project is None
+
+
+def test_a_point_is_read_with_its_key_and_one_stored_before_notes_had_keys_has_none():
+    assert memory_from_point(Point(FIRST, point_payload(key="runbook"))).key == "runbook"
+    legacy = point_payload()
+    del legacy["key"]
+
+    assert memory_from_point(Point(FIRST, legacy)).key is None
+
+
+def test_an_edit_and_a_refresh_keep_the_key_of_the_memory():
+    current = memory_payload(TENANT, MemoryCreate(**FULL, project="old", key="runbook"), token="claim-1", now=EARLIER)
+
+    assert edited_payload(current, {"title": "Edited"}, token="claim-2", now=NOW)["key"] == "runbook"
+    assert refreshed_payload(current, token="claim-2")["key"] == "runbook"
 
 
 def test_a_point_that_stores_no_project_key_at_all_is_read_without_a_scope():

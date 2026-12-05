@@ -141,6 +141,15 @@ _ScopeOrClear = Annotated[
     BeforeValidator(_reject_unencodable),
 ]
 
+# The key of a living note: a name the caller chooses, trimmed, never blank. Saving again under the same project and key
+# makes the new memory the live one and keeps the earlier ones as obsolete history.
+KEY_MAX_LENGTH = 200
+_Key = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=KEY_MAX_LENGTH),
+    BeforeValidator(_reject_unencodable),
+]
+
 
 class _ScopeHolder(BaseModel):
     project: _Scope
@@ -249,6 +258,13 @@ class MemoryCreate(BaseModel):
         description=(
             "Optional free-form scope label (max 500 characters), created on first use. "
             "Enables 'show memories for scope X' filtering."
+        ),
+    )
+    key: _Key | None = Field(
+        default=None,
+        description=(
+            f"Optional name of a living note (max {KEY_MAX_LENGTH} characters). Saving again with the same project and key "
+            "stores the new memory as the live one and marks the earlier one obsolete (superseded_by), which keeps the history."
         ),
     )
 
@@ -448,6 +464,7 @@ class Memory(MemoryCreate):
     updated_at: datetime = Field(default_factory=lambda: datetime.now(tz=UTC))
     # A plain str: stored scopes are read back as they are, whatever rule applied when written
     project: str | None = Field(default=None, description=MemoryCreate.model_fields["project"].description)
+    key: str | None = Field(default=None, description=MemoryCreate.model_fields["key"].description)
     linked_memory_ids: list[UUID] = Field(default_factory=list)
 
     # Lifecycle management fields
@@ -455,6 +472,27 @@ class Memory(MemoryCreate):
     obsolete_reason: str | None = Field(default=None, description="Reason why this memory was marked obsolete")
     superseded_by: UUID | None = Field(default=None, description="ID of memory that supersedes this one")
     obsoleted_at: datetime | None = Field(default=None, description="When this memory was marked obsolete")
+
+
+class KeyVersion(BaseModel):
+    """One version of a living note: a memory saved under its key, live or obsolete"""
+    id: UUID
+    title: str
+    created_at: datetime
+    is_obsolete: bool
+    superseded_by: UUID | None = Field(default=None, description="ID of the memory that replaced this version")
+
+
+class MemoryDetail(Memory):
+    """A memory with the versions of its key: the answer of get_memory"""
+    history: list[KeyVersion] = Field(
+        default_factory=list,
+        description=(
+            "The versions saved under this memory's project and key, oldest first (the newest ones when there are more "
+            "than the limit); empty for a memory without a key"
+        ),
+    )
+    history_total: int = Field(default=0, description="How many versions the key has in all")
 
 
 class MemorySummary(BaseModel):
@@ -501,6 +539,14 @@ class MemoryCreateResponse(BaseModel):
     title: str
     linked_memory_ids: list[UUID] = Field(default_factory=list)
     project: str | None = None
+    key: str | None = Field(default=None, description="The key the memory was saved under, if any")
+    superseded_by: UUID | None = Field(
+        default=None,
+        description=(
+            "Set only when another save under the same project and key came in at the same time with a later id: this "
+            "memory is then already an obsolete version, replaced by that one (nothing is lost, see get_memory)"
+        ),
+    )
     similar_memories: list[MemorySummary] = Field(
         default_factory=list,
         description="Summaries of similar memories that were auto-linked for review",

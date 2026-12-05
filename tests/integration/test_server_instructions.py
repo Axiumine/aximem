@@ -60,5 +60,16 @@ def test_the_instructions_say_when_to_look_up_and_how_to_save():
     assert "one concept per memory, always with a project" in SERVER_INSTRUCTIONS
 
 
+def test_the_instructions_say_how_to_keep_a_living_note_and_that_a_key_cannot_be_updated():
+    assert "save it with a key" in SERVER_INSTRUCTIONS
+    assert "create_memory with the same project and key stores the new text as the live memory" in SERVER_INSTRUCTIONS
+    assert "get_memory lists the versions" in SERVER_INSTRUCTIONS
+    assert "update_memory cannot change a key" in SERVER_INSTRUCTIONS
+    assert "key" in {parameter.name for tool in memory_registry().list_all_tools() for parameter in tool.parameters}
+    assert "key" not in {
+        parameter.name for tool in memory_registry().list_all_tools() if tool.name == "update_memory" for parameter in tool.parameters
+    }
+
+
 def test_the_content_limit_in_the_instructions_is_the_one_the_server_enforces():
     assert f"at most {settings.MEMORY_CONTENT_MAX_LENGTH:,} characters" in SERVER_INSTRUCTIONS

@@ -7,7 +7,13 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from app.models.memory_models import Memory, MemoryCreate, MemoryScore, MemoryUpdate
+from app.models.memory_models import (
+    KeyVersion,
+    Memory,
+    MemoryCreate,
+    MemoryScore,
+    MemoryUpdate,
+)
 
 
 @dataclass
@@ -79,6 +85,17 @@ class MemoryRepository(Protocol):
             user_id: UUID,
             memory: MemoryCreate,
     ) -> Memory:
+        """Store a new memory and return it as it is stored.
+
+        With a ``key`` the memory is a new version of the living note of that tenant, project and key: when the call
+        returns, the earlier live versions it saw are obsolete and name the version that replaced them, so at most one
+        memory of the key is live once every save under it has finished. A save that a concurrent save with a later
+        id overtook comes back already obsolete, with ``superseded_by`` set. Nothing is deleted.
+
+        Raises:
+            ConflictError: If the memory was stored but the earlier versions could not all be retired (the message
+                names the memory; the next save under the key retires them)
+        """
         ...
     async def create_links_batch(
             self,
@@ -93,6 +110,12 @@ class MemoryRepository(Protocol):
             user_id: UUID,
             memory_id: UUID,
     ) -> Memory:
+        ...
+    async def key_history(self, user_id: UUID, memory: Memory) -> tuple[list[KeyVersion], int]:
+        """The versions saved under the project and key of ``memory``, oldest first (at most the newest ones), and how many there are.
+
+        Empty for a memory without a key. Live and obsolete versions are listed.
+        """
         ...
     async def update_memory(
             self,

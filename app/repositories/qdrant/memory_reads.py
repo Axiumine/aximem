@@ -8,8 +8,8 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from app.exceptions import NotFoundError
-from app.models.memory_models import VALID_SORT_BY, VALID_SORT_ORDER, Memory
-from app.repositories.qdrant.memory_base import QdrantMemoryBase
+from app.models.memory_models import VALID_SORT_BY, VALID_SORT_ORDER, KeyVersion, Memory
+from app.repositories.qdrant.memory_base import QdrantMemoryBase, key_scope
 from app.repositories.qdrant.store import (
     Point,
     Scope,
@@ -23,6 +23,10 @@ from app.repositories.qdrant.store import (
 logger = logging.getLogger(__name__)
 
 IMPORTANCE_LEVELS = range(1, 11)
+
+# How many versions of a living note ``key_history`` lists: the newest ones
+KEY_HISTORY_LIMIT = 50
+_VERSION_FIELDS = ["title", "created_at", "is_obsolete", "superseded_by"]
 
 
 def _listing_filter(
@@ -62,6 +66,31 @@ class QdrantMemoryReadMixin(QdrantMemoryBase):
         if not points:
             raise NotFoundError(f"Memory with id {memory_id} not found")
         return (await self._memories(scope, points))[0]
+
+    async def key_history(self, user_id: UUID, memory: Memory) -> tuple[list[KeyVersion], int]:
+        """The versions saved under the project and key of ``memory``, oldest first, and how many the key has in all.
+
+        Live and obsolete versions are listed, at most the ``KEY_HISTORY_LIMIT`` newest. Empty for a memory without a key.
+        """
+        if memory.key is None:
+            return [], 0
+        scope = Scope.of(user_id)
+        where = key_scope(memory.key, memory.project)
+        total = await self.store.count(scope, self.memories, where)
+        newest = await self.store.scroll(
+            scope, self.memories, where, limit=KEY_HISTORY_LIMIT, order_by=("created_at", "desc"), with_payload=_VERSION_FIELDS,
+        )
+        versions = [
+            KeyVersion(
+                id=point.id,
+                title=point.payload["title"],
+                created_at=datetime.fromisoformat(point.payload["created_at"]),
+                is_obsolete=bool(point.payload["is_obsolete"]),
+                superseded_by=UUID(point.payload["superseded_by"]) if point.payload["superseded_by"] else None,
+            )
+            for point in reversed(newest)
+        ]
+        return versions, total
 
     async def list_memories(
             self,

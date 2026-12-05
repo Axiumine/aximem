@@ -25,5 +25,9 @@ it matters, keywords, tags and an importance from 1 to 10.
 To change what you saved: update_memory edits a memory by its id; mark_memory_obsolete retires one, and superseded_by \
 names the memory that replaces it. query_memory never returns an obsolete memory.
 
+For a note that you will rewrite over time, save it with a key, a stable name of your own: create_memory with the same \
+project and key stores the new text as the live memory and marks the previous one obsolete, which keeps the history. \
+Read it back with query_memory; get_memory lists the versions. update_memory cannot change a key.
+
 Never save secrets, passwords or tokens.\
 """

@@ -61,6 +61,7 @@ Search for overlapping knowledge using the candidate's own essence as the query
 |---|---|
 | Still accurate and covers the point | Link to it if related; skip creating a duplicate |
 | Right but missing the new detail | Update it — confirm with the user first |
+| A living note (it has a `key`) that the new knowledge changes | Save it again with the same `project` and `key` (step 4) — no confirmation needed, the old text stays as history |
 | Contradicted by the new knowledge | Mark obsolete (confirm first) + create replacement |
 | Overlapping but a distinct concept | Create new, then `link_memories` both |
 
@@ -90,6 +91,14 @@ overview" fails the test — split it.
 
 - Stamp provenance when derived from source material: `source_repo`, `source_files`
   (at most 50 paths), `source_url`.
+
+Living notes: a memory that you expect to rewrite — a runbook, a status page, "the current
+decision on X" — is saved with a `key`, a stable name of your own (≤200 chars). Saving again with
+the same `project` and `key` stores the new text as the live memory and marks the previous one
+obsolete (`superseded_by`), so `query_memory` returns only the latest and `get_memory` lists every
+version. Reuse the exact key (and project) of the note: another spelling starts a second note. The
+history is automatic and nothing is deleted, which is why a keyed save needs no confirmation. A
+key cannot be added to or changed on an existing memory with `update_memory`.
 
 Long-form variant: content over ~300 words becomes 3–7 atomic memories, one per decision,
 fact or pattern, tied together with `link_memories`. Reusable code is stored in a memory too:

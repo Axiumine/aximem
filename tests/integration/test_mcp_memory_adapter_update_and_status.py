@@ -168,9 +168,13 @@ async def test_get_memory_returns_the_stored_memory_of_the_tenant(
 
     memory = await adapters.get_memory(ctx=local_ctx(), **{name: str(stored.id)})
 
-    assert memory == await test_memory_service.get_memory(user_id=tenant_id, memory_id=stored.id)
+    assert memory == await test_memory_service.get_memory_detail(user_id=tenant_id, memory_id=stored.id)
+    assert memory.model_dump(exclude={"history", "history_total"}) == (
+        await test_memory_service.get_memory(user_id=tenant_id, memory_id=stored.id)
+    ).model_dump()
     assert (memory.title, memory.tags, memory.importance) == ("Fetch me", ["fetch"], 6)
-    assert service.get_memory.call_args.kwargs == {"user_id": tenant_id, "memory_id": stored.id}
+    assert (memory.history, memory.history_total) == ([], 0)
+    assert service.get_memory_detail.call_args.kwargs == {"user_id": tenant_id, "memory_id": stored.id}
     assert logged(caplog, "MCP Tool -> get_memory") == {"memory_id": stored.id}
     assert logged(caplog, "MCP Tool - successfully retrieved memory") == {
         "memory_id": stored.id, "tenant_id": tenant_id,
@@ -185,7 +189,7 @@ async def test_get_memory_refuses_unknown_parameters_and_a_missing_id(adapters, 
 
     assert str(unknown.value) == "get_memory got unexpected parameter(s): bogus"
     assert str(missing.value) == "get_memory requires memory_id (or id)"
-    service.get_memory.assert_not_called()
+    service.get_memory_detail.assert_not_called()
 
 
 async def test_mark_memory_obsolete_records_the_reason_and_the_replacement(

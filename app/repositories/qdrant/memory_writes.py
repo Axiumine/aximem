@@ -8,6 +8,8 @@ itself, so a writer that lost a race changes nothing and Qdrant does not say so:
 looks for the claim token of its write among the tokens the point keeps (later writes add theirs and do not
 erase it). When the token is not there it starts again from the new state.
 """
+import contextlib
+import itertools
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -21,7 +23,7 @@ from app.exceptions import (
     NotFoundError,
 )
 from app.models.memory_models import Memory, MemoryCreate, MemoryUpdate
-from app.repositories.qdrant.memory_base import MAX_CAS_ATTEMPTS
+from app.repositories.qdrant.memory_base import MAX_CAS_ATTEMPTS, key_scope
 from app.repositories.qdrant.memory_reads import QdrantMemoryReadMixin
 from app.repositories.qdrant.payloads import (
     edited_payload,
@@ -44,6 +46,9 @@ from app.utils.embedding_helpers import build_embedding_text
 
 logger = logging.getLogger(__name__)
 
+# What a version of a living note says when a later save under its key replaces it
+KEY_OBSOLETE_REASON = "Replaced by a newer version saved under the same key"
+
 
 def _conflict(memory_id: UUID) -> ConflictError:
     return ConflictError(
@@ -62,10 +67,13 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
         generation by name, after the check that it holds vectors of this server's embedder; when the alias moves
         during the write, the point is written into the new live generation too.
 
+        With a ``key`` the memory is then settled: it becomes the live version of its key (``_settle_key``).
+
         Raises:
             EmbedderChangedError: If ``aximem re-embed`` switched the memories to another embedder while the server ran.
                 Raised before the write, nothing was stored; raised after it (the switch came during the write), the
                 memory is in the previous generation and may or may not have been carried over, which the text says
+            ConflictError: If the memory was stored but the earlier versions of its key could not all be retired
         """
         scope = Scope.of(user_id)
         vector = await self._generate_embeddings(build_embedding_text(memory_data=memory))
@@ -79,10 +87,46 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
             await self.store.insert(scope, generation, [point])
             live = await self.schema.writable_generation(written=Written.MEMORY)
             if live == generation:
-                return memory_from_point(Point(point.id, point.payload))
+                break
             # The alias moved while the point was written, so it went to a generation that is no longer live (and a copy
             # of the memories may have passed it by). Write it again into the live one; insert-only leaves a copy as it is
             generation = live
+        created = memory_from_point(Point(point.id, point.payload))
+        if memory.key is None:
+            return created
+        return await self._settle_key(user_id, created, memory.key)
+
+    async def _settle_key(self, user_id: UUID, saved: Memory, key: str) -> Memory:
+        """Leave one live memory of ``key`` among the ones this tenant saved under it: the one with the greatest id.
+
+        Qdrant has no unique constraint, so the rule is kept after the insert, by every save: read all the live memories
+        of the key and its project (a complete scan, waiting for the replicas to agree), put them in id order (the ids
+        are time-ordered UUIDv7) and mark each one but the last obsolete, superseded by the next one. The memory that was
+        just saved is in the list, so a save that a concurrent save with a greater id overtook retires itself. A memory
+        that another save marked first is skipped; the marks are conditional writes (``mark_obsolete``), so two saves
+        that mark the same memory leave it marked once. Whatever order two saves finish in, the later settle sees both
+        memories and retires the smaller, so when all saves have settled one memory of the key is live and none is lost.
+
+        Returns:
+            The saved memory as it is stored now: obsolete, with ``superseded_by``, when a later save overtook it
+
+        Raises:
+            ConflictError: If a mark could not be applied or the replicas never agreed. The memory is stored; more than one
+                version stays live until the next save under the key settles it
+        """
+        scope = Scope.of(user_id)
+        live = key_scope(key, saved.project).also(equals("is_obsolete", False))
+        try:
+            ids = sorted([point.id async for point in self.store.iterate(scope, self.memories, live, with_payload=False, quorum=True)])
+            for older, newer in itertools.pairwise(ids):
+                with contextlib.suppress(InvalidStateTransitionError):
+                    await self.mark_obsolete(user_id, older, KEY_OBSOLETE_REASON, superseded_by=newer)
+        except ConflictError as exc:
+            raise ConflictError(
+                f"Memory {saved.id} was saved under the key {key!r}, but the older versions of the key could not all be "
+                f"marked obsolete, so more than one is live for now: {exc} The next save under the key retires them.",
+            ) from exc
+        return await self.get_memory_by_id(user_id, saved.id)
 
     async def update_memory(self, user_id: UUID, memory_id: UUID, updated_memory: MemoryUpdate) -> Memory:
         """Apply the changes to a memory as one conditional write of the whole point.

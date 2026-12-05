@@ -10,10 +10,28 @@ from app.protocols.embedding_protocol import EmbeddingsAdapter
 from app.repositories.embeddings.reranker_adapter import RerankAdapter
 from app.repositories.qdrant.payloads import memory_from_point
 from app.repositories.qdrant.schema import CollectionNames, QdrantSchema
-from app.repositories.qdrant.store import Point, QdrantStore, Scope, Where, any_of
+from app.repositories.qdrant.store import (
+    Point,
+    QdrantStore,
+    Scope,
+    Where,
+    any_of,
+    equals,
+    is_empty,
+)
 
 # Attempts an edit or an obsolete toggle makes while concurrent writers keep changing the same memory
 MAX_CAS_ATTEMPTS = 5
+
+
+def key_scope(key: str, project: str | None) -> Where:
+    """The memories saved under one key in one project, live or obsolete (the tenant is added by the ``Scope``).
+
+    A memory without a project holds an empty ``project`` list, which ``equals`` cannot match, so a key without a project
+    is a key of its own, apart from the same key in any project.
+    """
+    where = Where().also(equals("key", key))
+    return where.also(equals("project", project) if project else is_empty("project"))
 
 
 class QdrantMemoryBase:

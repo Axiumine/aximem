@@ -414,3 +414,38 @@ class TestReplicasThatNeverAgreeAboutAMemory:
 
 async def _default_user_id(qdrant_app):
     return Tenant(settings.DEFAULT_TENANT).id
+
+
+class TestLivingNotesOverRest:
+    """POST /api/v1/memories with a ``key`` and GET /api/v1/memories/{id}: the versions of a note."""
+
+    @pytest.mark.asyncio
+    async def test_saving_again_under_a_key_replaces_the_live_version_and_get_lists_the_versions(self, http_client):
+        first = await http_client.post(API, json={**MEMORY, "project": "atlas", "key": "runbook", "content": "Steps, v1"})
+        second = await http_client.post(API, json={**MEMORY, "project": "atlas", "key": "runbook", "content": "Steps, v2"})
+
+        assert (first.status_code, second.status_code) == (201, 201)
+        assert (first.json()["key"], second.json()["key"]) == ("runbook", "runbook")
+        assert second.json()["superseded_by"] is None
+        old = (await http_client.get(f"{API}/{first.json()['id']}")).json()
+        assert (old["key"], old["is_obsolete"], old["superseded_by"]) == ("runbook", True, second.json()["id"])
+        assert [version["id"] for version in old["history"]] == [first.json()["id"], second.json()["id"]]
+        assert [version["is_obsolete"] for version in old["history"]] == [True, False]
+        assert old["history_total"] == 2
+        listed = (await http_client.get(API, params={"project": "atlas"})).json()["memories"]
+        assert [memory["id"] for memory in listed if memory["key"] == "runbook"] == [second.json()["id"]]
+
+    @pytest.mark.asyncio
+    async def test_a_memory_without_a_key_has_an_empty_history(self, http_client):
+        memory_id = await _create_memory(http_client)
+
+        body = (await http_client.get(f"{API}/{memory_id}")).json()
+
+        assert (body["key"], body["history"], body["history_total"]) == (None, [], 0)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("key", ["", "   ", "k" * 201])
+    async def test_a_key_that_is_blank_or_too_long_is_a_bad_request(self, http_client, key):
+        response = await http_client.post(API, json={**MEMORY, "key": key})
+
+        assert response.status_code == 400

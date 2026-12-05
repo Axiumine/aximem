@@ -101,6 +101,11 @@ def equals(key: str, value: str | int | bool) -> qm.Condition:
     return qm.FieldCondition(key=key, match=qm.MatchValue(value=value))
 
 
+def is_empty(key: str) -> qm.Condition:
+    """True for a point whose field ``key`` is missing, null or an empty list."""
+    return qm.IsEmptyCondition(is_empty=qm.PayloadField(key=key))
+
+
 def any_of(key: str, values: Iterable[str]) -> qm.Condition:
     return qm.FieldCondition(key=key, match=qm.MatchAny(any=list(values)))
 
