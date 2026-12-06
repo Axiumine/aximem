@@ -50,8 +50,9 @@ TESTS_TIMEOUT_SECONDS = 10800
 # subprocess can wait at most MUTATION_TIMEOUT_S_MAX for (poll() takes milliseconds in a C int)
 MUTATION_TIMEOUT_S_DEFAULT = 86400
 MUTATION_TIMEOUT_S_MAX = 2147483
-# Every mutmut worker is a pytest process that holds the TensorRT embedder and reranker on the GPU (about 4.6 GiB, see
-# tests/gpu_preflight.py); mutmut starts one per CPU unless told otherwise, and a card holds a handful of them
+# Every mutmut worker is a pytest process that holds the TensorRT embedder and reranker on the GPU (about 1.3 GiB with the default
+# largest batches; tests/gpu_preflight.py budgets 4.5 GiB for a larger one); mutmut starts one per CPU unless told otherwise, and a card
+# holds a handful of them
 MUTATION_WORKERS = 3
 # The exit code that run() reports for a command it stopped at the timeout (the one timeout(1) uses)
 TIMED_OUT_EXIT_CODE = 124

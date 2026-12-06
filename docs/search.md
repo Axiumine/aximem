@@ -71,7 +71,7 @@ The settings below drive search; [Search Configuration](configuration.md#search-
 | `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | `BAAI/bge-small-en-v1.5`, `384` | The model and the width of its vectors |
 | `MEMORY_NUM_AUTO_LINK` | `3` | How many similar memories a new memory is linked to (`0` turns auto-linking off) |
 | `MEMORY_SIMILARITY_THRESHOLD` | `0.7` | Minimum cosine similarity for an automatic link |
-| `DENSE_SEARCH_CANDIDATES` | `20` | Candidates fetched by vector search before reranking (at least `k` are always fetched) |
+| `DENSE_SEARCH_CANDIDATES` | `20` | Candidates fetched by vector search before reranking (at least `k` are always fetched). Also the default largest batch of the local reranker engine, so one search is one pass (`RERANKING_MAX_BATCH`) |
 | `RERANKING_ENABLED`, `RERANKING_PROVIDER` | `true`, `TensorRT` | Whether and where candidates are reranked: `TensorRT` on the local GPU or `HTTP` |
 | `MEMORY_TOKEN_BUDGET`, `MEMORY_MAX_MEMORIES` | `8000`, `20` | Token and count budgets of a query result |
 | `OBSOLETE_WARNING_ENABLED`, `OBSOLETE_WARNING_THRESHOLD` | `true`, `0.89` | The obsolete-memory warning on `create_memory` |

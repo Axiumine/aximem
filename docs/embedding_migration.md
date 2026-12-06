@@ -83,7 +83,7 @@ aximem --re-embed [--batch-size N] [--dry-run]
 
 Number of memories to process per batch. Must be a whole number of at least `1`; anything else is rejected before anything is created in Qdrant. Default: `20`.
 
-Lower values use less memory and are safer for rate-limited APIs. Higher values are faster for local providers like TensorRT. Each batch is handed to the provider as one list of texts: TensorRT embeds it natively (in chunks of 64 texts, one GPU call per chunk) and the `gateway` provider sends it as one request (split into requests of at most 256 texts when the batch is larger); the other remote providers still embed the texts of a batch one at a time.
+Lower values use less memory and are safer for rate-limited APIs. Higher values are faster for local providers like TensorRT. Each batch is handed to the provider as one list of texts: TensorRT embeds it natively (in chunks of at most `EMBEDDING_MAX_BATCH` texts, 8 by default, one GPU call per chunk: a higher value is faster and costs GPU memory, see [Choosing the batch sizes](../README.md#choosing-the-batch-sizes)) and the `gateway` provider sends it as one request (split into requests of at most 256 texts when the batch is larger); the other remote providers still embed the texts of a batch one at a time.
 
 ```bash
 aximem --re-embed --batch-size 50    # faster for local providers

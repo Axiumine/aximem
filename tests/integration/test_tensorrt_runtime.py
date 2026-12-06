@@ -24,7 +24,6 @@ from app.exceptions import (
 )
 from app.repositories.embeddings import tensorrt_runtime
 from app.repositories.embeddings.tensorrt_model import fetch_model
-from app.repositories.embeddings.tensorrt_reranker import PROFILE
 from app.repositories.embeddings.tensorrt_runtime import (
     GpuMemory,
     OptimizationProfile,
@@ -39,6 +38,7 @@ from app.repositories.embeddings.tensorrt_runtime import (
     gpu_memory,
     probe_gpu,
 )
+from tests.tensorrt_runtime_support import PROFILE
 
 INPUTS = ("input_ids", "attention_mask", "token_type_ids")
 
@@ -233,7 +233,7 @@ def test_engine_reads_the_input_names_of_the_model(engine):
 
 
 @pytest.mark.parametrize(
-    "shape", [PROFILE.min_shape, PROFILE.opt_shape, PROFILE.max_shape, (7, 33), (1, 512), (64, 2)],
+    "shape", [PROFILE.min_shape, PROFILE.opt_shape, PROFILE.max_shape, (7, 33), (1, 512), (PROFILE.max_shape[0], 2)],
 )
 def test_infer_accepts_every_shape_inside_the_profile(engine, shape):
     logits = engine.infer(make_inputs(*shape))

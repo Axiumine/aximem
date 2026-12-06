@@ -21,7 +21,6 @@ from app.repositories.embeddings.tensorrt_cache import (
     PLAN_NAME,
     fingerprint_key,
 )
-from app.repositories.embeddings.tensorrt_reranker import PROFILE
 from app.repositories.embeddings.tensorrt_runtime import (
     PlanRejectedError,
     TensorRTEngine,
@@ -36,6 +35,7 @@ from tests.tensorrt_cache_support import (
     open_cached,
     seed,
 )
+from tests.tensorrt_runtime_support import PROFILE
 
 
 @pytest.fixture(scope="module")

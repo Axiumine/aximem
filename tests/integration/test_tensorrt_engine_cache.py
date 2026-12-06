@@ -24,13 +24,13 @@ from app.repositories.embeddings.tensorrt_cache import (
     open_engine,
 )
 from app.repositories.embeddings.tensorrt_model import fetch_model
-from app.repositories.embeddings.tensorrt_reranker import PROFILE
 from app.repositories.embeddings.tensorrt_runtime import (
     OptimizationProfile,
     PlanRejectedError,
     TensorRTEngine,
     probe_gpu,
 )
+from tests.tensorrt_runtime_support import PROFILE
 
 GROUP = "model-group"
 

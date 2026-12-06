@@ -128,9 +128,11 @@ Each suite begins with a hard preflight (`tests/gpu_preflight.py`, called from t
 runs no test, when no NVIDIA GPU is visible, TensorRT or the CUDA bindings cannot be imported, or
 `pytest -n N` asks for more workers than the GPU memory holds (pytest-xdist is not a project dependency; the
 check only applies when you install it yourself). Each pytest process loads its
-own engines and holds about 4.1 GiB of GPU memory (the embedder about 2.2 GiB and the reranker about 1.9 GiB
-more, in one CUDA context; about 1.8 GiB more for each extra reranker worker), and the standalone end-to-end
-test starts one more server process that loads the same pair, so `-n` is limited to what fits in 90 % of the
+own engines and holds about 1.3 GiB of GPU memory with the default largest batches (the embedder about 0.58 GiB and the
+reranker about 0.69 GiB more, in one CUDA context; about 0.56 GiB more for each extra reranker worker; 4.1 GiB before the
+largest batch was a setting). The preflight still budgets 4.5 GiB per process, the size of the engines before then, which is a safe
+bound for a larger `EMBEDDING_MAX_BATCH` or `RERANKING_MAX_BATCH` and allows fewer workers than the card holds. The
+standalone end-to-end test starts one more server process that loads the same pair, so `-n` is limited to what fits in 90 % of the
 card. The suites share one engine of each model per process through the session fixtures `tensorrt_embedder`
 and `tensorrt_reranker` in `tests/conftest.py`, so the engines are loaded once per run (under a second each
 from the cache, 6 to 9 s when one has to be built). The fixtures return the production adapters with
@@ -185,7 +187,7 @@ there first.
 | "Alice private secret" and "Bob own note" memories | 0.77 | cross-user reference checks link above the cutoff, asserted before the test |
 
 The embedder tests (`tests/integration/test_tensorrt_embedder.py`) compare vectors with goldens computed
-once from the CPU fp32 model, check unit length, batching and chunking at 63, 64, 65 and 133 texts,
+once from the CPU fp32 model, check unit length, batching and chunking at 7, 8, 9 and 21 texts (the default largest batch is 8), that the results are equal between largest batches (embedder 1, 8 and 16, reranker 10, 20 and 32, in `tests/integration/test_tensorrt_batch_sizes.py`),
 truncation at 512 tokens, concurrency and cancellation, and that the embedder and the reranker report the same
 CUDA context. `tests/e2e/test_standalone_e2e.py` starts the real server in a subprocess with a
 static token, no `GATEWAY_*` variable, `HF_HUB_OFFLINE=1` and a guard that refuses and records every

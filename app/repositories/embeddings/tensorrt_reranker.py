@@ -8,9 +8,11 @@ the engine for the current fingerprint, scores one pair, logs how long that took
 engine was built or reused, and raises ``TensorRTStartupError`` when any step fails. Nothing
 falls back to another device or provider.
 
-The engine is built for batches of 1 to 64 pairs and sequences of 2 to 512 tokens. Larger
-requests are split into chunks of 64; a batch is padded to its longest pair, and never to fewer
-than two tokens, so no call falls outside that profile.
+The engine is built for batches of 1 to ``RERANKING_MAX_BATCH`` pairs, which follows
+``DENSE_SEARCH_CANDIDATES`` (default 20) unless it is set, and sequences of 2 to 512 tokens. Larger
+requests are split into chunks of the largest batch; a batch is padded to its longest pair, and never
+to fewer than two tokens, so no call falls outside that profile. The largest batch sets the GPU memory
+the engine reserves, and it is part of the engine's cache fingerprint.
 """
 from __future__ import annotations
 
@@ -25,7 +27,9 @@ import numpy as np
 from app.config.settings import settings
 from app.repositories.embeddings.tensorrt_cache import open_engine
 from app.repositories.embeddings.tensorrt_common import (
+    MIN_SEQUENCE,
     StartupReport,
+    engine_profile,
     ensure_finite,
     pad_batch,
 )
@@ -35,7 +39,6 @@ from app.repositories.embeddings.tensorrt_model import (
     model_slug,
 )
 from app.repositories.embeddings.tensorrt_runtime import (
-    OptimizationProfile,
     cuda_context_handle,
     gpu_memory,
     probe_gpu,
@@ -43,9 +46,7 @@ from app.repositories.embeddings.tensorrt_runtime import (
 
 logger = logging.getLogger(__name__)
 
-PROFILE = OptimizationProfile(min_shape=(1, 2), opt_shape=(20, 336), max_shape=(64, 512))
-MAX_BATCH = PROFILE.max_shape[0]
-MIN_SEQUENCE = PROFILE.min_shape[1]
+TYPICAL_SHAPE = (20, 336)  # pairs by tokens the engine is tuned for (the batch is capped at the largest batch)
 
 
 class TensorRTRerankAdapter:
@@ -58,11 +59,13 @@ class TensorRTRerankAdapter:
         tf32: bool | None = None,
         model_dir: str | None = None,
         cache_dir: str | None = None,
+        max_batch: int | None = None,
     ) -> None:
         started = time.perf_counter()
         model = model or settings.RERANKING_MODEL
         self.workers = workers or settings.RERANKING_WORKERS
         self.tf32 = settings.RERANKING_TF32 if tf32 is None else tf32
+        self.max_batch = max_batch or settings.reranking_max_batch
         # Made before the engine, so that nothing which can fail stands between the engine and the ``try`` below.
         self._executor = ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix="tensorrt-rerank")
         gpu = probe_gpu()
@@ -75,7 +78,7 @@ class TensorRTRerankAdapter:
             cache_dir=Path(cache_dir or settings.RERANKING_ENGINE_CACHE_DIR),
             gpu=gpu,
             tf32=self.tf32,
-            profile=PROFILE,
+            profile=engine_profile(self.max_batch, typical=TYPICAL_SHAPE),
             contexts=self.workers,
         )
         self._engine = opened.engine
@@ -90,6 +93,7 @@ class TensorRTRerankAdapter:
                 gpu=gpu,
                 tf32=self.tf32,
                 workers=self.workers,
+                max_batch=self.max_batch,
                 cuda_context=cuda_context_handle(),
                 memory=gpu_memory(),
             )
@@ -113,8 +117,8 @@ class TensorRTRerankAdapter:
     def score(self, query: str, documents: list[str]) -> list[float]:
         """The raw relevance logit of each document, in input order."""
         chunks = [
-            self._score_chunk(query, documents[start:start + MAX_BATCH])
-            for start in range(0, len(documents), MAX_BATCH)
+            self._score_chunk(query, documents[start:start + self.max_batch])
+            for start in range(0, len(documents), self.max_batch)
         ]
         scores = np.concatenate(chunks) if chunks else np.empty(0, dtype=np.float32)
         self._engine.verify()

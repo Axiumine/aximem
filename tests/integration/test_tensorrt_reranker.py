@@ -24,14 +24,18 @@ from app.exceptions import (
     TensorRTUnavailableError,
 )
 from app.repositories.embeddings import tensorrt_reranker as tensorrt_reranker_module
-from app.repositories.embeddings.tensorrt_common import ensure_finite
+from app.repositories.embeddings.tensorrt_common import engine_profile, ensure_finite
 from app.repositories.embeddings.tensorrt_reranker import (
-    MAX_BATCH,
+    TYPICAL_SHAPE,
     TensorRTRerankAdapter,
 )
-from app.repositories.embeddings.tensorrt_runtime import process_gpu_bytes
+from app.repositories.embeddings.tensorrt_runtime import (
+    OptimizationProfile,
+    process_gpu_bytes,
+)
 
 TOLERANCE = 2e-3
+MAX_BATCH = 20  # the largest batch of the session reranker: the candidates of a search (DENSE_SEARCH_CANDIDATES)
 
 GOLDEN = [
     ("how many people live in berlin",
@@ -193,7 +197,7 @@ async def test_concurrent_rerank_calls_keep_their_results_apart(two_workers):
 
 @pytest.mark.parametrize("cancel_index", [0, 3], ids=["running", "queued"])
 async def test_a_cancelled_rerank_does_not_block_later_jobs(two_workers, cancel_index):
-    documents = [f"{DOCUMENTS[index % len(DOCUMENTS)]} {index}" for index in range(MAX_BATCH)]
+    documents = [f"{DOCUMENTS[index % len(DOCUMENTS)]} {index}" for index in range(4 * MAX_BATCH)]  # four passes a job
     expected = await two_workers.rerank(QUERY, documents)
     tasks = [asyncio.create_task(two_workers.rerank(QUERY, documents)) for _ in range(5)]
     await asyncio.sleep(0)
@@ -316,6 +320,57 @@ def test_tf32_and_directories_are_read_from_the_environment(monkeypatch, tmp_pat
     assert configured.RERANKING_TF32 is True
     assert str(tmp_path / "models") == configured.RERANKING_MODEL_DIR
     assert str(tmp_path / "engines") == configured.RERANKING_ENGINE_CACHE_DIR
+
+
+def test_the_session_reranker_is_built_for_one_pass_over_the_candidates_of_a_search(tensorrt_reranker):
+    assert tensorrt_reranker.max_batch == MAX_BATCH == Settings(_env_file=None).DENSE_SEARCH_CANDIDATES
+    assert tensorrt_reranker.startup.max_batch == MAX_BATCH
+
+
+@pytest.mark.parametrize(("max_batch", "profile"), [
+    (20, OptimizationProfile((1, 2), (20, 336), (20, 512))),
+    (10, OptimizationProfile((1, 2), (10, 336), (10, 512))),
+    (1, OptimizationProfile((1, 2), (1, 336), (1, 512))),
+    (64, OptimizationProfile((1, 2), (20, 336), (64, 512))),  # the profile before the batch was a setting
+], ids=["candidates", "ten", "one", "sixty-four"])
+def test_the_engine_is_built_for_batches_up_to_the_setting_and_sequences_to_512(max_batch, profile):
+    assert engine_profile(max_batch, typical=TYPICAL_SHAPE) == profile
+
+
+def test_the_largest_batch_follows_the_candidates_unless_it_is_set(monkeypatch):
+    for name in ("RERANKING_MAX_BATCH", "DENSE_SEARCH_CANDIDATES"):
+        monkeypatch.delenv(name, raising=False)
+    defaults = Settings(_env_file=None)
+    assert (defaults.RERANKING_MAX_BATCH, defaults.reranking_max_batch) == (None, 20)
+
+    monkeypatch.setenv("DENSE_SEARCH_CANDIDATES", "50")
+    assert Settings(_env_file=None).reranking_max_batch == 50
+
+    monkeypatch.setenv("RERANKING_MAX_BATCH", "10")
+    assert Settings(_env_file=None).reranking_max_batch == 10
+
+
+@pytest.mark.parametrize("candidates", ["0", "-5"])
+def test_candidates_that_are_no_batch_leave_a_largest_batch_of_one(monkeypatch, candidates):
+    monkeypatch.delenv("RERANKING_MAX_BATCH", raising=False)
+    monkeypatch.setenv("DENSE_SEARCH_CANDIDATES", candidates)
+
+    assert Settings(_env_file=None).reranking_max_batch == 1
+
+
+@pytest.mark.parametrize("value", ["", "  "])
+def test_a_blank_largest_batch_means_not_set(monkeypatch, value):
+    monkeypatch.setenv("RERANKING_MAX_BATCH", value)
+
+    assert Settings(_env_file=None).RERANKING_MAX_BATCH is None
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "1.5", "many"])
+def test_the_largest_reranking_batch_must_be_a_positive_integer(monkeypatch, value):
+    monkeypatch.setenv("RERANKING_MAX_BATCH", value)
+
+    with pytest.raises(ValidationError, match="RERANKING_MAX_BATCH"):
+        Settings(_env_file=None)
 
 
 @pytest.mark.parametrize("value", ["0", "-1", "1.5"])

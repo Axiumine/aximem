@@ -19,12 +19,14 @@ from tokenizers.pre_tokenizers import WhitespaceSplit
 from app.exceptions import TensorRTError
 from app.repositories.embeddings.tensorrt_common import (
     StartupReport,
+    engine_profile,
     ensure_finite,
     pad_batch,
 )
 from app.repositories.embeddings.tensorrt_runtime import (
     GpuInfo,
     GpuMemory,
+    OptimizationProfile,
     tensorrt_version,
 )
 
@@ -35,7 +37,7 @@ MEMORY = GpuMemory(process_bytes=int(4.5 * 1024**3), used_bytes=6 * 1024**3, tot
 def report(*, cache_hit, tf32, role="embedder", reason="the fingerprint changed"):
     return StartupReport(
         role=role, seconds=1.236, cache_hit=cache_hit, reason=reason, engine_dir=Path("/cache/engines/0123456789abcdef"),
-        gpu=GPU, tf32=tf32, workers=3, cuda_context=0xABC123, memory=MEMORY,
+        gpu=GPU, tf32=tf32, workers=3, max_batch=12, cuda_context=0xABC123, memory=MEMORY,
     )
 
 
@@ -54,9 +56,19 @@ def test_the_start_up_report_is_one_line_that_names_everything_the_engine_came_u
     assert summary == (
         f"TensorRT {tensorrt_version()} embedder ready in 1.24s: engine {source}; "
         "NVIDIA Test GPU (25 GiB), compute capability 8.6, driver 580.65.06; "
-        f"{precision}; 3 worker(s); /cache/engines/0123456789abcdef; "
+        f"{precision}; 3 worker(s); batches of up to 12; /cache/engines/0123456789abcdef; "
         "CUDA context 0xabc123; this process holds 4.50 GiB; the device has 6.00 of 24 GiB in use"
     )
+
+
+@pytest.mark.parametrize(("max_batch", "profile"), [
+    (5, OptimizationProfile((1, 2), (5, 336), (5, 512))),  # tuned for no more rows than the largest batch holds
+    (20, OptimizationProfile((1, 2), (20, 336), (20, 512))),
+    (30, OptimizationProfile((1, 2), (20, 336), (30, 512))),
+    (1, OptimizationProfile((1, 2), (1, 336), (1, 512))),
+])
+def test_an_engine_is_built_for_one_to_the_largest_batch_of_rows_and_two_to_512_tokens(max_batch, profile):
+    assert engine_profile(max_batch, typical=(20, 336)) == profile
 
 
 def test_the_start_up_report_names_the_role_of_the_adapter():

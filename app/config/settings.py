@@ -253,6 +253,8 @@ class Settings(BaseSettings):
     EMBEDDING_DIMENSIONS: int = 384              # TensorRT checks it against the width the model returns at startup
     # Local TensorRT embeddings only.
     EMBEDDING_TF32: bool = False                 # True lets the engine use TF32 tensor cores (faster, not exact fp32)
+    # Largest batch the engine is built for, which sets the GPU memory it reserves; a longer list is embedded in chunks.
+    EMBEDDING_MAX_BATCH: int = Field(default=8, ge=1)
     EMBEDDING_MODEL_DIR: str = str(_default_data_dir / "models" / "embedder")  # model.onnx and tokenizer.json, fetched once
     EMBEDDING_ENGINE_CACHE_DIR: str = str(_default_data_dir / "models" / "tensorrt")  # built engines, one directory per fingerprint
     # Per-request timeout (seconds) for the remote providers (Azure | Google | OpenAI | Ollama | gateway).
@@ -300,6 +302,9 @@ class Settings(BaseSettings):
     # Local TensorRT only; HTTP concurrency is controlled by the remote server.
     RERANKING_WORKERS: int = Field(default=1, ge=1)  # Concurrent reranking jobs (one execution context each)
     RERANKING_TF32: bool = False                 # True lets the engine use TF32 tensor cores (faster, not exact fp32)
+    # Largest batch the engine is built for, which sets the GPU memory it reserves; None follows DENSE_SEARCH_CANDIDATES
+    # (see reranking_max_batch). More pairs than that are scored in chunks.
+    RERANKING_MAX_BATCH: int | None = Field(default=None, ge=1)
     RERANKING_MODEL_DIR: str = str(_default_data_dir / "models" / "reranker")  # model.onnx and tokenizer.json, fetched once
     RERANKING_ENGINE_CACHE_DIR: str = str(_default_data_dir / "models" / "tensorrt")  # built engines, one directory per fingerprint
     DENSE_SEARCH_CANDIDATES: int = 20 # number of candidates to retrieve from the dense search
@@ -357,6 +362,17 @@ class Settings(BaseSettings):
     def qdrant_urls(self) -> list[str]:
         """The Qdrant node URLs, in the order configured."""
         return self.QDRANT_URL.split(",")
+
+    @property
+    def reranking_max_batch(self) -> int:
+        """The largest batch of the reranker engine: ``RERANKING_MAX_BATCH``, else one pass over the dense candidates."""
+        return self.RERANKING_MAX_BATCH or max(1, self.DENSE_SEARCH_CANDIDATES)
+
+    @field_validator("RERANKING_MAX_BATCH", mode="before")
+    @classmethod
+    def _blank_reranking_max_batch_follows_the_candidates(cls, value: object) -> object:
+        # A blank line in a settings file means "not set", like the blank provider settings
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("OBSOLETE_WARNING_THRESHOLD")
     @classmethod

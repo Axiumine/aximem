@@ -62,6 +62,23 @@ without the mark, with the commit that landed it, in the commit that lands it.
   `release-digests.json`, `release-superseded.json` and the sections of this changelog for `v0.6.0rc1` and `v0.6.0rc2` keep the
   name they were published under. The change was made by a rename script that is kept outside the repository, so that a branch
   cut before it can run it again and have its conflicts resolved.
+- The largest batch of each TensorRT engine is a setting, and the defaults are smaller: `EMBEDDING_MAX_BATCH` (default 8, was
+  64) and `RERANKING_MAX_BATCH` (unset, which follows `DENSE_SEARCH_CANDIDATES`, 20; was 64; a blank value counts as unset). An
+  execution context reserves GPU memory for the largest shape in the profile of its engine, so this is the lever on the GPU memory
+  of the server: the embedder and the reranker together hold 1.26 GiB with the defaults, against 4.09 GiB (measured on an RTX PRO
+  4000 Blackwell, driver 620.70.10, TensorRT 11.4.0.106), and each further reranker worker 0.56 GiB more, against 1.79 GiB.
+  Search and saving are not affected: a search is one query and 20 candidates, one pass each, and a save is one text. Longer lists
+  were already split into chunks of the largest batch, so `aximem import` and `aximem re-embed` make more embedder passes:
+  1,000 memory-sized texts (about 360 tokens) took 2.30 s at a batch of 8 and 2.92 s at 64 on a nearly idle card, and 2.76 s at 1.
+  The sequence limit stays 512 tokens, and results do not depend on the batch: the vectors of engines of batch 1 to 64 differ by at
+  most 2e-7 per component and the rerank scores of batch 10 to 64 by at most 3e-6, in the same order. The largest batch is part of
+  the engine fingerprint, so a changed value (or a changed `DENSE_SEARCH_CANDIDATES` while `RERANKING_MAX_BATCH` is unset) builds a
+  new engine once, in 6 to 8 seconds, and an engine built for another batch is never loaded; the first start after upgrading
+  builds both engines again. The start-up log line of each model now says `batches of up to N`. The README ("Choosing the batch
+  sizes") and [docs/gpu-models.md](docs/gpu-models.md#choosing-the-batch-sizes) hold the full measured matrix. Tests:
+  `test_tensorrt_batch_sizes.py` compares vectors and scores between largest batches and checks that the cache is keyed by them; the
+  session engines of the test suite are the new defaults, so the check of `test_both_engines_are_counted_in_the_gpu_memory_of_the_process`
+  now asks for more than 1 GiB (the pair holds 1.26 GiB), not 3 GiB; the preflight budget of 4.5 GiB per process is kept as a bound for larger values.
 - Dependabot pull requests #24 and #23 are merged through the local gates. `pyproject.toml` pins `openai` 3.57.0 (was 3.41.0),
   `platformdirs` 4.14.8 (was 4.14.5) and `pydantic` 2.14.4 (was 2.14.3); the `dev` group: `import-linter` 2.17 and `ruff` 0.17.6.
   `uv.lock` also moves `pydantic-core` to 2.50.5. The test harness image installs `opencode-ai` 1.19.6 (was 1.19.5).

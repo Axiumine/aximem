@@ -6,9 +6,17 @@ from types import SimpleNamespace
 
 from cuda.bindings import runtime as cudart
 
+from app.repositories.embeddings.tensorrt_runtime import OptimizationProfile
+
 LOGGER = "app.repositories.embeddings.tensorrt_runtime"
 SUCCESS = cudart.cudaError_t.cudaSuccess
 GIB = 1024**3
+# The profiles of the session engines, whose plans the runtime tests load. They are written out, not made by ``engine_profile``,
+# so that a fault in that function fails its own tests and not the import of every module that needs a profile;
+# ``test_the_profiles_of_the_session_engines_are_the_ones_the_runtime_tests_load`` checks them against the stored fingerprints.
+# The largest batch of the reranker follows the 20 candidates of a search, and the embedder's is 8.
+PROFILE = OptimizationProfile(min_shape=(1, 2), opt_shape=(20, 336), max_shape=(20, 512))
+EMBEDDER_PROFILE = OptimizationProfile(min_shape=(1, 2), opt_shape=(8, 128), max_shape=(8, 512))
 
 
 class ScriptedCuda:
