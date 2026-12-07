@@ -11,8 +11,8 @@ from app.models.memory_models import (
     KeyVersion,
     Memory,
     MemoryCreate,
-    MemoryScore,
     MemoryUpdate,
+    ScoredSearch,
 )
 
 
@@ -77,7 +77,9 @@ class MemoryRepository(Protocol):
             importance_threshold: int | None,
             project: str | None,
             exclude_ids: list[UUID] | None,
-    ) -> list[tuple[Memory, MemoryScore]]:
+    ) -> ScoredSearch:
+        """The best ``k`` memories with their scores, and how much of the query each step of the
+        search read."""
         ...
 
     async def create_memory(
@@ -87,14 +89,15 @@ class MemoryRepository(Protocol):
     ) -> Memory:
         """Store a new memory and return it as it is stored.
 
-        With a ``key`` the memory is a new version of the living note of that tenant, project and key: when the call
-        returns, the earlier live versions it saw are obsolete and name the version that replaced them, so at most one
-        memory of the key is live once every save under it has finished. A save that a concurrent save with a later
-        id overtook comes back already obsolete, with ``superseded_by`` set. Nothing is deleted.
+        With a ``key`` the memory is a new version of the living note of that tenant, project and
+        key: when the call returns, the earlier live versions it saw are obsolete and name the
+        version that replaced them, so at most one memory of the key is live once every save under
+        it has finished. A save that a concurrent save with a later id overtook comes back already
+        obsolete, with ``superseded_by`` set. Nothing is deleted.
 
         Raises:
-            ConflictError: If the memory was stored but the earlier versions could not all be retired (the message
-                names the memory; the next save under the key retires them)
+            ConflictError: If the memory was stored but the earlier versions could not all be
+                retired (the message names the memory; the next save under the key retires them)
         """
         ...
     async def create_links_batch(
@@ -112,7 +115,8 @@ class MemoryRepository(Protocol):
     ) -> Memory:
         ...
     async def key_history(self, user_id: UUID, memory: Memory) -> tuple[list[KeyVersion], int]:
-        """The versions saved under the project and key of ``memory``, oldest first (at most the newest ones), and how many there are.
+        """The versions saved under the project and key of ``memory``, oldest first (at most the
+        newest ones), and how many there are.
 
         Empty for a memory without a key. Live and obsolete versions are listed.
         """

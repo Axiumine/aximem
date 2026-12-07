@@ -6,7 +6,7 @@
 
 import logging
 
-from app.models.memory_models import Memory, MemoryCreate
+from app.models.memory_models import MemoryCreate
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +46,13 @@ def build_embedding_text(memory_data: MemoryCreate) -> str:
     return combined
 
 
-def build_memory_text(memory: Memory) -> str:
+def build_memory_text(memory: MemoryCreate) -> str:
+    """The text the reranker reads for a memory: the same fields as the embedding text, with a
+    label before each.
+
+    It is longer than ``build_embedding_text`` by the labels (about 20 tokens), so the size check
+    counts both. A ``Memory`` is a ``MemoryCreate`` with its stored fields, so either can be given.
+    """
     memory_parts = []
 
     memory_parts.append(f"Title: {memory.title or ''}")
@@ -66,5 +72,9 @@ def build_memory_text(memory: Memory) -> str:
     return "\n".join(memory_parts)
 
 
+# What the reranker's query side starts with when the search has a reason; the query follows it
+QUERY_PREFIX = "query: "
+
+
 def build_contextual_query(query: str, context: str) -> str:
-    return f"query: {query}, context: {context}"
+    return f"{QUERY_PREFIX}{query}, context: {context}"

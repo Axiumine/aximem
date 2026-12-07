@@ -37,7 +37,7 @@ Get any operation's schema at runtime: `how_to_use_aximem_tool` (MCP) or
 | The content is... | Store as | Where |
 |---|---|---|
 | A single fact, decision, or preference | Memory | this skill, step 4 |
-| Detailed analysis or a guide (>300 words) | Several linked atomic memories | this skill, step 4 |
+| Detailed analysis or a guide (more than about 1,200 characters) | Several linked atomic memories | this skill, step 4 |
 | A goal decomposing into steps / a work item | Not a memory | Aximem has no plan or task store; keep it in the tracker the project already uses |
 
 Done when: exactly one type is chosen, and content that is not a memory is left out.
@@ -76,7 +76,9 @@ The atomicity test, before writing: Can the title say it in ~10 words? Is it sel
 without reading other memories? Is it ONE decision, fact, or pattern? A sprawling "Project X
 overview" fails the test — split it.
 
-- Ideal content is 200–400 words. Limits: title ≤200 chars, content ≤2000, context ≤500,
+- Ideal content is about 1,200 characters of technical text at most. The server counts the memory in tokens and
+  refuses one over 445 tokens ("N tokens, the limit is M"): split it into linked memories, never
+  shorten it by dropping facts. Limits: title ≤200 chars, content ≤2000, context ≤500,
   keywords ≤10 (each ≤100 chars), tags ≤10 (each ≤100 chars). Title and content must not
   be blank.
 - Set `importance` from the rubric below. About 70% of memories belong at 7–8; reserve 9–10.
@@ -100,7 +102,7 @@ version. Reuse the exact key (and project) of the note: another spelling starts 
 history is automatic and nothing is deleted, which is why a keyed save needs no confirmation. A
 key cannot be added to or changed on an existing memory with `update_memory`.
 
-Long-form variant: content over ~300 words becomes 3–7 atomic memories, one per decision,
+Long-form variant: content over about 1,200 characters of technical text (or any create the server refuses for its token count) becomes 3–7 atomic memories, one per decision,
 fact or pattern, tied together with `link_memories`. Reusable code is stored in a memory too:
 name the language and the purpose in the title, and keep the snippet short.
 

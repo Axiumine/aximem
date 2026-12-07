@@ -26,13 +26,14 @@ from huggingface_hub.errors import HfHubHTTPError
 from tokenizers import Tokenizer
 
 from app.exceptions import TensorRTStartupError
+from app.utils.token_window import MODEL_WINDOW
 
 logger = logging.getLogger(__name__)
 
 ONNX_FILE = "onnx/model.onnx"
 TOKENIZER_FILE = "tokenizer.json"
 MANIFEST_FILE = "manifest.json"
-MAX_SEQUENCE = 512
+MAX_SEQUENCE = MODEL_WINDOW
 
 # Revision fetched for the default models, so every installation builds engines from the same bytes.
 # The two bge-small-en-v1.5 repositories hold the same ONNX file (identical SHA-256) and tokenizer.
@@ -152,8 +153,14 @@ def fetch_model(repository: str, model_dir: str | Path, setting: str = "EMBEDDIN
     return ModelFiles(paths[ONNX_FILE], paths[TOKENIZER_FILE], digests[ONNX_FILE], root)
 
 
-def load_tokenizer(path: Path) -> tuple[Tokenizer, int]:
-    """The tokenizer (truncating a text, or a query and document pair, to 512 tokens; no padding) and its pad id."""
+def load_tokenizer(path: Path, truncation_strategy: str = "longest_first") -> tuple[Tokenizer, int]:
+    """The tokenizer (truncating a text, or a query and document pair, to 512 tokens; no padding)
+    and its pad id.
+
+    ``truncation_strategy`` says which side of a pair gives way: ``longest_first`` cuts the longer
+    one, ``only_first`` cuts the first (the reranker's query) and never the second (the memory). A
+    single text is cut at its end either way.
+    """
     try:
         tokenizer = Tokenizer.from_file(str(path))
     except Exception as exc:  # the tokenizers library raises a bare Exception for a file it cannot parse
@@ -162,9 +169,21 @@ def load_tokenizer(path: Path) -> tuple[Tokenizer, int]:
             f"the tokenizer in {path} cannot be parsed ({type(exc).__name__}: {exc}). "
             f"Delete {path.parent} to fetch the model again.",
         ) from exc
-    tokenizer.enable_truncation(max_length=MAX_SEQUENCE)
+    tokenizer.enable_truncation(max_length=MAX_SEQUENCE, strategy=truncation_strategy)
     tokenizer.no_padding()
     pad_id = tokenizer.token_to_id("[PAD]")
     if pad_id is None:
         raise TensorRTStartupError("model-unavailable", f"the tokenizer in {path} has no [PAD] token")
     return tokenizer, pad_id
+
+
+def counting_tokenizer(tokenizer: Tokenizer) -> Tokenizer:
+    """A copy of ``tokenizer`` that never truncates, to count the tokens of a text in full.
+
+    The copy is a separate object, so counting on the event loop never touches the one an engine
+    thread encodes with.
+    """
+    copy = Tokenizer.from_str(tokenizer.to_str())
+    copy.no_truncation()
+    copy.no_padding()
+    return copy

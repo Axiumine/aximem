@@ -14,6 +14,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from app.config.settings import settings
+from tests.token_limit_support import memory_with_tokens
 
 JSON_HEADERS = {"content-type": "application/json"}
 
@@ -300,10 +301,10 @@ class TestBlankSearchQuery:
         adapter.generate_embedding = spy
 
         try:
-            scored = await memory_repo.search_scored(
+            scored = (await memory_repo.search_scored(
                 user_id=uuid4(), query="   ", query_context="ctx", k=3,
                 importance_threshold=None, project=None, exclude_ids=None,
-            )
+            )).results
         finally:
             adapter.generate_embedding = original
 
@@ -320,3 +321,53 @@ class TestBlankSearchQuery:
 
         assert response.status_code == 200
         assert [m["id"] for m in response.json()["primary_memories"]] == [memory_id]
+
+
+class TestMemoryTokenLimit:
+    """A memory the search models cannot read in full is refused with its count, through REST and MCP, and nothing is stored."""
+
+    @staticmethod
+    def _over(tensorrt_embedder, tokens: int = 446) -> dict:
+        memory = memory_with_tokens(tensorrt_embedder, tokens)
+        return _payload(title=memory.title, content=memory.content, context=memory.context,
+                        keywords=memory.keywords, tags=memory.tags)
+
+    async def test_rest_create_refuses_a_memory_over_the_limit_with_its_count_and_stores_nothing(
+        self, http_client, tensorrt_embedder,
+    ):
+        response = await http_client.post("/api/v1/memories", json=self._over(tensorrt_embedder))
+
+        assert response.status_code == 400
+        assert response.json()["error"].startswith("This memory is 446 tokens, the limit is 445:")
+        assert "Split it into linked memories" in response.json()["error"]
+        assert await _total(http_client) == 0
+
+    async def test_rest_create_stores_a_memory_at_the_limit(self, http_client, tensorrt_embedder):
+        at_the_limit = self._over(tensorrt_embedder, 445)
+
+        memory_id = await _create(http_client, **at_the_limit)
+
+        assert (await http_client.get(f"/api/v1/memories/{memory_id}")).json()["content"] == at_the_limit["content"]
+
+    async def test_rest_update_refuses_a_text_over_the_limit_and_keeps_the_stored_memory(self, http_client, tensorrt_embedder):
+        at_the_limit = self._over(tensorrt_embedder, 445)
+        memory_id = await _create(http_client, **at_the_limit)
+
+        response = await http_client.put(
+            f"/api/v1/memories/{memory_id}", json={"content": at_the_limit["content"] + " ok"},
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"].startswith("This memory is 446 tokens, the limit is 445:")
+        stored = (await http_client.get(f"/api/v1/memories/{memory_id}")).json()
+        assert stored["content"] == at_the_limit["content"]
+
+    async def test_mcp_create_and_update_show_the_refusal_as_it_is_written(self, mcp_client, tensorrt_embedder):
+        with pytest.raises(ToolError, match=r"This memory is 446 tokens, the limit is 445: .*Split it into linked memories"):
+            await _call(mcp_client, "create_memory", self._over(tensorrt_embedder))
+
+        at_the_limit = self._over(tensorrt_embedder, 445)
+        created = await _call(mcp_client, "create_memory", at_the_limit)
+        with pytest.raises(ToolError, match="This memory is 446 tokens, the limit is 445"):
+            await _call(mcp_client, "update_memory",
+                        {"memory_id": created.data["id"], "content": at_the_limit["content"] + " ok"})

@@ -194,9 +194,9 @@ fails if the guard recorded anything.
 
 ### Qdrant for the tests
 
-Memories live in Qdrant, so the suites need a real server (version 1.19.0 or newer; the tests pin `qdrant/qdrant:v1.19.2`).
+Memories live in Qdrant, so the suites need a real server (version 1.20.0 or newer; the tests pin `qdrant/qdrant:v1.20.3`).
 `tests/qdrant_support.py` starts it through Docker on a random loopback port with an API key, once per pytest process, and
-removes the container at the end. The preflight pulls the image (`qdrant/qdrant:v1.19.2`) when it is not local; a run that
+removes the container at the end. The preflight pulls the image (`qdrant/qdrant:v1.20.3`) when it is not local; a run that
 cannot start it (no Docker, an unreachable registry) ends with exit code 2 and the cause, it never skips. `AXIMEM_TEST_QDRANT_URL` (with `AXIMEM_TEST_QDRANT_API_KEY`) points the suites at
 a server that already runs instead; the tests then work in collections under a prefix of their own and delete them afterwards.
 

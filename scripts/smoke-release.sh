@@ -59,7 +59,7 @@ TESTPYPI_FILES_HOST="test-files.pythonhosted.org"   # the only host the files of
 PYPI_HOST="pypi.org"                                # the same on PyPI
 PYPI_FILES_HOST="files.pythonhosted.org"            # the only host the files of PyPI are downloaded from
 NVIDIA_INDEX="https://pypi.nvidia.com"              # the one extra index of the install (the three TensorRT packages)
-QDRANT_IMAGE="qdrant/qdrant:v1.19.2"                # the Qdrant of the test suites
+QDRANT_IMAGE="qdrant/qdrant:v1.20.3"                # the Qdrant of the test suites
 CONTAINER_LABEL="aximem-wheelsmoke=1"                # on the container of this run, to find one that a killed run left
 PKG="aximem"
 HEALTH_TIMEOUT_S=300

@@ -16,10 +16,12 @@ from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID
 
+from app.config.settings import settings
 from app.exceptions import (
     AssociationNotFoundError,
     ConflictError,
     InvalidStateTransitionError,
+    MemoryTooLongError,
     NotFoundError,
 )
 from app.models.memory_models import Memory, MemoryCreate, MemoryUpdate
@@ -42,7 +44,8 @@ from app.repositories.qdrant.store import (
     claim_fields,
     equals,
 )
-from app.utils.embedding_helpers import build_embedding_text
+from app.utils.embedding_helpers import build_embedding_text, build_memory_text
+from app.utils.token_window import memory_token_limit
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +62,27 @@ def _conflict(memory_id: UUID) -> ConflictError:
 class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
     """Memory writes: create, update, obsolete and restore"""
 
+    def _ensure_fits(self, memory: MemoryCreate) -> None:
+        """Refuse a memory that has more tokens than the models read, so that every word of what is
+        stored can be found.
+
+        The embedder reads ``build_embedding_text`` and the reranker reads ``build_memory_text``
+        beside the query, each tokenized by the embedder's own tokenizer; the longer of the two is
+        counted against ``memory_token_limit(MEMORY_QUERY_RESERVED_TOKENS)``. An embedder whose
+        tokenizer the server does not hold (a remote provider) has no count, so only the character
+        limits of the request models apply to it.
+
+        Raises:
+            MemoryTooLongError: If the longer view has more tokens than the limit; nothing is
+                embedded or stored
+        """
+        if self.token_counter is None:
+            return
+        tokens = max(self.token_counter.count_tokens([build_embedding_text(memory), build_memory_text(memory)]))
+        limit = memory_token_limit(settings.MEMORY_QUERY_RESERVED_TOKENS)
+        if tokens > limit:
+            raise MemoryTooLongError(tokens, limit)
+
     async def create_memory(self, user_id: UUID, memory: MemoryCreate) -> Memory:
         """Create a new memory
 
@@ -67,15 +91,20 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
         generation by name, after the check that it holds vectors of this server's embedder; when the alias moves
         during the write, the point is written into the new live generation too.
 
-        With a ``key`` the memory is then settled: it becomes the live version of its key (``_settle_key``).
+        With a ``key`` the memory is then settled: it becomes the live version of its key
+        (``_settle_key``).
 
         Raises:
+            MemoryTooLongError: If the memory has more tokens than the models read (see
+                ``_ensure_fits``); nothing is stored
             EmbedderChangedError: If ``aximem re-embed`` switched the memories to another embedder while the server ran.
                 Raised before the write, nothing was stored; raised after it (the switch came during the write), the
                 memory is in the previous generation and may or may not have been carried over, which the text says
-            ConflictError: If the memory was stored but the earlier versions of its key could not all be retired
+            ConflictError: If the memory was stored but the earlier versions of its key could not
+                all be retired
         """
         scope = Scope.of(user_id)
+        self._ensure_fits(memory)
         vector = await self._generate_embeddings(build_embedding_text(memory_data=memory))
         point = NewPoint(
             id=uuid.uuid7(),
@@ -97,22 +126,27 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
         return await self._settle_key(user_id, created, memory.key)
 
     async def _settle_key(self, user_id: UUID, saved: Memory, key: str) -> Memory:
-        """Leave one live memory of ``key`` among the ones this tenant saved under it: the one with the greatest id.
+        """Leave one live memory of ``key`` among the ones this tenant saved under it: the one with
+        the greatest id.
 
-        Qdrant has no unique constraint, so the rule is kept after the insert, by every save: read all the live memories
-        of the key and its project (a complete scan, waiting for the replicas to agree), put them in id order (the ids
-        are time-ordered UUIDv7) and mark each one but the last obsolete, superseded by the next one. The memory that was
-        just saved is in the list, so a save that a concurrent save with a greater id overtook retires itself. A memory
-        that another save marked first is skipped; the marks are conditional writes (``mark_obsolete``), so two saves
-        that mark the same memory leave it marked once. Whatever order two saves finish in, the later settle sees both
-        memories and retires the smaller, so when all saves have settled one memory of the key is live and none is lost.
+        Qdrant has no unique constraint, so the rule is kept after the insert, by every save: read
+        all the live memories of the key and its project (a complete scan, waiting for the replicas
+        to agree), put them in id order (the ids are time-ordered UUIDv7) and mark each one but the
+        last obsolete, superseded by the next one. The memory that was just saved is in the list, so
+        a save that a concurrent save with a greater id overtook retires itself. A memory that
+        another save marked first is skipped; the marks are conditional writes (``mark_obsolete``),
+        so two saves that mark the same memory leave it marked once. Whatever order two saves finish
+        in, the later settle sees both memories and retires the smaller, so when all saves have
+        settled one memory of the key is live and none is lost.
 
         Returns:
-            The saved memory as it is stored now: obsolete, with ``superseded_by``, when a later save overtook it
+            The saved memory as it is stored now: obsolete, with ``superseded_by``, when a later
+            save overtook it
 
         Raises:
-            ConflictError: If a mark could not be applied or the replicas never agreed. The memory is stored; more than one
-                version stays live until the next save under the key settles it
+            ConflictError: If a mark could not be applied or the replicas never agreed. The memory
+                is stored; more than one version stays live until the next save under the key
+                settles it
         """
         scope = Scope.of(user_id)
         live = key_scope(key, saved.project).also(equals("is_obsolete", False))
@@ -135,8 +169,15 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
         writer is repeated from the new state, and a text that was embedded already is not embedded twice.
         After MAX_CAS_ATTEMPTS lost races the update fails with ConflictError and changes nothing.
 
+        An edit that changes the text the models read (title, content, context, keywords or tags) is
+        refused when the result has more tokens than they read (``MemoryTooLongError``); an edit of
+        anything else (importance, project) is not, so a memory stored before the limit existed can
+        still be edited.
+
         Raises:
             NotFoundError: If the memory does not exist for this tenant
+            MemoryTooLongError: If the edited text has more tokens than the models read; nothing is
+                changed
             ConflictError: If concurrent changes kept the write from being applied
             OutcomeUnknownError: If so many writes landed after this one that it cannot be told whether it applied
             EmbedderChangedError: If ``aximem re-embed`` switched the memories to another embedder while the server ran
@@ -178,6 +219,7 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
         vector = cast(list[float], current.vector)  # read with_vectors=True
         if after != before:
             if after not in embedded:
+                self._ensure_fits(memory_from_point(Point(memory_id, payload)))
                 embedded[after] = await self._generate_embeddings(after)
             vector = embedded[after]
 

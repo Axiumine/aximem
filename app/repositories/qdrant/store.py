@@ -16,6 +16,7 @@ read the point back), strong write ordering, and an explicit ``update_mode`` for
 """
 import asyncio
 import logging
+import math
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -178,6 +179,14 @@ def _point(record: Any) -> Point:
         vector=list(record.vector) if isinstance(record.vector, list) else None,
         score=float(getattr(record, "score", 0.0)),
     )
+
+
+def _cosine(left: list[float], right: list[float] | None) -> float:
+    """The cosine similarity of two vectors; 0.0 when the second is missing or has no length."""
+    if right is None:
+        return 0.0
+    norm = math.hypot(*left) * math.hypot(*right)
+    return math.sumprod(left, right) / norm if norm else 0.0
 
 
 class QdrantStore:
@@ -405,6 +414,64 @@ class QdrantStore:
             return list(response.points)
 
         return [_point(record) for record in await self._read(call)]
+
+    async def search_hybrid(
+        self,
+        scope: Scope,
+        collection: str,
+        *,
+        vector: list[float],
+        text: str,
+        fields: Sequence[str],
+        dense_weight: float,
+        where: Where | None = None,
+        limit: int,
+        leg_limit: int,
+    ) -> list[Point]:
+        """The ``limit`` best points of a dense leg and a keyword leg per field, fused by
+        reciprocal rank fusion, best first.
+
+        One request: each leg is a prefetch that returns its ``leg_limit`` best points (at least
+        ``limit``, or the fusion could come back short), and Qdrant fuses the legs by rank
+        (``RrfQuery``, each keyword leg weighing 1 and the dense leg ``dense_weight``, in Qdrant's
+        own weighted form of the fusion). A keyword leg ranks the points of one full-text index by
+        BM25 against the whole of ``text``, with the statistics of the tenant's own memories
+        (``idf.corpus`` is the tenant condition alone, so another tenant's vocabulary never weighs a
+        term). The filter, with the tenant in it, is given to every leg and to the fusion. The score
+        of a point is its cosine similarity to ``vector``, as ``search`` reports it, not the fusion
+        score, which has no fixed range: only the order is the fused one. Each field needs its
+        full-text index (``QdrantSchema`` makes them).
+        """
+        flt = scoped(scope, where)
+        corpus = scoped(scope)
+        legs = [
+            qm.Prefetch(
+                query=qm.TextQuery(text=text),
+                using=field,
+                filter=flt,
+                limit=leg_limit,
+                params=qm.SearchParams(idf=qm.IdfCorpusParams(corpus=corpus)),
+            )
+            for field in fields
+        ]
+        legs.append(qm.Prefetch(query=vector, filter=flt, limit=leg_limit))
+
+        async def call(client: AsyncQdrantClient) -> list[Any]:
+            response = await client.query_points(
+                collection,
+                prefetch=legs,
+                query=qm.RrfQuery(rrf=qm.Rrf(weights=[1.0] * len(fields) + [dense_weight])),
+                query_filter=flt,
+                limit=limit,
+                with_payload=True,
+                with_vectors=True,
+            )
+            return list(response.points)
+
+        return [
+            Point(found.id, found.payload, None, _cosine(vector, found.vector))
+            for found in (_point(record) for record in await self._read(call))
+        ]
 
     # ---- writes ------------------------------------------------------------------------------------
 

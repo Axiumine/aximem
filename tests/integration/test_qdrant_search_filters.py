@@ -34,7 +34,7 @@ async def search(repo, tenant, **overrides):
         "user_id": tenant, "query": TOPIC, "query_context": "key rotation", "k": 10,
         "importance_threshold": None, "project": None, "exclude_ids": None,
     }
-    return await repo.search_scored(**{**arguments, **overrides})
+    return (await repo.search_scored(**{**arguments, **overrides})).results
 
 
 async def test_the_importance_threshold_drops_what_is_below_it_and_keeps_what_is_at_it(memory_repository):

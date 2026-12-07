@@ -62,10 +62,10 @@ async def test_a_cluster_with_one_node_gone_keeps_serving_and_the_node_catches_u
     memories, total = await repo.list_memories(tenant, limit=10)
     assert total == 2
     assert {memory.id for memory in memories} == {before.id, during.id}
-    found = await repo.search_scored(
+    found = (await repo.search_scored(
         user_id=tenant, query="Content of cluster memory 1", query_context="failover", k=5,
         importance_threshold=None, project=None, exclude_ids=None,
-    )
+    )).results
     assert during.id in {memory.id for memory, _score in found}
 
     nodes_come_back.start_node(victim)

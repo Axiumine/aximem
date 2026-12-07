@@ -17,6 +17,7 @@ from app.middleware.auth import TokenCache
 from app.models.memory_models import (
     LinkedMemory,
     MemoryDetail,
+    MemoryQueryResult,
     MemoryScore,
     MemorySummary,
     ObsoleteMatch,
@@ -48,6 +49,7 @@ MemoryDetail.history_total
 MemorySummary.similarity
 MemoryScore.similarity
 MemoryScore.rerank_score
+MemoryQueryResult.query_cut
 ObsoleteMatch.similarity
 ReportStep.commands
 ReportStep.observed

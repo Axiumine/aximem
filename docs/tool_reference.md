@@ -146,7 +146,7 @@ Create an atomic memory with automatic linking to related memories.
 
 **Parameters:**
 - `title` (required): Short, searchable title (max 200 chars)
-- `content` (required): Memory content - ONE concept (max 2000 chars, ~300-400 words)
+- `content` (required): Memory content - ONE concept, about 1,200 characters of technical text (hard limit 2000 chars). A memory whose text the search models cannot read in full (more than 445 tokens, counted on the longer of the embedding text and the reranker's text) is refused with its count: split it into linked memories
 - `importance` (required): Importance score 1-10 (9-10 = foundational, 7-8 = patterns, 5-6 = context)
 - `context` (required): Why the memory matters (max 500 chars)
 - `keywords` (required): Search keywords (max 10, each max 100 chars)
@@ -249,8 +249,8 @@ memory = execute_aximem_tool(
 Semantic search across all memories with context-aware ranking.
 
 **Parameters:**
-- `query` (required): Natural language search query (must not be blank, at most `MEMORY_QUERY_MAX_LENGTH` = 2000 characters)
-- `query_context` (required): Why the search is being performed (at most `MEMORY_QUERY_CONTEXT_MAX_LENGTH` = 2000 characters)
+- `query` (required): A short phrase, under ~50 words (must not be blank, at most `MEMORY_QUERY_MAX_LENGTH` = 2000 characters; a longer query is cut, see `query_cut`)
+- `query_context` (required): One sentence on why the search is being performed (at most `MEMORY_QUERY_CONTEXT_MAX_LENGTH` = 2000 characters)
 - `k` (optional): Number of primary results (default: 3, maximum: 20)
 - `include_links` (optional): Include linked memories (default: true)
 - `max_links_per_primary` (optional): Linked memories per primary result (default: 5)
@@ -265,6 +265,9 @@ Semantic search across all memories with context-aware ranking.
 - `total_count`, `token_count`: How many memories (primary and linked) were returned and how many tokens they use
 - `truncated`: `true` when memories were dropped because of the token budget (`MEMORY_TOKEN_BUDGET`) or `MEMORY_MAX_MEMORIES`
 - `scores`: One `MemoryScore` per primary memory (`memory_id`, `similarity`, `rerank_score`), aligned by index with `primary_memories`. Primaries are importance-sorted after retrieval, so list position is not similarity rank.
+- `query_cut`: `null`, or how much of a query that was longer than the models read each step read, with a warning (see below)
+
+`query_cut` is `null` unless the query was longer than the models read, so a short query carries none. It is not an error: the query is answered, and the object says how much of it each step read, counted in tokens of the embedder's tokenizer: `query_tokens` (the query itself), `embedder_read` (vector search reads at most 510), `reranker_read` (the fewest tokens of the query that the reranker read in any of its pairs: it keeps what each memory leaves of 512 tokens, at least 64 beside a memory at the 445-token limit, and cuts the reason `query_context` before it cuts the query; `null` when nothing was reranked or the reranker is a remote service), `keyword_read` (the words keyword search read: all of them, it has no window; `null` when it is off) and a plain `warning`, for example "Your query is 700 tokens: vector search read the first 510, the reranker at least the first 64 and keyword search all 700 words. Use a short query (under ~50 words) and put the reason in query_context." It has nothing to do with `truncated`, which is about results. A query is counted only when the embedder is the local TensorRT model.
 
 **Example:**
 ```python
@@ -278,7 +281,7 @@ results = execute_aximem_tool(
         "k": 5
     }
 )
-# Returns: {"query": "...", "primary_memories": [...], "linked_memories": [...], "scores": [...], "total_count": 6, "token_count": 1480, "truncated": False}
+# Returns: {"query": "...", "primary_memories": [...], "linked_memories": [...], "scores": [...], "total_count": 6, "token_count": 1480, "truncated": False, "query_cut": None}
 ```
 
 ### `get_memory`
@@ -806,9 +809,9 @@ execute_aximem_tool(
 - **Link related memories** - Creates rich context for queries
 
 ### Long-form Knowledge
-- **Split detailed content (>400 words) into atomic memories** - ADRs, research and specifications become several memories, one concept each
+- **Split detailed content (more than about 1,200 characters of technical text) into atomic memories** - ADRs, research and specifications become several memories, one concept each
 - **Link the atoms to each other** - Use `link_memories` to preserve the connection between related pieces
-- **Keep code snippets short** - A memory holds ~2000 characters, so store the idea and point at the source file with `source_files`
+- **Keep code snippets short** - A memory holds about 1,200 characters of technical text, so store the idea and point at the source file with `source_files`
 
 ### Search & Retrieval
 - **Query early and often** - Check existing knowledge before creating duplicates

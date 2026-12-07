@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 
 _DISCOVER_CORE_SECTIONS = """\
 
-    **Memory Tools** - Atomic knowledge storage (<400 words per memory)
+    **Memory Tools** - Atomic knowledge storage (about 1,200 characters of technical text per memory)
     - create_memory: Store a single concept with auto-linking to similar memories (supports provenance tracking and a living-note key)
     - query_memory: Semantic search across memories (use query_context for better ranking)
     - get_memory: Retrieve memory by ID (with the versions of its key, if it has one)

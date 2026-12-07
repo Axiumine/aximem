@@ -156,6 +156,16 @@ def test_a_text_longer_than_512_tokens_is_truncated(tensorrt_embedder):
     assert also_truncated == pytest.approx(truncated, abs=1e-6)  # everything past 512 tokens is ignored
 
 
+def test_the_tokens_of_a_text_are_counted_in_full_without_the_special_tokens(tensorrt_embedder):
+    long_text = "database caching " * 600
+
+    counts = tensorrt_embedder.count_tokens([long_text, "", "db", "#2335 on db2"])
+
+    assert counts == [1800, 0, 1, 6]  # more than the 512 the model reads; "#2335 on db2" is "#", "233", "##5", "on", "db", "##2"
+    assert tensorrt_embedder.count_tokens([]) == []
+    assert len(tensorrt_embedder._tokenizer.encode(long_text).ids) == 512  # the engine's own tokenizer still cuts
+
+
 def test_the_shortest_possible_text_is_padded_into_the_profile(tensorrt_embedder):
     [vector] = tensorrt_embedder.embed(["."])
 

@@ -42,6 +42,7 @@
 - [CLI](#cli)
 - [Usage Examples](#usage-examples)
 - [How It Works](#how-it-works)
+- [Every word you save can be found](#every-word-you-save-can-be-found)
 - [Configuration](#configuration)
 - [Documentation](#documentation)
 - [Contributing](#contributing)
@@ -122,11 +123,13 @@ The Semantica column follows its own README and `pyproject.toml` on its main bra
 - Tenant isolation: a tenant reads and changes only its own memories, over MCP, REST and the CLI
 - Meta-tool discovery: only three tools are exposed to the client application to preserve the context window. The server also sends short instructions with its MCP `initialize` answer: when to look something up and how to save.
 - Living notes: `create_memory` takes an optional `key`. Saving again with the same project and key stores the new memory as the live one and marks the earlier one obsolete, so the history is kept, search returns only the latest, and two saves at the same moment never leave two live memories ([tool reference](docs/tool_reference.md#living-notes-key)).
-- One datastore: [Qdrant](https://qdrant.tech/) 1.19 or newer holds the memories, their links and their vectors, on a single node or on a cluster. No SQL database, no migrations. Every write waits for the server and is made conditional where two writers could meet, so concurrent updates never silently lose one another (a lost race answers 409).
+- One datastore: [Qdrant](https://qdrant.tech/) 1.20 or newer holds the memories, their links and their vectors, on a single node or on a cluster. No SQL database, no migrations. Every write waits for the server and is made conditional where two writers could meet, so concurrent updates never silently lose one another (a lost race answers 409).
 - Stores memories as vectors so they can be retrieved with natural-language queries from AI agents.
+- Hybrid search: a keyword leg (a Qdrant full-text index with BM25 scoring on the content) runs beside the vector search, the two are fused by reciprocal rank fusion, and the cross-encoder reranks the result. Exact tokens such as `#2335`, `db2` or `ADR-0042`, which a dense embedding blurs, are found as well as paraphrases. `LEXICAL_SEARCH_ENABLED=false` turns the keyword leg off; see [Search](docs/search.md).
 - Cross-encoder reranking to improve recall and precision of memory retrieval. It runs on an NVIDIA GPU with TensorRT 11 in strict fp32 and has no CPU path; see [GPU models](docs/gpu-models.md). A remote rerank service (`RERANKING_PROVIDER=HTTP`) or `RERANKING_ENABLED=false` runs without a GPU.
 - Standalone embeddings: the default `TensorRT` provider runs `BAAI/bge-small-en-v1.5` in this process on an NVIDIA GPU (strict fp32, CLS pooling, unit-length vectors) with no model service on the network. It has no CPU path; see [GPU models](docs/gpu-models.md). Other providers are explicit choices: the optional HTTP embeddings gateway (`EMBEDDING_PROVIDER=gateway`, nothing reads a `GATEWAY_*` setting unless it is selected), Azure, Google, OpenAI or Ollama. Switching providers or dimensions needs a re-embed, see [Embedding Migration](docs/embedding_migration.md)
 - Automatic linking of semantically similar memories, automating the creation of the knowledge graph.
+- No silent truncation: a memory that does not fit the models' 512-token window is refused, not cut, and the reranker shortens the query, never the memory.
 
 For the complete roadmap, see [Features Roadmap](docs/features_roadmap.md).
 
@@ -200,7 +203,7 @@ The environment needs Python 3.14. The first `aximem` release will be a release 
 Aximem runs directly on the host; there are no container images or compose files of its own. You need:
 
 - [uv](https://docs.astral.sh/uv/) (it installs the Python 3.14 the project pins in `.python-version`)
-- a Qdrant server of version 1.19.0 or newer (the tests run 1.19.2). The server checks the version of every node at start and refuses an older one
+- a Qdrant server of version 1.20.0 or newer (the tests run 1.20.3). The server checks the version of every node at start and refuses an older one
 
 ```bash
 git clone https://github.com/Axiumine/aximem.git
@@ -441,7 +444,7 @@ For complete documentation with extensive examples, see [Complete Tool Reference
 
 ### Atomic Memory Principle
 
-Inspired by Zettelkasten, each memory stores **one concept** in ~300-400 words:
+Inspired by Zettelkasten, each memory stores **one concept**, about 1,200 characters of technical text (the models that search read a fixed window of tokens, see below):
 - **Easily titled** – Forces clarity (200 char limit)
 - **Self-contained** – Understandable without external context
 - **Linkable** – Small units enable precise knowledge graphs
@@ -472,6 +475,20 @@ For vector search and optional cross-encoder reranking, see
 
 ---
 
+## Every word you save can be found
+
+**Every word you save can be found.** Small embedding and reranking models read a fixed window of tokens, 512 for the models Aximem runs, and silently ignore the rest. Technical notes are dense: on a real corpus of 294 agent notes we measured about 3 characters per token, so 2,000 characters already come to 650 to 810 tokens, and 168 of the 294 notes (57%) ran past the window. A memory server that accepts such a note stores all of it, but its end can never be found by meaning.
+
+Aximem never accepts a memory it cannot read in full. It counts each memory with the embedder's own tokenizer and refuses one that does not fit, naming the count, so the agent splits it into atomic, linked memories. The reranker always reads the whole memory: when a query and a memory do not fit the window together, the query is shortened, never the memory, and the response says how much of the query each step read. A query longer than the window is shortened, and the response says how much of it each step read.
+
+In numbers: the limit is 445 tokens, the 512-token window minus 64 tokens kept for the reranker's query (`MEMORY_QUERY_RESERVED_TOKENS`) minus the 3 special tokens of a query and memory pair. The count is taken on the longer of the two texts the models read (the embedder's text and the reranker's labelled text), and the 2,000-character limit of the content stays as a first, cheap check.
+
+The limit applies to `create_memory` and `update_memory` when the embedder is the local TensorRT model, whose tokenizer the server holds. A remote embeddings provider tokenizes on its own side, so only the character limits apply to it. An edit that leaves the text alone (importance, project) is not refused, so memories stored before the limit existed stay editable. `aximem import` and `re-embed` copy the memories they are given and do not check their size.
+
+A query is not refused, since it is the agent's question and not stored data: `query_memory` answers it, and adds `query_cut` (the query's tokens, how many the embedder read, the fewest the reranker read) and a plain warning, only when something was cut. Keep the query a short phrase, under about 50 words, and put the reason in `query_context`, one sentence.
+
+---
+
 ## Configuration
 
 **No configuration required** – Aximem uses sensible defaults out of the box.
@@ -479,11 +496,13 @@ For vector search and optional cross-encoder reranking, see
 ### Key Settings (Optional)
 
 - `MEMORY_TOKEN_BUDGET` – Max tokens for query results (default: `8000`)
+- `MEMORY_QUERY_RESERVED_TOKENS` – Tokens of the models' 512-token window kept for the reranker's query; a memory may have 512 minus this minus 3 tokens (default: `64`, so 445)
 - `EMBEDDING_PROVIDER` – `TensorRT` (default, in-process on the GPU), `Azure`, `Google`, `OpenAI`, `Ollama` or `gateway`
 - `EMBEDDING_MODEL` – For `TensorRT`, the Hugging Face repository of the ONNX model (default: `BAAI/bge-small-en-v1.5`)
 - `EMBEDDING_DIMENSIONS` – Vector width (default: `384`); checked against the model at startup (`TensorRT`) and against every reply of a remote provider
 - `RERANKING_ENABLED` – Rerank search results (default: `true`; needs an NVIDIA GPU unless `RERANKING_PROVIDER=HTTP`)
 - `RERANKING_PROVIDER` – `TensorRT` (default, local GPU) or `HTTP`
+- `LEXICAL_SEARCH_ENABLED`, `LEXICAL_SEARCH_FIELDS`, `LEXICAL_SEARCH_DENSE_WEIGHT` – The keyword leg of search, the memory fields it searches and how much the dense leg counts against it in the fusion (default: on, `["content"]`, `2.0`; a leg can also search `title`, `context` and `keywords`)
 - `MEMORY_NUM_AUTO_LINK` – Auto-link count (default: `3`, set `0` to disable)
 - `MEMORY_SIMILARITY_THRESHOLD` – Minimum cosine similarity for auto-links (default: `0.7`)
 - `SERVER_PORT` – HTTP server port (default: `8020`)

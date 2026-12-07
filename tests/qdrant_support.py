@@ -21,7 +21,7 @@ from urllib.parse import urlparse
 import httpx
 import pytest
 
-IMAGE = "qdrant/qdrant:v1.19.2"
+IMAGE = "qdrant/qdrant:v1.20.3"
 API_KEY = "aximem-test-api-key-0123456789abcdef"
 READY_TIMEOUT_SECONDS = 90
 PULL_TIMEOUT_SECONDS = 1800  # the image is about 150 MB, but a clean runner may sit behind a slow or rate-limited registry

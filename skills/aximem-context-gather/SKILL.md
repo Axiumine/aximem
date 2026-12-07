@@ -47,7 +47,7 @@ Done when: the angles are listed before any query runs.
 
 `query_memory` per angle — `query` and `query_context` are both required, and
 `query_context` should carry the task's intent (per `aximem-recall`: reads cross-project
-by default, identifiers verbatim, `truncated` handled). Track which angles hit and which
+by default, identifiers verbatim, short queries, `truncated` and `query_cut` handled). Track which angles hit and which
 came up dry.
 
 Done when: every angle has run and its outcome is recorded.

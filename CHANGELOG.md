@@ -49,7 +49,72 @@ without the mark, with the commit that landed it, in the commit that lands it.
   - The tool descriptions, the meta-tool catalogue, the server instructions, `skills/aximem-remember` and the tool and API references say
     how to use it.
 
+- **Hybrid search: a keyword leg beside the dense leg.** Dense embeddings blur exact tokens, so a note that names `#2335`, `db2`
+  or `ADR-0042` in the middle of a long text was not found by that token. `query_memory` now runs, in one Qdrant request, the
+  dense leg and a keyword leg per field of the new setting `LEXICAL_SEARCH_FIELDS` (default `content`; `title`, `context` and
+  `keywords` can be added): a Qdrant full-text index with BM25 scoring and the `word` tokenizer (so `#2335` is found by `2335`, and
+  `db2` stays one term). Qdrant fuses the legs by reciprocal rank fusion, the dense leg weighing twice a keyword leg
+  (`LEXICAL_SEARCH_DENSE_WEIGHT`, Qdrant's own `weights`), and the cross-encoder reranks the result, as before. Every leg
+  and the fusion carry the one filter (tenant, active, importance, project, excluded ids), and the keyword legs weigh terms with
+  the statistics of the tenant's own memories (`idf.corpus`). Each leg returns `DENSE_SEARCH_CANDIDATES` memories (at least `k`);
+  with reranking the fusion returns the same number, so the work of the reranker is unchanged. `similarity` of a result stays the
+  cosine similarity to the query (the fusion score has no fixed range); only the order before the reranker is the fused one, so
+  with the keyword leg on the similarities no longer fall from the first result to the last (they did by the vector alone).
+  Automatic linking and the obsolete-memory warning stay dense-only. `LEXICAL_SEARCH_ENABLED=false` goes back to the dense leg and the
+  reranker without touching any data (the setting is `true` by default).
+  - The full-text indexes are added to the live collection at start (`QdrantSchema`), built from the stored payload: no new
+    collection generation, no re-embedding, no change to any write path, and servers of the old and new versions can run together
+    while the indexes are made. A start refuses a text index that has no BM25 scoring or another tokenizer (a Qdrant older than
+    1.20.0 accepts the parameter and drops it, then refuses the first text query), naming the index to drop.
+  - `query_cut` gets `keyword_read` (the words keyword search read: all of them, it has no window; `null` when the leg is off), and the
+    warning names it. Nothing about keyword search can make a query count as cut.
+  - On the real embedder, on 40 short notes about issues and one long note that names `#2335` and `db77` once, the dense top twenty
+    holds none of the long note and the hybrid top five does (`tests/integration/test_qdrant_hybrid_search.py`).
+  - Evaluation (60 queries on 684 real agent notes, final ranking of the repository search with the reranker; the notes and the
+    queries are private and stay outside the repository): against dense plus reranker, the default (one keyword leg on the content,
+    dense weight 2) raises recall@5 / MRR@10 from 0.26 / 0.17 to 0.79 / 0.54 on 30 identifier queries (issue numbers, hosts,
+    branches, ports, ADR ids, hashes), from 0.48 / 0.48 to 0.48 / 0.65 on 10 queries that mix an identifier with intent words, and from
+    0.43 / 0.62 to 0.45 / 0.69 on 20 paraphrase queries (unchanged within noise); the candidates the reranker sees hold 87% of the
+    relevant notes against 48%. The Qdrant call takes about 1.4 ms longer, and no hit belongs to another tenant. Equal weights and a
+    keyword leg on the title or the keywords gained more on identifiers but lost a few paraphrase queries, more than the decision
+    record's rule allows (recall@5 down by more than 0.03), so the default was chosen on 20 of the queries and the other 40 report it.
+- **`query_memory` tells the agent when its query was cut.** The embedder reads at most 510 tokens of a query, and the
+  reranker reads the query beside each memory inside 512 tokens, so a long query was cut without a word. The response now has
+  `query_cut` (a new field, `null` when nothing was cut, unrelated to `truncated`, which still means results dropped by the
+  token budget): `query_tokens`, `embedder_read`, `reranker_read` (the fewest tokens of the query that the reranker read in any of
+  its pairs, 64 beside a memory at the 445-token limit; `null` when nothing was reranked or the reranker is a remote service) and a
+  plain `warning` ("Your query is 700 tokens: vector search read the first 510 and the reranker at least the first 64. Use a short
+  query (under ~50 words) and put the reason in query_context."). The query is accepted and answered, not refused: a cut query
+  still finds useful memories, and the agent decides whether to ask again. The reason `query_context` is cut before the query
+  and is not reported. Counts are taken with the embedder's tokenizer, so a remote embeddings provider reports none. The tool
+  descriptions say that `query` is a short phrase under ~50 words and `query_context` one sentence on why.
+  - `MemoryRepository.search_scored` returns a `ScoredSearch` (the scored memories and a `QueryReading`) instead of a bare
+    list, and the local reranker has `tokens_read` (how many tokens of the query a pair keeps).
+
 ### Changed
+
+- **Breaking: Aximem needs Qdrant 1.20.0 or newer** (was 1.19.0): the BM25 scoring of a full-text index, which the keyword leg
+  needs, arrived in 1.20.0. The start refuses an older node as before (`Qdrant 1.19.2 at <url> is too old: version 1.20.0 or later
+  is required`), the test suites run `qdrant/qdrant:v1.20.3`, and `scripts/smoke-release.sh` uses the same image. A shared cluster
+  moves one minor version at a time (1.18, 1.19, then 1.20), one node at a time, with a snapshot first.
+- **A memory that does not fit the models' window is refused instead of being cut.** The embedder and the reranker read at most
+  512 tokens and dropped the rest without a word, so the end of a long note could never be found by meaning (on a real corpus of
+  294 agent notes, which run at about 3 characters per token, 168 went past the window). `create_memory` and `update_memory` now
+  count the memory with the embedder's own tokenizer on the longer of the two texts the models read (the embedding text and the
+  reranker's labelled text) and refuse one over **445 tokens** (512, minus `MEMORY_QUERY_RESERVED_TOKENS` = 64 kept for the
+  reranker's query, minus the 3 special tokens of a pair) with `This memory is N tokens, the limit is M: ... Split it into linked
+  memories` (a `MemoryTooLongError`, a `ValueError` that MCP clients are shown as written, and a 400 on REST). Nothing is embedded
+  or stored. The 2,000-character limit stays as a first, cheap check, and the tool descriptions say about 1,200 characters of
+  technical text instead of "max ~400 words". What does not change: an edit that leaves the text alone (importance, project) is not
+  refused, so a memory stored before the limit stays editable; `aximem import` and `re-embed` do not check the size; with a remote
+  embeddings provider (the server holds no tokenizer for it) only the character limits apply. New setting
+  `MEMORY_QUERY_RESERVED_TOKENS` (default 64, 0 to 508).
+  - **The reranker shortens the query, never the memory.** The pair is truncated on the query side only (the tokenizer's
+    `only_first` strategy, which cut the longer side, usually the memory, until now). A memory of more than 508 tokens, which can
+    only be one stored before the limit, leaves no room for a query token: such a pair is cut the way it always was, so a search
+    never fails on it.
+  - `TensorRTEmbeddingsAdapter.count_tokens` counts with a copy of the model's tokenizer that does not truncate (the `TokenCounting`
+    protocol); the README has a section "Every word you save can be found"; `docs/gpu-models.md` documents the limit.
 
 - **Breaking: the product is renamed from Axmem to Aximem** (owner decision 2026-12-05, with the GitHub repository, now
   `Axiumine/aximem`). The rename is hard: there are no aliases, no deprecation period and no fallback for names, and the old

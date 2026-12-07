@@ -68,9 +68,11 @@ class QdrantMemoryReadMixin(QdrantMemoryBase):
         return (await self._memories(scope, points))[0]
 
     async def key_history(self, user_id: UUID, memory: Memory) -> tuple[list[KeyVersion], int]:
-        """The versions saved under the project and key of ``memory``, oldest first, and how many the key has in all.
+        """The versions saved under the project and key of ``memory``, oldest first, and how many
+        the key has in all.
 
-        Live and obsolete versions are listed, at most the ``KEY_HISTORY_LIMIT`` newest. Empty for a memory without a key.
+        Live and obsolete versions are listed, at most the ``KEY_HISTORY_LIMIT`` newest. Empty for a
+        memory without a key.
         """
         if memory.key is None:
             return [], 0

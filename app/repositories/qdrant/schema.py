@@ -33,7 +33,8 @@ _CONFLICT_STATUS = 409
 # unindexed field, and a condition on a value of the wrong type silently matches nothing, so every field a
 # filter names has an index and is always written with its exact type.
 TENANT_INDEX = qm.KeywordIndexParams(type=qm.KeywordIndexType.KEYWORD, is_tenant=True)
-MEMORY_INDEXES: dict[str, qm.KeywordIndexParams | qm.PayloadSchemaType] = {
+IndexSpec = qm.KeywordIndexParams | qm.TextIndexParams | qm.PayloadSchemaType
+MEMORY_INDEXES: dict[str, IndexSpec] = {
     "tenant_id": TENANT_INDEX,
     "project": qm.PayloadSchemaType.KEYWORD,
     "key": qm.PayloadSchemaType.KEYWORD,
@@ -44,11 +45,38 @@ MEMORY_INDEXES: dict[str, qm.KeywordIndexParams | qm.PayloadSchemaType] = {
     "created_at": qm.PayloadSchemaType.DATETIME,
     "updated_at": qm.PayloadSchemaType.DATETIME,
 }
-LINK_INDEXES: dict[str, qm.KeywordIndexParams | qm.PayloadSchemaType] = {
+LINK_INDEXES: dict[str, IndexSpec] = {
     "tenant_id": TENANT_INDEX,
     "a": qm.PayloadSchemaType.KEYWORD,
     "b": qm.PayloadSchemaType.KEYWORD,
 }
+
+
+def lexical_index() -> qm.TextIndexParams:
+    """The full-text index of a field the keyword leg searches: the ``word`` tokenizer and BM25
+    scoring.
+
+    ``word`` splits on anything that is not a letter or a digit, so ``#2335`` is found by ``2335``,
+    ``db2`` stays one term and ``ADR-0042`` is ``adr`` and ``0042``. The ``multilingual`` tokenizer
+    is not used: it drops numbers. Stemming and stop words stay off, since the text is technical and
+    holds identifiers. BM25 scoring (Qdrant 1.20.0) ranks by term frequency and length with the
+    statistics of the data; a 1.19 server accepts the parameter and drops it, which ``_verify``
+    catches.
+    """
+    return qm.TextIndexParams(
+        type=qm.TextIndexType.TEXT,
+        tokenizer=qm.TokenizerType.WORD,
+        scoring=qm.TextScoringParams(type=qm.TextScoringType.BM25),
+    )
+
+
+def memory_indexes() -> dict[str, IndexSpec]:
+    """The payload indexes of a memory collection: those the filters need, and a full-text index
+    for each field of the keyword leg."""
+    if not settings.LEXICAL_SEARCH_ENABLED:
+        return dict(MEMORY_INDEXES)
+    return {**MEMORY_INDEXES, **{field: lexical_index() for field in settings.LEXICAL_SEARCH_FIELDS}}
+
 
 # The metadata key under which a memory generation records what produced its vectors
 EMBEDDER_KEY = "aximem_embedder"
@@ -146,10 +174,56 @@ def _index_type(schema: qm.PayloadIndexInfo) -> str:
     return str(schema.data_type.value)
 
 
-def _expected_index_type(spec: qm.KeywordIndexParams | qm.PayloadSchemaType) -> str:
+def _expected_index_type(spec: IndexSpec) -> str:
     if isinstance(spec, qm.KeywordIndexParams):
         return str(qm.PayloadSchemaType.KEYWORD.value)
+    if isinstance(spec, qm.TextIndexParams):
+        return str(qm.PayloadSchemaType.TEXT.value)
     return str(spec.value)
+
+
+def _lexical_index_problem(existing: qm.PayloadIndexInfo, spec: qm.TextIndexParams) -> str | None:
+    """How a full-text index that exists differs from ``spec`` in what the keyword leg depends on,
+    or None.
+
+    A server older than 1.20.0 answers 200 to an index request that names BM25 scoring and silently
+    leaves the parameter out, and then refuses the first text query; an index made with another
+    tokenizer finds other terms than the leg expects.
+    """
+    params = existing.params  # None for a text index made with no parameters
+    if (
+        not isinstance(params, qm.TextIndexParams)
+        or not isinstance(params.scoring, qm.TextScoringParams)
+        or params.scoring.type != qm.TextScoringType.BM25
+    ):
+        return "has no BM25 scoring (a server older than 1.20.0 accepts the parameter and drops it)"
+    if params.tokenizer != spec.tokenizer:
+        found = params.tokenizer.value if params.tokenizer else "default"
+        wanted = spec.tokenizer.value if spec.tokenizer else "default"
+        return f"uses the {found} tokenizer but {wanted} is required"
+    return None
+
+
+def _require_index_as_specified(collection: str, field: str, existing: qm.PayloadIndexInfo | None, spec: IndexSpec) -> None:
+    """Raise ``QdrantStartupError`` when the payload index of ``field`` exists and is not what
+    ``spec`` asks for.
+
+    An index that does not exist is not a problem here: ``_ensure_indexes`` makes it.
+    """
+    if existing is None:
+        return
+    if _index_type(existing) != _expected_index_type(spec):
+        raise QdrantStartupError(
+            f"Qdrant collection {collection}: the payload index of {field} is {_index_type(existing)} "
+            f"but {_expected_index_type(spec)} is required",
+        )
+    problem = _lexical_index_problem(existing, spec) if isinstance(spec, qm.TextIndexParams) else None
+    if problem is not None:
+        raise QdrantStartupError(
+            f"Qdrant collection {collection}: the full-text index of {field} {problem}. Drop that payload index "
+            "(DELETE /collections/<name>/index/<field>) and restart: it is created again with the "
+            "right parameters",
+        )
 
 
 class QdrantSchema:
@@ -222,7 +296,7 @@ class QdrantSchema:
             client,
             generation,
             vector_size=None if replacing else self.dimensions,
-            indexes=MEMORY_INDEXES,
+            indexes=memory_indexes(),
             layout=not replacing,
         )
         if not replacing:
@@ -422,7 +496,7 @@ class QdrantSchema:
             metadata={EMBEDDER_KEY: embedder_identity(self.dimensions)},
         )
         try:
-            await self._ensure_indexes(client, name, MEMORY_INDEXES)
+            await self._ensure_indexes(client, name, memory_indexes())
         except BaseException:
             # A generation without its indexes is never used, and every failed start would leave another behind
             with contextlib.suppress(Exception):
@@ -457,7 +531,7 @@ class QdrantSchema:
     async def _ensure_indexes(
         client: AsyncQdrantClient,
         name: str,
-        indexes: dict[str, qm.KeywordIndexParams | qm.PayloadSchemaType],
+        indexes: dict[str, IndexSpec],
     ) -> None:
         info = await client.get_collection(name)
         for field, spec in indexes.items():
@@ -469,7 +543,7 @@ class QdrantSchema:
         client: AsyncQdrantClient,
         name: str,
         vector_size: int | None,
-        indexes: dict[str, qm.KeywordIndexParams | qm.PayloadSchemaType],
+        indexes: dict[str, IndexSpec],
         layout: bool = True,
     ) -> None:
         """Raise ``QdrantStartupError`` when the collection differs from the settings in a way that cannot be changed.
@@ -497,10 +571,5 @@ class QdrantSchema:
                 "collection in it.",
             )
         for field, spec in indexes.items():
-            existing = info.payload_schema.get(field)
-            if existing is not None and _index_type(existing) != _expected_index_type(spec):
-                raise QdrantStartupError(
-                    f"Qdrant collection {name}: the payload index of {field} is {_index_type(existing)} "
-                    f"but {_expected_index_type(spec)} is required",
-                )
+            _require_index_as_specified(name, field, info.payload_schema.get(field), spec)
         await self._ensure_indexes(client, name, indexes)
