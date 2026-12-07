@@ -3,9 +3,9 @@
 
 """VEX gate: the OpenVEX document is well formed, and every accepted finding is explained in it.
 
-``security/axmem.openvex.json`` is an OpenVEX v0.2.0 document (https://github.com/openvex/spec)
-for the product ``pkg:pypi/axmem``. It holds a statement only for a vulnerability in a component
-that a person decided does not affect Axmem; it is empty until there is one. The gate checks,
+``security/aximem.openvex.json`` is an OpenVEX v0.2.0 document (https://github.com/openvex/spec)
+for the product ``pkg:pypi/aximem``. It holds a statement only for a vulnerability in a component
+that a person decided does not affect Aximem; it is empty until there is one. The gate checks,
 with the standard library:
 
 * the shape of the document and of each statement: the fields it needs, the values of ``status``
@@ -21,7 +21,7 @@ with the standard library:
 
 The gate checks the file as it is. That ``version`` and ``last_updated`` of the document were
 raised when a statement changed is checked in review (docs/quality-gates.md, "Vulnerabilities
-that do not affect Axmem"); the gate only holds the dates to each other.
+that do not affect Aximem"); the gate only holds the dates to each other.
 """
 
 from __future__ import annotations
@@ -34,9 +34,9 @@ from pathlib import Path
 from . import suppressions
 from .core import ROOT, Ctx, Skip
 
-VEX_FILE = "security/axmem.openvex.json"
+VEX_FILE = "security/aximem.openvex.json"
 CONTEXT = "https://openvex.dev/ns/v0.2.0"
-PRODUCT = "pkg:pypi/axmem"
+PRODUCT = "pkg:pypi/aximem"
 STATUSES = frozenset({"not_affected", "affected", "fixed", "under_investigation"})
 JUSTIFICATIONS = frozenset({
     "component_not_present",
@@ -141,7 +141,7 @@ def _product(where: str, product: object, *, with_components: bool) -> list[str]
 
 
 def _products(where: str, products: object, *, with_components: bool) -> list[str]:
-    """The product is Axmem; a statement about a dependency names it in ``subcomponents``."""
+    """The product is Aximem; a statement about a dependency names it in ``subcomponents``."""
     if not isinstance(products, list) or not products:
         return [f"{where}: products is not a list with at least one product"]
     return [

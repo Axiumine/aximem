@@ -22,7 +22,7 @@ from app.repositories.qdrant.backup import MANIFEST, QdrantBackupAdapter
 from app.repositories.qdrant.client import SNAPSHOT_TIMEOUT_SECONDS
 from app.repositories.qdrant.schema import CollectionNames
 
-NAMES = CollectionNames("axmem")
+NAMES = CollectionNames("aximem")
 MEMORIES = f"{NAMES.live}_20260101t000000abcd"
 SNAPSHOT = b"snapshot bytes"
 
@@ -102,7 +102,7 @@ def _entries(nodes: int, memories: str = MEMORIES) -> list[dict]:
 
 
 def _backup(tmp_path, manifest, *, nodes=1):
-    backup = tmp_path / "axmem-backup-test"
+    backup = tmp_path / "aximem-backup-test"
     backup.mkdir()
     for node in range(1, nodes + 1):
         for role in ("memories", "links"):
@@ -166,7 +166,7 @@ async def test_the_reason_qdrant_gives_for_a_refusal_is_cut_to_a_line(tmp_path):
         ('{"files": ["node1-links.snapshot"]}', "does not name its node"),
         ('{"files": [{"role": "links"}]}', "does not name its node"),
         ('{"files": [{"node": true, "role": "links"}]}', "does not name its node"),
-        ('{"files": [{"node": 1, "role": "links", "collection": "axmem_links", "file": 7, "sha256": "x"}]}', "lacks its role"),
+        ('{"files": [{"node": 1, "role": "links", "collection": "aximem_links", "file": 7, "sha256": "x"}]}', "lacks its role"),
         ('{"files": []}', "exactly one memories and one links"),
     ],
 )
@@ -285,7 +285,7 @@ async def test_a_node_that_will_not_report_its_replicas_stops_the_restore(tmp_pa
     backup = _backup(tmp_path, {"files": _entries(1)})
 
     with pytest.raises(
-        OperatorCommandError, match=r"Qdrant at http://node-1 would not report the replicas of axmem_memories_\w+: HTTP 500",
+        OperatorCommandError, match=r"Qdrant at http://node-1 would not report the replicas of aximem_memories_\w+: HTTP 500",
     ):
         await _adapter(pool).restore_backup(backup)
 
@@ -529,12 +529,12 @@ async def test_a_manifest_that_names_a_file_outside_the_set_is_refused_before_an
     ("role", "collection"),
     [
         ("links", "other_links"),
-        ("links", "axmem_memories"),
+        ("links", "aximem_memories"),
         ("memories", "other_memories_20260101t000000abcd"),
         ("memories", NAMES.live),  # the live alias itself, which must never be a restore target
         ("memories", f"{MEMORIES}-extra"),
         ("memories", f"{NAMES.live}_20260101t000000abcd/../x"),
-        ("tokens", "axmem_tokens"),
+        ("tokens", "aximem_tokens"),
     ],
 )
 async def test_a_manifest_that_names_a_collection_of_another_deployment_is_refused(tmp_path, role, collection):

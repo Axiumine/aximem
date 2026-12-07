@@ -120,10 +120,10 @@ def test_the_errors_are_asked_for_without_the_input_the_context_and_the_document
 
 
 def test_a_settings_file_that_cannot_be_read_is_named_with_the_reason_and_the_file():
-    refused = PermissionError(errno.EACCES, os.strerror(errno.EACCES), "/home/ops/.config/axmem/.env")
+    refused = PermissionError(errno.EACCES, os.strerror(errno.EACCES), "/home/ops/.config/aximem/.env")
 
     assert describe_settings_failure(refused) == (
-        "a settings file cannot be read: Permission denied (/home/ops/.config/axmem/.env)"
+        "a settings file cannot be read: Permission denied (/home/ops/.config/aximem/.env)"
     )
 
 

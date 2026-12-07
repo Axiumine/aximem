@@ -43,7 +43,7 @@ def test_a_node_address_that_is_not_http_stops_start_up(monkeypatch, url, messag
         build(monkeypatch, QDRANT_URL=url)
 
 
-@pytest.mark.parametrize("prefix", ["axmem", "Axmem-2_test", "9lives", "a" * 64])
+@pytest.mark.parametrize("prefix", ["aximem", "Aximem-2_test", "9lives", "a" * 64])
 def test_a_collection_prefix_of_letters_digits_underscores_and_hyphens_is_accepted(monkeypatch, prefix):
     assert prefix == build(monkeypatch, QDRANT_COLLECTION_PREFIX=prefix).QDRANT_COLLECTION_PREFIX
 

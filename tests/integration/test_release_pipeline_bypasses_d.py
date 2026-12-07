@@ -175,7 +175,7 @@ class TestPyPIChangingAfterTheGuard:
     def test_other_bytes_that_appear_on_pypi_after_the_guard_make_the_version_spent(
         self, world: World,
     ) -> None:
-        sdist = world.state / "pypi" / f"axmem-{VERSION}.tar.gz"
+        sdist = world.state / "pypi" / f"aximem-{VERSION}.tar.gz"
         # the first look at the publish.yml runs is the one right after the guard
         hook = f"printf somebody-else > '{sdist}'"
         world.configure(
@@ -288,7 +288,7 @@ class TestAStopThatAReRunPicksUp:
     ) -> None:
         world.configure(
             publish_runs=["queued", "failure"],
-            run_log=["Uploading axmem-0.2.0.tar.gz", "ERROR File already exists ('axmem-0.2.0.tar.gz')"],
+            run_log=["Uploading aximem-0.2.0.tar.gz", "ERROR File already exists ('aximem-0.2.0.tar.gz')"],
         )
         done = world.release(VERSION)
         assert done.returncode != 0

@@ -12,7 +12,7 @@ from typing import Any, Protocol
 
 
 class ToolExecutor(Protocol):
-    """Executes Axmem registry tools and exposes their discovery metadata."""
+    """Executes Aximem registry tools and exposes their discovery metadata."""
 
     async def execute(self, tool_name: str, arguments: dict[str, Any]) -> Any:
         ...

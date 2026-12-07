@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""One line that says which service failed and what to check, for the failures of the services Axmem talks to.
+"""One line that says which service failed and what to check, for the failures of the services Aximem talks to.
 
 ``operator_failure`` (``app/bootstrap.py``) turns an error that an operator can fix into the line a terminal shows.
 Qdrant's own client errors are described next to the client (``describe_failure``); this module covers the rest:
@@ -29,7 +29,7 @@ _DEFAULT_PORTS = {"http": 80, "https": 443}
 
 @dataclass(frozen=True)
 class _Service:
-    """A server that Axmem sends HTTP requests to, and where its address and credential are configured."""
+    """A server that Aximem sends HTTP requests to, and where its address and credential are configured."""
 
     name: str  # how a message begins
     urls: tuple[str, ...]
@@ -115,7 +115,7 @@ class _Provider:
 
     name: str
     credential_setting: str  # empty when the provider takes no key
-    endpoint_setting: str  # where its address is configured; empty when Axmem has no such setting (Google)
+    endpoint_setting: str  # where its address is configured; empty when Aximem has no such setting (Google)
     model_setting: str
 
     def check_address(self) -> str:

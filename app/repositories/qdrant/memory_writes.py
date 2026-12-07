@@ -63,7 +63,7 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
         during the write, the point is written into the new live generation too.
 
         Raises:
-            EmbedderChangedError: If ``axmem re-embed`` switched the memories to another embedder while the server ran.
+            EmbedderChangedError: If ``aximem re-embed`` switched the memories to another embedder while the server ran.
                 Raised before the write, nothing was stored; raised after it (the switch came during the write), the
                 memory is in the previous generation and may or may not have been carried over, which the text says
         """
@@ -95,7 +95,7 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
             NotFoundError: If the memory does not exist for this tenant
             ConflictError: If concurrent changes kept the write from being applied
             OutcomeUnknownError: If so many writes landed after this one that it cannot be told whether it applied
-            EmbedderChangedError: If ``axmem re-embed`` switched the memories to another embedder while the server ran
+            EmbedderChangedError: If ``aximem re-embed`` switched the memories to another embedder while the server ran
                 (an edit that had landed in the previous generation says that it may or may not have been carried over)
         """
         scope = Scope.of(user_id)

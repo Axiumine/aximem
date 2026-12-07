@@ -201,7 +201,7 @@ def run_dist_check(dist: str) -> int:
     if problems:
         print(package.HEADER + "\n".join(problems), file=sys.stderr)
         return 1
-    print(f"OK: {dist} holds the wheel and the sdist of Axmem's source, and nothing else")
+    print(f"OK: {dist} holds the wheel and the sdist of Aximem's source, and nothing else")
     return 0
 
 

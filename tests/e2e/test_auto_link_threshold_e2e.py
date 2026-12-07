@@ -56,11 +56,11 @@ async def test_rebuild_embeddings_respects_similarity_cutoff(mcp_client, embeddi
     monkeypatch.setattr(settings, "MEMORY_NUM_AUTO_LINK", 3)
 
     # Act: rebuild the anchor through the public tool.
-    rebuilt = await mcp_client.call_tool("execute_axmem_tool", {
+    rebuilt = await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": "rebuild_embeddings",
         "arguments": {"memory_ids": [anchor.data["id"]]},
     })
-    fetched = await mcp_client.call_tool("execute_axmem_tool", {
+    fetched = await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": "get_memory",
         "arguments": {"memory_id": anchor.data["id"]},
     })
@@ -92,7 +92,7 @@ async def test_create_memory_succeeds_without_links_when_the_linking_after_the_i
     assert related.data["linked_memory_ids"] == []
     assert "Automatic linking failed after memory" in caplog.text
     assert related.data["id"] in caplog.text
-    stored = await mcp_client.call_tool("execute_axmem_tool", {
+    stored = await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": "get_recent_memories", "arguments": {},
     })
     assert related.data["id"] in {memory["id"] for memory in stored.data["memories"]}

@@ -6,17 +6,17 @@ root — single-file and surface-neutral (MCP and CLI).
 
 | Was here | Now covered by |
 |----------|----------------|
-| `using-axmem-memory` | `axmem-remember`, `axmem-recall` |
-| `curating-memories` | folded into `axmem-remember` |
-| `exploring-knowledge-graph` | `axmem-explore` |
+| `using-aximem-memory` | `aximem-remember`, `aximem-recall` |
+| `curating-memories` | folded into `aximem-remember` |
+| `exploring-knowledge-graph` | `aximem-explore` |
 
 See [`skills/README.md`](../../../skills/README.md) for the full catalog. Install for
 OpenCode by copying from the canonical set:
 
 ```bash
 # Global installation
-cp -r skills/axmem-* ~/.config/opencode/skill/
+cp -r skills/aximem-* ~/.config/opencode/skill/
 
 # Or project-specific
-cp -r skills/axmem-* .opencode/skill/
+cp -r skills/aximem-* .opencode/skill/
 ```

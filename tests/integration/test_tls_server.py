@@ -6,7 +6,7 @@
 A certificate authority and a server certificate are made for the test (``tests/tls_support.py``). The server is the
 real app with the middleware of ``main._http_middleware`` and the options of ``uvicorn_tls_options``, served by
 uvicorn on a loopback port, and the clients are ``httpx`` and ``ssl`` sockets that verify the certificate against the
-authority. The last section runs the client of the ``axmem`` CLI (``RemoteExecutor``, which drives ``fastmcp.Client``) against
+authority. The last section runs the client of the ``aximem`` CLI (``RemoteExecutor``, which drives ``fastmcp.Client``) against
 a TLS server to show that it verifies the certificate too. ``test_tls_settings.py`` covers the refusals; the end-to-end test
 starts the real ``serve`` command.
 """
@@ -101,7 +101,7 @@ def test_a_client_that_trusts_the_authority_gets_the_answer_over_tls(serve, file
 def test_strict_transport_security_is_sent_over_tls_to_a_host_that_is_not_loopback(serve, files):
     with serve(files) as server:
         context = files.client_context()
-        named = httpx.get(f"https://127.0.0.1:{server.port}/", headers={"Host": "axmem.example"}, verify=context, timeout=10)
+        named = httpx.get(f"https://127.0.0.1:{server.port}/", headers={"Host": "aximem.example"}, verify=context, timeout=10)
         local = httpx.get(f"https://localhost:{server.port}/", verify=context, timeout=10)
 
     assert named.headers[HSTS] == "max-age=31536000"
@@ -110,7 +110,7 @@ def test_strict_transport_security_is_sent_over_tls_to_a_host_that_is_not_loopba
 
 def test_a_plain_http_server_never_sends_strict_transport_security(serve):
     with serve() as server:
-        response = httpx.get(f"http://127.0.0.1:{server.port}/", headers={"Host": "axmem.example"}, timeout=10)
+        response = httpx.get(f"http://127.0.0.1:{server.port}/", headers={"Host": "aximem.example"}, timeout=10)
 
     assert response.status_code == 200
     assert HSTS not in response.headers
@@ -204,7 +204,7 @@ def serving_mcp(tls: TlsFiles, monkeypatch) -> Iterator[RunningServer]:
     lifespan is on, because the streamable HTTP transport of FastMCP starts its session manager there.
     """
     stand_in = FastMCP("tls-stand-in")
-    stand_in.tool(lambda: STAND_IN_TOOLS, name="discover_axmem_tools")
+    stand_in.tool(lambda: STAND_IN_TOOLS, name="discover_aximem_tools")
     monkeypatch.setattr(settings, "SERVER_SSL_CERTFILE", str(tls.certificate))
     monkeypatch.setattr(settings, "SERVER_SSL_KEYFILE", str(tls.private_key))
     monkeypatch.setattr(settings, "SERVER_SSL_KEYFILE_PASSWORD", SecretStr(""))

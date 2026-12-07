@@ -50,7 +50,10 @@ LINK_INDEXES: dict[str, qm.KeywordIndexParams | qm.PayloadSchemaType] = {
 }
 
 # The metadata key under which a memory generation records what produced its vectors
-EMBEDDER_KEY = "axmem_embedder"
+EMBEDDER_KEY = "aximem_embedder"
+# The key of the release candidates (Axmem 0.6.0rc1 and rc2): read when EMBEDDER_KEY is missing, so that a collection they
+# made keeps its record, and never written
+LEGACY_EMBEDDER_KEY = "axmem_embedder"
 
 # Link points carry no vector worth searching; Qdrant still wants one per point, so each holds a single
 # number and the collection builds no HNSW graph for them.
@@ -89,11 +92,11 @@ class Written(StrEnum):
 # memory has no key the caller could repeat safely; an import leaves a memory that exists (same id) as it is
 _OPEN_OUTCOME = {
     Written.MEMORY: (
-        "The write was made just before the switch, into the previous collection, and `axmem re-embed` may or may "
+        "The write was made just before the switch, into the previous collection, and `aximem re-embed` may or may "
         "not have carried it into the new one: look for the memory before repeating the request."
     ),
     Written.IMPORT: (
-        "The import was written, wholly or in part, just before the switch, into the previous collection, and `axmem "
+        "The import was written, wholly or in part, just before the switch, into the previous collection, and `aximem "
         "re-embed` may or may not have carried it into the new one: repeat the import after the restart, which leaves a "
         "memory that exists as it is, so nothing is stored twice."
     ),
@@ -234,9 +237,9 @@ class QdrantSchema:
         staging = self.names.links_staging
         if await client.collection_exists(staging):
             raise QdrantStartupError(
-                f"Qdrant collection {staging} holds the links of {self.names.links}: an `axmem re-embed` that moved the "
+                f"Qdrant collection {staging} holds the links of {self.names.links}: an `aximem re-embed` that moved the "
                 f"links into another layout stopped before it copied them back, so {self.names.links} may be missing or "
-                "hold only some of them. Run `axmem re-embed` again; it finishes the links first",
+                "hold only some of them. Run `aximem re-embed` again; it finishes the links first",
             )
 
     async def require_links_whole(self) -> None:
@@ -251,7 +254,8 @@ class QdrantSchema:
         taken to be the configured one and records it now.
         """
         wanted = embedder_identity(self.dimensions)
-        recorded = await self._recorded_embedder(client, generation)
+        metadata = await self._embedder_metadata(client, generation)
+        recorded = self._recorded_in(metadata)
         if recorded is None:
             await client.update_collection(generation, metadata={EMBEDDER_KEY: wanted})
             logger.warning(
@@ -262,8 +266,15 @@ class QdrantSchema:
             raise QdrantStartupError(
                 f"Qdrant collection {generation} holds vectors made with {_describe_identity(recorded)}, but the "
                 f"settings describe {_describe_identity(wanted)} (EMBEDDING_PROVIDER, EMBEDDING_MODEL, EMBEDDING_DIMENSIONS, "
-                "EMBEDDING_TF32, GATEWAY_BACKEND, GATEWAY_MODEL). Run `axmem re-embed` to embed the memories again with "
+                "EMBEDDING_TF32, GATEWAY_BACKEND, GATEWAY_MODEL). Run `aximem re-embed` to embed the memories again with "
                 "the configured embedder, or change the settings back",
+            )
+        elif EMBEDDER_KEY not in metadata:
+            await client.update_collection(generation, metadata={EMBEDDER_KEY: wanted})
+            logger.info(
+                "The memory collection recorded its embedder under the key of the release candidates (axmem_embedder); "
+                "recorded it under the current key",
+                extra={"generation": generation},
             )
 
     # ---- generations ------------------------------------------------------------------------------
@@ -282,7 +293,7 @@ class QdrantSchema:
     async def writable_generation(self, *, written: Written | None = None) -> str:
         """Name of the live generation, once it is known to hold vectors of the embedder this process embeds with.
 
-        ``ensure`` checks the embedder when a process starts. A server that keeps running while ``axmem re-embed`` moves
+        ``ensure`` checks the embedder when a process starts. A server that keeps running while ``aximem re-embed`` moves
         the alias to a generation of another embedder would otherwise go on writing vectors of the old model into it, and
         the stored vectors of two models cannot be compared. The write paths ask for the generation here, which looks at
         the record of a generation once, the first time it is live for this process, and raises ``EmbedderChangedError``
@@ -292,7 +303,7 @@ class QdrantSchema:
         memory, or the batches of an import written so far, the one just written included): when the alias has moved
         to another embedder's generation
         by then, the write is not nothing. It was made while the previous generation was live, and the copy that
-        ``axmem re-embed`` makes after the switch may carry it into the new one, so the refusal says that the outcome is
+        ``aximem re-embed`` makes after the switch may carry it into the new one, so the refusal says that the outcome is
         open and what to do about it (a caller that repeated a create could store the memory twice).
         """
         generation = await self.live_generation()
@@ -303,16 +314,28 @@ class QdrantSchema:
                 outcome = "Nothing was written." if written is None else _OPEN_OUTCOME[written]
                 raise EmbedderChangedError(
                     f"The memory collection {generation} now holds vectors made with {_describe_identity(recorded)}, but this "
-                    f"server embeds with {_describe_identity(wanted)}: `axmem re-embed` switched the memories to another "
+                    f"server embeds with {_describe_identity(wanted)}: `aximem re-embed` switched the memories to another "
                     f"embedder while the server was running. {outcome} Restart the server with the settings of the "
-                    "new embedder (and stop every server before the next `axmem re-embed`)",
+                    "new embedder (and stop every server before the next `aximem re-embed`)",
                 )
             self._confirmed = generation
         return generation
 
     @staticmethod
     async def _recorded_embedder(client: AsyncQdrantClient, generation: str) -> Any:
-        return ((await client.get_collection(generation)).config.metadata or {}).get(EMBEDDER_KEY)
+        return QdrantSchema._recorded_in(await QdrantSchema._embedder_metadata(client, generation))
+
+    @staticmethod
+    async def _embedder_metadata(client: AsyncQdrantClient, generation: str) -> dict[str, Any]:
+        return dict((await client.get_collection(generation)).config.metadata or {})
+
+    @staticmethod
+    def _recorded_in(metadata: dict[str, Any]) -> Any:
+        """The embedder that the metadata of a generation records, or ``None`` when it records none.
+
+        The current key wins when both are there; the key of the release candidates is read when the current one is missing.
+        """
+        return metadata.get(EMBEDDER_KEY, metadata.get(LEGACY_EMBEDDER_KEY))
 
     async def live_exists(self) -> bool:
         return await self._read(lambda client: self._generation_behind(client, self.names.live)) is not None
@@ -461,14 +484,14 @@ class QdrantSchema:
         if vector_size is not None and found_size != vector_size:
             problems.append(
                 f"vectors are {found_size} wide but {vector_size} are configured "
-                "(EMBEDDING_DIMENSIONS; run `axmem re-embed` after changing the model)",
+                "(EMBEDDING_DIMENSIONS; run `aximem re-embed` after changing the model)",
             )
         if layout:
             problems.extend(_layout_problems(params))
         if problems:
             raise QdrantStartupError(
                 f"Qdrant collection {name} does not match the settings: " + "; ".join(problems)
-                + ". These are fixed when a collection is created: change the settings back, or run `axmem re-embed`, "
+                + ". These are fixed when a collection is created: change the settings back, or run `aximem re-embed`, "
                 "which moves the memories to a collection of the layout the settings describe and rebuilds the links "
                 "collection in it.",
             )

@@ -1,5 +1,5 @@
 [project]
-name = "axmem"
+name = "aximem"
 dynamic = ["version"]
 description = "MCP Server for AI Agent Memory - persistent, semantically-searchable memory for AI agents"
 readme = "README.md"
@@ -96,12 +96,12 @@ dev = [
 harness = ["docker==7.2.0"]
 
 [project.urls]
-Homepage = "https://github.com/Axiumine/axmem"
-Repository = "https://github.com/Axiumine/axmem"
-Issues = "https://github.com/Axiumine/axmem/issues"
+Homepage = "https://github.com/Axiumine/aximem"
+Repository = "https://github.com/Axiumine/aximem"
+Issues = "https://github.com/Axiumine/aximem/issues"
 
 [project.scripts]
-axmem = "main:cli"
+aximem = "main:cli"
 
 [build-system]
 # Exact versions: the build of the release commit here and the rebuild of release.yml must produce the same bytes.
@@ -355,7 +355,7 @@ disable = [
 ]
 
 [tool.bandit]
-exclude_dirs = ["tests", "test_harness/runs", ".venv", ".gitnexus", "node_modules"]
+exclude_dirs = ["tests", "test_harness/runs", ".venv", "node_modules"]
 
 [tool.vulture]
 paths = ["app", "main.py", "test_harness", "scripts", "fuzz", "vulture_whitelist.py"]

@@ -9,8 +9,8 @@
     "hnsw m": 0,
     "size": 1
   },
-  "links collection": "axmem_links",
-  "live alias": "axmem_memories",
+  "links collection": "aximem_links",
+  "live alias": "aximem_memories",
   "memory indexes": {
     "created_at": "datetime",
     "importance": "integer",

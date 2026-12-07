@@ -21,7 +21,7 @@ import pytest
 
 from scripts.release import guard
 
-NAMES = ["axmem-0.1.0-py3-none-any.whl", "axmem-0.1.0.tar.gz"]
+NAMES = ["aximem-0.1.0-py3-none-any.whl", "aximem-0.1.0.tar.gz"]
 WHEEL, SDIST = NAMES
 NOT_AN_ARTEFACT = "is not an artefact of the manifest"
 

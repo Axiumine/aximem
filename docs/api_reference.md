@@ -1,6 +1,6 @@
 # REST API Reference
 
-Axmem exposes a REST API for web UI integration and external access.
+Aximem exposes a REST API for web UI integration and external access.
 
 **Base URL:** `http://localhost:8020/api/v1`
 
@@ -15,7 +15,7 @@ server fails closed: with `AUTH_MODE` unset it does not start (see the
 | `jwt` | `Authorization: Bearer <JWT>`; signature, issuer, audience and expiry are checked (the server is configured with an issuer and an audience, and a token without an `exp` claim is refused) |
 | `introspection` | `Authorization: Bearer <opaque token>`; the token must be active at the introspection endpoint, and when an audience is configured its `aud` must name it |
 | `static` | `Authorization: Bearer <token>`; the token must match a configured tenant's SHA-256 hash |
-| `none` | Nothing; every request is the `DEFAULT_TENANT` tenant. Accepted only on a loopback bind, where a request with a `Host` that is not a loopback name (or one listed in `AXMEM_ALLOWED_HOSTS`) answers `421` and one with a foreign `Origin` answers `403` |
+| `none` | Nothing; every request is the `DEFAULT_TENANT` tenant. Accepted only on a loopback bind, where a request with a `Host` that is not a loopback name (or one listed in `AXIMEM_ALLOWED_HOSTS`) answers `421` and one with a foreign `Origin` answers `403` |
 
 ### Tenants
 
@@ -36,7 +36,7 @@ are never logged or echoed back.
 
 ### Scopes and routes
 
-The instance ceiling (`AXMEM_SCOPES`) and the scopes of the token limit the REST routes as they limit the MCP
+The instance ceiling (`AXIMEM_SCOPES`) and the scopes of the token limit the REST routes as they limit the MCP
 tools. Each route stands for one tool, and answers `403` (`Tool '<tool>' is not permitted under current scopes.
 Required scope: '<scope>'`) when that tool is not permitted, after the credential has been accepted:
 
@@ -129,7 +129,7 @@ supervisor should restart the server).
 {
   "status": "healthy",
   "timestamp": "2024-12-05T10:00:00Z",
-  "service": "axmem",
+  "service": "aximem",
   "version": "0.3.0"
 }
 ```
@@ -141,7 +141,7 @@ supervisor should restart the server).
   "message": "A model can no longer serve; restart the server",
   "failures": ["the embedder engine is unusable after an earlier failure (cudaErrorIllegalAddress: ...); restart the server"],
   "timestamp": "2024-12-05T10:00:00Z",
-  "service": "axmem",
+  "service": "aximem",
   "version": "0.3.0"
 }
 ```

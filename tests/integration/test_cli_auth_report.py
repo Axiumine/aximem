@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""Integration tests for the exact lines `axmem auth login` and `axmem auth status` print.
+"""Integration tests for the exact lines `aximem auth login` and `aximem auth status` print.
 
 The fastmcp client, the one external boundary, is replaced with a recording stub injected through the client-factory
 seam; the settings file is a file of the test's own. The assertions are on the words an operator reads and on which
@@ -56,7 +56,7 @@ class Factory:
 
 @pytest.fixture(autouse=True)
 def without_token(monkeypatch):
-    monkeypatch.delenv("AXMEM_TOKEN", raising=False)
+    monkeypatch.delenv("AXIMEM_TOKEN", raising=False)
 
 
 async def test_login_reports_the_server_and_the_file_it_was_saved_to(tmp_path, capsys):
@@ -67,10 +67,10 @@ async def test_login_reports_the_server_and_the_file_it_was_saved_to(tmp_path, c
 
     captured = capsys.readouterr()
     assert code == 0
-    assert captured.out == f"Logged in to https://example.org:8020/mcp\nSaved AXMEM_SERVER to {env_file}\n"
+    assert captured.out == f"Logged in to https://example.org:8020/mcp\nSaved AXIMEM_SERVER to {env_file}\n"
     assert captured.err == ""
     assert factory.requests == [("https://example.org:8020/mcp", None)]
-    assert env_file.read_text(encoding="utf-8") == "AXMEM_SERVER=https://example.org:8020/mcp\n"
+    assert env_file.read_text(encoding="utf-8") == "AXIMEM_SERVER=https://example.org:8020/mcp\n"
 
 
 async def test_login_without_a_file_saves_to_the_settings_file_of_the_user(tmp_path, monkeypatch, capsys):
@@ -79,13 +79,13 @@ async def test_login_without_a_file_saves_to_the_settings_file_of_the_user(tmp_p
     code = await auth_commands.login("example.org", client_factory=Factory())
 
     assert code == 0
-    user_file = tmp_path / "axmem" / ".env"
-    assert capsys.readouterr().out == f"Logged in to https://example.org/mcp\nSaved AXMEM_SERVER to {user_file}\n"
-    assert user_file.read_text(encoding="utf-8") == "AXMEM_SERVER=https://example.org/mcp\n"
+    user_file = tmp_path / "aximem" / ".env"
+    assert capsys.readouterr().out == f"Logged in to https://example.org/mcp\nSaved AXIMEM_SERVER to {user_file}\n"
+    assert user_file.read_text(encoding="utf-8") == "AXIMEM_SERVER=https://example.org/mcp\n"
 
 
 async def test_login_sends_the_token_and_drops_the_credentials_of_the_url_with_a_note(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("AXMEM_TOKEN", "tok-123")
+    monkeypatch.setenv("AXIMEM_TOKEN", "tok-123")
     env_file = tmp_path / "settings"
     factory = Factory()
 
@@ -94,11 +94,11 @@ async def test_login_sends_the_token_and_drops_the_credentials_of_the_url_with_a
     captured = capsys.readouterr()
     assert code == 0
     assert captured.err == (
-        "Note: credentials in the server URL are not used or saved; set AXMEM_TOKEN to authenticate with a token.\n"
+        "Note: credentials in the server URL are not used or saved; set AXIMEM_TOKEN to authenticate with a token.\n"
     )
-    assert captured.out == f"Logged in to https://example.org:8020/mcp\nSaved AXMEM_SERVER to {env_file}\n"
+    assert captured.out == f"Logged in to https://example.org:8020/mcp\nSaved AXIMEM_SERVER to {env_file}\n"
     assert factory.requests == [("https://example.org:8020/mcp", "tok-123")]
-    assert env_file.read_text(encoding="utf-8") == "AXMEM_SERVER=https://example.org:8020/mcp\n"
+    assert env_file.read_text(encoding="utf-8") == "AXIMEM_SERVER=https://example.org:8020/mcp\n"
 
 
 async def test_login_that_the_server_refuses_saves_nothing_and_says_why_without_the_credentials(tmp_path, capsys):
@@ -118,13 +118,13 @@ async def test_login_that_the_server_refuses_saves_nothing_and_says_why_without_
 
 
 async def test_status_without_a_server_reports_local_mode_and_every_qdrant_node(monkeypatch, capsys):
-    monkeypatch.setattr(settings, "AXMEM_SERVER", "")
+    monkeypatch.setattr(settings, "AXIMEM_SERVER", "")
     monkeypatch.setattr(settings, "QDRANT_URL", "http://a:6333,http://b:6333")
 
     assert await auth_commands.status() == 0
 
     captured = capsys.readouterr()
-    assert captured.out == "Mode: local (no AXMEM_SERVER configured)\nQdrant: http://a:6333, http://b:6333\n"
+    assert captured.out == "Mode: local (no AXIMEM_SERVER configured)\nQdrant: http://a:6333, http://b:6333\n"
     assert captured.err == ""
 
 
@@ -141,13 +141,13 @@ async def test_status_of_a_server_uses_the_client_it_is_given_and_says_no_creden
 
 
 async def test_status_with_a_token_names_the_variable_and_never_the_token(monkeypatch, capsys):
-    monkeypatch.setenv("AXMEM_TOKEN", "tok-123")
+    monkeypatch.setenv("AXIMEM_TOKEN", "tok-123")
     factory = Factory()
 
     code = await auth_commands.status(server=UNREACHABLE, client_factory=factory)
 
     assert code == 0
-    assert capsys.readouterr().out == f"Server: {UNREACHABLE}/mcp\nCredentials: AXMEM_TOKEN\n"
+    assert capsys.readouterr().out == f"Server: {UNREACHABLE}/mcp\nCredentials: AXIMEM_TOKEN\n"
     assert factory.requests == [(f"{UNREACHABLE}/mcp", "tok-123")]
 
 

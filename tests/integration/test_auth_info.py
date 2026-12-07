@@ -110,9 +110,9 @@ def test_the_provider_that_the_server_builds_for_a_mode_reports_that_mode(monkey
     monkeypatch.setattr(settings, "AUTH_MODE", mode)
     monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_JWT_PUBLIC_KEY", "-----BEGIN PUBLIC KEY-----\nx\n-----END PUBLIC KEY-----")
     monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_JWT_ISSUER", "https://idp.example.test")
-    monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_JWT_AUDIENCE", "axmem-api")
+    monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_JWT_AUDIENCE", "aximem-api")
     monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_INTROSPECTION_URL", "https://idp.example.test/introspect")
-    monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_INTROSPECTION_CLIENT_ID", "axmem")
+    monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_INTROSPECTION_CLIENT_ID", "aximem")
     monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_INTROSPECTION_CLIENT_SECRET", "secret")
     monkeypatch.setattr(settings, "AUTH_STATIC_TOKEN_HASHES", {"alice": "0" * 64})
 

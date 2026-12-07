@@ -238,7 +238,7 @@ async def test_static_mode_without_a_header_is_refused():
         ({"sub": "u1", "scope": "profile email"}, frozenset()),
     ],
 )
-async def test_the_identity_carries_the_axmem_scopes_of_the_token(claims, expected):
+async def test_the_identity_carries_the_aximem_scopes_of_the_token(claims, expected):
     mcp = MockFastMCP(auth_provider=_provider(claims))
 
     identity = await get_identity_from_request(_bearer("scoped-token"), mcp)

@@ -29,8 +29,8 @@ def disable_auto_linking():
 # ---------------------------------------------------------------------------
 
 async def _call_tool(mcp_client, tool_name, arguments):
-    """Invoke an Axmem tool through the execute_axmem_tool meta-tool."""
-    return await mcp_client.call_tool("execute_axmem_tool", {
+    """Invoke an Aximem tool through the execute_aximem_tool meta-tool."""
+    return await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": tool_name,
         "arguments": arguments,
     })
@@ -532,7 +532,7 @@ async def test_link_memories_duplicate_prevention_e2e(mcp_client):
 @pytest.mark.asyncio
 async def test_link_memories_invalid_source_id_e2e(mcp_client):
     """Test error handling when source memory doesn't exist"""
-    target_result = await mcp_client.call_tool("execute_axmem_tool", {
+    target_result = await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": "create_memory", "arguments": {"title":
         "Test Target Memory", "content":
         "This is a valid target memory for error testing", "context":
@@ -541,7 +541,7 @@ async def test_link_memories_invalid_source_id_e2e(mcp_client):
     assert target_result.data is not None
     target_id = target_result.data["id"]
     with pytest.raises(Exception) as raised:  # the client's own error type, ToolError for a refused call
-        await mcp_client.call_tool("execute_axmem_tool", {"tool_name":
+        await mcp_client.call_tool("execute_aximem_tool", {"tool_name":
             "link_memories", "arguments": {"memory_id": MISSING_ID,
             "related_ids": [target_id]}})
     error_message = str(raised.value)
@@ -561,7 +561,7 @@ async def test_link_memories_aliases_e2e(mcp_client):
 async def _rejection(mcp_client, tool_name, arguments):
     """The error with which the server refuses a call; any client or server error type counts as a refusal."""
     with pytest.raises(Exception) as refusal:
-        await mcp_client.call_tool("execute_axmem_tool", {"tool_name": tool_name, "arguments": arguments})
+        await mcp_client.call_tool("execute_aximem_tool", {"tool_name": tool_name, "arguments": arguments})
     return refusal.value
 
 
@@ -569,7 +569,7 @@ async def _rejection(mcp_client, tool_name, arguments):
 async def test_reject_numeric_and_non_uuid_ids_e2e(mcp_client):
     """Regression test: numbers (whole or fractional) and booleans are not memory ids and must be rejected."""
     # Create an initial memory that should NOT be modified by fractional IDs
-    create_res = await mcp_client.call_tool("execute_axmem_tool", {
+    create_res = await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": "create_memory",
         "arguments": {
             "title": "Immutable Target Memory",
@@ -585,14 +585,14 @@ async def test_reject_numeric_and_non_uuid_ids_e2e(mcp_client):
 
     # 1. update_memory with a numeric ID (e.g. 1.9) must fail and NOT modify target_id
     with pytest.raises(Exception) as exc_info:
-        await mcp_client.call_tool("execute_axmem_tool", {
+        await mcp_client.call_tool("execute_aximem_tool", {
             "tool_name": "update_memory",
             "arguments": {"memory_id": fractional_id, "content": "Tampered content"},
         })
     assert "uuid" in str(exc_info.value).lower()
 
     # Verify content was not modified
-    get_res = await mcp_client.call_tool("execute_axmem_tool", {
+    get_res = await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": "get_memory",
         "arguments": {"memory_id": target_id},
     })

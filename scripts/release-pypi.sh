@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 #
-# release-pypi.sh — release the Axmem package to PyPI.
+# release-pypi.sh — release the Aximem package to PyPI.
 #
 # Usage:
 #   ./scripts/release-pypi.sh [version]

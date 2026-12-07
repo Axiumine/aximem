@@ -296,7 +296,7 @@ def test_the_child_process_ends_with_one_error_line_and_exit_code_1(tmp_path, fi
 # ---- the warning for plain HTTP beyond loopback ------------------------------------------------------------
 
 
-@pytest.mark.parametrize("host", [ANYWHERE, "192.168.1.10", "::", "axmem.example"])
+@pytest.mark.parametrize("host", [ANYWHERE, "192.168.1.10", "::", "aximem.example"])
 def test_plain_http_beyond_loopback_is_warned_about(tls, host):
     tls()
 

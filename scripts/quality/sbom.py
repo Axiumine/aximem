@@ -9,7 +9,7 @@ between two releases (a new uv that prints another shape, a lock that the walk o
 longer reads) would cost a version. The gate runs the same generator on the lock of this checkout,
 with the uv of the machine, and holds the document to ``scripts.release.sbom.problems``: CycloneDX
 1.5, one component with a name, a version and a purl for each package the lock reaches from the
-wheel's dependencies, the root component Axmem with the version, a graph whose every reference
+wheel's dependencies, the root component Aximem with the version, a graph whose every reference
 exists. It also makes the document twice and requires the same bytes, because the signature and the
 provenance of a release are worth most when anyone can make the file again.
 

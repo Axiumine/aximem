@@ -3,7 +3,7 @@
 
 """E2E test: the real ``serve`` path serves HTTPS when it is given a certificate and a key.
 
-The server boots in a child process, as ``axmem serve`` does (``main._serve`` runs the whole start-up: the settings
+The server boots in a child process, as ``aximem serve`` does (``main._serve`` runs the whole start-up: the settings
 checks, the models, Qdrant, then uvicorn), with ``AUTH_MODE=static``, a certificate chain made for the test and a real
 Qdrant node. The client verifies the certificate against the authority of the test and talks REST over TLS.
 """
@@ -74,7 +74,7 @@ def tls_server(tmp_path_factory, qdrant_server):
         "RERANKING_ENABLED": "false",
         "CORS_ENABLED": "false",
         "FASTMCP_SERVER_AUTH": "",
-        "AXMEM_SERVER": "",
+        "AXIMEM_SERVER": "",
         "AUTH_MODE": "static",
         "AUTH_STATIC_TOKEN_HASHES": json.dumps({"alice": hash_token(ALICE)}),
         "SERVER_SSL_CERTFILE": str(files.certificate),
@@ -121,7 +121,7 @@ def test_every_answer_carries_the_headers_and_hsts_follows_the_host(tls_server):
     port, _files, context, _log = tls_server
     url = f"https://127.0.0.1:{port}/api/v1/memories"  # the certificate names 127.0.0.1 too
 
-    refused_for_a_name = httpx.get(url, headers={"Host": "axmem.example"}, verify=context, timeout=10)
+    refused_for_a_name = httpx.get(url, headers={"Host": "aximem.example"}, verify=context, timeout=10)
     refused_for_loopback = httpx.get(url, verify=context, timeout=10)
 
     for response in (refused_for_a_name, refused_for_loopback):

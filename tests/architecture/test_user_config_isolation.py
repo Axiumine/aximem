@@ -3,7 +3,7 @@
 
 """A test run neither reads nor writes the settings file of the user.
 
-``axmem auth login`` saves AXMEM_SERVER to ``~/.config/axmem/.env`` and the settings read that file. A mutant that
+``aximem auth login`` saves AXIMEM_SERVER to ``~/.config/aximem/.env`` and the settings read that file. A mutant that
 ignores the ``--env-file`` of a test made a mutation run write it, and every CLI test after it failed on a server that
 does not exist.
 """
@@ -17,6 +17,6 @@ from app.routes.cli import paths
 def test_the_settings_file_of_the_user_is_inside_the_directory_made_for_the_run():
     config_home = Path(os.environ["XDG_CONFIG_HOME"])
 
-    assert config_home.name.startswith("axmem-config-")
-    assert config_home / "axmem" / ".env" == settings_module.USER_CONFIG_FILE
+    assert config_home.name.startswith("aximem-config-")
+    assert config_home / "aximem" / ".env" == settings_module.USER_CONFIG_FILE
     assert paths.user_env_file() == settings_module.USER_CONFIG_FILE

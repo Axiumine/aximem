@@ -11,7 +11,7 @@ data/
 # Tools
 .pi/
 .codex/
-.axmem/
+.aximem/
 
 # Virtual environments
 .venv

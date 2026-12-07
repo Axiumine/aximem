@@ -28,7 +28,7 @@ async def read_all(scope, receive, send):
 
 def client(app=read_all):
     return httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=BodyLimitMiddleware(app, max_bytes=LIMIT)), base_url="http://axmem.test",
+        transport=httpx.ASGITransport(app=BodyLimitMiddleware(app, max_bytes=LIMIT)), base_url="http://aximem.test",
     )
 
 

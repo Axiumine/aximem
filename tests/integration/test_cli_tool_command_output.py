@@ -23,7 +23,7 @@ from app.routes.cli.parser import (
 
 SERVER = "http://remote:8020"
 MEMORY_ID = "0b0a5a3e-6f4f-4a36-9d0e-5f3bd6c1a001"
-TOKEN_ERROR = "AXMEM_TOKEN contains control or non-ASCII characters; fix the value or unset it"
+TOKEN_ERROR = "AXIMEM_TOKEN contains control or non-ASCII characters; fix the value or unset it"
 
 
 class StubResult:
@@ -60,7 +60,7 @@ class StubClient:
 @pytest.fixture
 def remote(monkeypatch):
     """Install a client for the next RemoteExecutor; the test sets its answer."""
-    monkeypatch.delenv("AXMEM_TOKEN", raising=False)
+    monkeypatch.delenv("AXIMEM_TOKEN", raising=False)
     holder = {"client": StubClient()}
     monkeypatch.setattr(remote_executor, "_default_client_factory", lambda url, token: holder["client"])
 
@@ -81,25 +81,25 @@ MEMORY_LINES = "#1  [8]  First  (memory 4)\n#2  [?]  Second  (memory 5)"
 
 
 TOOL_COMMAND_CASES = [
-    (["tools", "list"], "discover_axmem_tools", {}, TOOLS_PAYLOAD, json.dumps(TOOLS_PAYLOAD, indent=2)),
+    (["tools", "list"], "discover_aximem_tools", {}, TOOLS_PAYLOAD, json.dumps(TOOLS_PAYLOAD, indent=2)),
     (
-        ["tools", "list", "--category", "memory"], "discover_axmem_tools", {"category": "memory"}, TOOLS_PAYLOAD,
+        ["tools", "list", "--category", "memory"], "discover_aximem_tools", {"category": "memory"}, TOOLS_PAYLOAD,
         json.dumps(TOOLS_PAYLOAD, indent=2),
     ),
     (
-        ["tools", "info", "query_memory"], "how_to_use_axmem_tool", {"tool_name": "query_memory"}, {"name": "query_memory"},
+        ["tools", "info", "query_memory"], "how_to_use_aximem_tool", {"tool_name": "query_memory"}, {"name": "query_memory"},
         '{\n  "name": "query_memory"\n}',
     ),
     (
-        ["call", "list_projects", "--args", '{"limit": 2}'], "execute_axmem_tool",
+        ["call", "list_projects", "--args", '{"limit": 2}'], "execute_aximem_tool",
         {"tool_name": "list_projects", "arguments": {"limit": 2}}, {"projects": []}, '{\n  "projects": []\n}',
     ),
     (
-        ["call", "list_projects"], "execute_axmem_tool", {"tool_name": "list_projects", "arguments": {}}, {"projects": []},
+        ["call", "list_projects"], "execute_aximem_tool", {"tool_name": "list_projects", "arguments": {}}, {"projects": []},
         '{\n  "projects": []\n}',
     ),
     (
-        ["memory", "search", "needle", "-c", "why", "-n", "3", "-p", "alpha"], "execute_axmem_tool",
+        ["memory", "search", "needle", "-c", "why", "-n", "3", "-p", "alpha"], "execute_aximem_tool",
         {
             "tool_name": "query_memory",
             "arguments": {"query": "needle", "query_context": "why", "k": 3, "project": "alpha"},
@@ -107,32 +107,32 @@ TOOL_COMMAND_CASES = [
         {"primary_memories": MEMORY_LIST}, MEMORY_LINES,
     ),
     (
-        ["memory", "search", "needle", "-c", "why"], "execute_axmem_tool",
+        ["memory", "search", "needle", "-c", "why"], "execute_aximem_tool",
         {"tool_name": "query_memory", "arguments": {"query": "needle", "query_context": "why"}},
         {"primary_memories": []}, "No memories found.",
     ),
     (
-        ["memory", "save", "the body", "--title", "A title", "--importance", "7", "-p", "alpha"], "execute_axmem_tool",
+        ["memory", "save", "the body", "--title", "A title", "--importance", "7", "-p", "alpha"], "execute_aximem_tool",
         {
             "tool_name": "create_memory",
             "arguments": {
-                "title": "A title", "content": "the body", "context": "Saved from the Axmem CLI", "keywords": [],
+                "title": "A title", "content": "the body", "context": "Saved from the Aximem CLI", "keywords": [],
                 "tags": [], "importance": 7, "project": "alpha",
             },
         },
         {"id": 9, "title": "A title"}, "Created memory 9: A title",
     ),
     (
-        ["memory", "get", MEMORY_ID], "execute_axmem_tool", {"tool_name": "get_memory", "arguments": {"memory_id": MEMORY_ID}},
+        ["memory", "get", MEMORY_ID], "execute_aximem_tool", {"tool_name": "get_memory", "arguments": {"memory_id": MEMORY_ID}},
         {"id": 6, "title": "Found", "importance": 3, "tags": ["a", "b"], "context": "ctx", "content": "body"},
         "Memory 6: Found\nImportance: 3    Tags: a, b\nContext: ctx\n\nbody",
     ),
     (
-        ["memory", "recent"], "execute_axmem_tool",
+        ["memory", "recent"], "execute_aximem_tool",
         {"tool_name": "get_recent_memories", "arguments": {"limit": 10}}, {"memories": MEMORY_LIST}, MEMORY_LINES,
     ),
     (
-        ["memory", "recent", "-n", "2", "-p", "alpha"], "execute_axmem_tool",
+        ["memory", "recent", "-n", "2", "-p", "alpha"], "execute_aximem_tool",
         {"tool_name": "get_recent_memories", "arguments": {"limit": 2, "project": "alpha"}}, {"memories": []},
         "No memories found.",
     ),
@@ -207,7 +207,7 @@ async def test_a_token_that_cannot_be_sent_ends_the_command_with_the_message_in_
     remote, monkeypatch, capsys, flags, shown,
 ):
     client = remote({})
-    monkeypatch.setenv("AXMEM_TOKEN", "bad\ntoken")
+    monkeypatch.setenv("AXIMEM_TOKEN", "bad\ntoken")
 
     code = await _run_tool_command(build_parser().parse_args(_argv("tools", "list", *flags)))
 
@@ -232,21 +232,21 @@ def _watch_output_form(monkeypatch, name):
 
 
 async def test_arguments_without_output_options_print_human_output_to_the_configured_server(remote, monkeypatch, capsys):
-    """A namespace that carries none of --json, --local and --server is the plain command on AXMEM_SERVER."""
-    monkeypatch.setattr(settings, "AXMEM_SERVER", SERVER)
+    """A namespace that carries none of --json, --local and --server is the plain command on AXIMEM_SERVER."""
+    monkeypatch.setattr(settings, "AXIMEM_SERVER", SERVER)
     client = remote({"projects": []})
     asked = _watch_output_form(monkeypatch, "render_result")
 
     code = await _run_tool_command(argparse.Namespace(command="call", tool="list_projects", args={}))
 
     assert code == 0
-    assert client.calls == [("execute_axmem_tool", {"tool_name": "list_projects", "arguments": {}})]
+    assert client.calls == [("execute_aximem_tool", {"tool_name": "list_projects", "arguments": {}})]
     assert capsys.readouterr().out == '{\n  "projects": []\n}\n'
     assert asked == [False]
 
 
 async def test_a_failure_of_arguments_without_output_options_is_reported_in_the_human_form(remote, monkeypatch, capsys):
-    monkeypatch.setattr(settings, "AXMEM_SERVER", SERVER)
+    monkeypatch.setattr(settings, "AXIMEM_SERVER", SERVER)
     remote(error=RuntimeError("boom"))
     asked = _watch_output_form(monkeypatch, "emit_error")
 
@@ -308,7 +308,7 @@ async def test_a_settings_file_that_cannot_be_written_is_one_plain_error_line_na
     monkeypatch, capsys,
 ):
     async def login(server):
-        raise PermissionError(13, "Permission denied", "/home/ops/.config/axmem/.env")
+        raise PermissionError(13, "Permission denied", "/home/ops/.config/aximem/.env")
 
     monkeypatch.setattr("app.routes.cli.auth_commands.login", login)
     asked = _watch_output_form(monkeypatch, "emit_error")
@@ -319,7 +319,7 @@ async def test_a_settings_file_that_cannot_be_written_is_one_plain_error_line_na
     assert asked == [False]
     assert code == 1
     assert captured.out == ""
-    assert captured.err == "Error: Permission denied: /home/ops/.config/axmem/.env\n"
+    assert captured.err == "Error: Permission denied: /home/ops/.config/aximem/.env\n"
 
 
 async def test_an_os_error_without_a_file_name_is_reported_by_its_reason_alone(monkeypatch, capsys):

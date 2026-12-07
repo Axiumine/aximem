@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""Axmem works alone: one server process, the GPU, the model files on disk and a Qdrant node, and nothing else.
+"""Aximem works alone: one server process, the GPU, the model files on disk and a Qdrant node, and nothing else.
 
 The real server (``main.py serve --transport http``) runs in a subprocess with:
 
@@ -38,7 +38,7 @@ from tests.qdrant_support import drop_prefix, unique_prefix
 ROOT = Path(__file__).resolve().parents[2]
 TOKEN = "standalone-test-token-5f1c"
 TENANT = "standalone"
-GUARD_LOG_VARIABLE = "AXMEM_NETWORK_GUARD_LOG"
+GUARD_LOG_VARIABLE = "AXIMEM_NETWORK_GUARD_LOG"
 
 # Runs the real program after replacing the socket entry points that could leave the machine.
 GUARDED_SERVER = textwrap.dedent(
@@ -88,7 +88,7 @@ GUARDED_SERVER = textwrap.dedent(
 
     socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo = connect, connect_ex, getaddrinfo
 
-    sys.argv = ["axmem", "serve", "--transport", "http", "--host", "127.0.0.1", "--port", sys.argv[1]]
+    sys.argv = ["aximem", "serve", "--transport", "http", "--host", "127.0.0.1", "--port", sys.argv[1]]
     import main
 
     raise SystemExit(main.cli())
@@ -97,7 +97,7 @@ GUARDED_SERVER = textwrap.dedent(
 
 REMOVED_FROM_THE_ENVIRONMENT = (
     "GATEWAY_", "EMBEDDING_", "RERANKING_", "AUTH_", "QDRANT", "BACKUP", "HF_",
-    "FASTMCP", "AXMEM", "OPENAI", "AZURE", "GOOGLE", "OLLAMA", "DEFAULT_TENANT", "CORS", "MEMORY_",
+    "FASTMCP", "AXIMEM", "OPENAI", "AZURE", "GOOGLE", "OLLAMA", "DEFAULT_TENANT", "CORS", "MEMORY_",
 )
 
 
@@ -134,7 +134,7 @@ def standalone_environment(tmp_path: Path, qdrant_url: str, qdrant_api_key: str,
     environment.update({
         "PYTHONPATH": str(ROOT),
         "PYTHONUNBUFFERED": "1",
-        "XDG_CONFIG_HOME": str(tmp_path / "config"),  # keep a developer's ~/.config/axmem/.env out
+        "XDG_CONFIG_HOME": str(tmp_path / "config"),  # keep a developer's ~/.config/aximem/.env out
         GUARD_LOG_VARIABLE: str(tmp_path / "outbound.log"),
         "AUTH_MODE": "static",
         "AUTH_STATIC_TOKEN_HASHES": json.dumps({TENANT: hashlib.sha256(TOKEN.encode()).hexdigest()}),
@@ -198,7 +198,7 @@ def standalone_server(tmp_path_factory, qdrant_server, tensorrt_embedder, tensor
 
 
 async def call(client, tool, **arguments):
-    result = await client.call_tool("execute_axmem_tool", {"tool_name": tool, "arguments": arguments})
+    result = await client.call_tool("execute_aximem_tool", {"tool_name": tool, "arguments": arguments})
     return result.data
 
 

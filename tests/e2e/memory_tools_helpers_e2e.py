@@ -3,16 +3,16 @@
 
 """Call helpers shared by the memory tool end-to-end tests.
 
-Every helper wraps one ``execute_axmem_tool`` round trip so that the test
+Every helper wraps one ``execute_aximem_tool`` round trip so that the test
 modules read as scenarios instead of nested payload dictionaries.
 """
 import json
 
-META_TOOL = "execute_axmem_tool"
+META_TOOL = "execute_aximem_tool"
 
 
 async def call_tool(client, tool_name, **arguments):
-    """Run one axmem tool through the execute_axmem_tool meta-tool."""
+    """Run one aximem tool through the execute_aximem_tool meta-tool."""
     return await client.call_tool(
         META_TOOL, {"tool_name": tool_name, "arguments": arguments},
     )

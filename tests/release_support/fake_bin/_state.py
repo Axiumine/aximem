@@ -34,8 +34,8 @@ FILES_HOST = "files.pythonhosted.org"
 TESTPYPI_HOST = "test.pypi.org"
 TESTPYPI_FILES_HOST = "test-files.pythonhosted.org"
 #: the package the scratch repository releases, and the GitHub repository its remote's URL names
-PACKAGE = "axmem"
-GITHUB_REPO = "Axiumine/axmem"
+PACKAGE = "aximem"
+GITHUB_REPO = "Axiumine/aximem"
 
 
 def config() -> dict[str, Any]:

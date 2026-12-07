@@ -1,11 +1,11 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""The typed FastMCP server that carries the Axmem runtime.
+"""The typed FastMCP server that carries the Aximem runtime.
 
 ``main.lifespan`` builds the runtime (``app.bootstrap.build_runtime``) and attaches its
 services, tool registry and scope ceiling to the server instance; HTTP routes and MCP
-tools read them back from it. ``AxmemMCP`` declares every attribute that is attached,
+tools read them back from it. ``AximemMCP`` declares every attribute that is attached,
 so ``mypy`` can check both sides instead of seeing a plain ``FastMCP`` with no such
 attributes.
 
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from app.services.re_embedding_service import ReEmbeddingService
 
 
-class AxmemMCP(FastMCP[Any]):
+class AximemMCP(FastMCP[Any]):
     """FastMCP server with the services and registry that ``main.lifespan`` attaches."""
 
     memory_service: MemoryService
@@ -42,11 +42,11 @@ class AxmemMCP(FastMCP[Any]):
     _instance_scopes: frozenset[str]
 
 
-def server_of(ctx: Context) -> AxmemMCP:
-    """The ``AxmemMCP`` that a request context belongs to.
+def server_of(ctx: Context) -> AximemMCP:
+    """The ``AximemMCP`` that a request context belongs to.
 
-    ``ctx.fastmcp`` is typed as a plain ``FastMCP``. It is the ``AxmemMCP`` that
+    ``ctx.fastmcp`` is typed as a plain ``FastMCP``. It is the ``AximemMCP`` that
     ``main.py`` creates, and the in-process CLI hands adapters a duck-typed shim that
     carries the attributes they read. This is a typing-only narrowing, with no runtime check.
     """
-    return cast("AxmemMCP", ctx.fastmcp)
+    return cast("AximemMCP", ctx.fastmcp)

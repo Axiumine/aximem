@@ -148,7 +148,7 @@ def register_memory_tools_metadata(
                     "description": "Optional free-form project scope label (max 500 characters); created on first use",
                     "required": False,
                     "default": None,
-                    "example": "axmem",
+                    "example": "aximem",
                 },
                 {
                     "name": "source_repo",
@@ -156,7 +156,7 @@ def register_memory_tools_metadata(
                     "description": "Repository/project source (e.g., 'owner/repo') for provenance tracking",
                     "required": False,
                     "default": None,
-                    "example": "axiumine/axmem",
+                    "example": "axiumine/aximem",
                 },
                 {
                     "name": "source_files",
@@ -226,7 +226,7 @@ def register_memory_tools_metadata(
             "returns": "MemoryCreateResponse with id, title, linked_memory_ids, similar_memories, obsolete_matches",
             "examples": [
                 (
-                    'execute_axmem_tool("create_memory", {"title": "FastAPI auth pattern", "content": "Use JWT with httponly cookies...", '
+                    'execute_aximem_tool("create_memory", {"title": "FastAPI auth pattern", "content": "Use JWT with httponly cookies...", '
                     '"context": "Security decision", "keywords": ["auth", "jwt"], "tags": ["security"], "importance": 9})'
                 ),
             ],
@@ -294,7 +294,7 @@ def register_memory_tools_metadata(
                     "description": "Only search memories in this project scope",
                     "required": False,
                     "default": None,
-                    "example": "axmem",
+                    "example": "aximem",
                 },
                 {
                     "name": "strict_project_filter",
@@ -307,9 +307,9 @@ def register_memory_tools_metadata(
             ],
             "returns": "MemoryQueryResult with primary_memories, linked_memories, scores, total_count, token_count, truncated flag",
             "examples": [
-                'execute_axmem_tool("query_memory", {"query": "authentication patterns", "query_context": "building API login", "k": 5})',
+                'execute_aximem_tool("query_memory", {"query": "authentication patterns", "query_context": "building API login", "k": 5})',
                 (
-                    'execute_axmem_tool("query_memory", {"query": "database design", "query_context": "schema review", '
+                    'execute_aximem_tool("query_memory", {"query": "database design", "query_context": "schema review", '
                     '"importance_threshold": 8, "k": 3})'
                 ),
             ],
@@ -387,7 +387,7 @@ def register_memory_tools_metadata(
                     "description": "New project scope label - replaces the existing one; an empty string clears it (optional)",
                     "required": False,
                     "default": None,
-                    "example": "axmem",
+                    "example": "aximem",
                 },
                 {
                     "name": "source_repo",
@@ -395,7 +395,7 @@ def register_memory_tools_metadata(
                     "description": "New repository/project source. Unchanged if null.",
                     "required": False,
                     "default": None,
-                    "example": "axiumine/axmem",
+                    "example": "axiumine/aximem",
                 },
                 {
                     "name": "source_files",
@@ -464,9 +464,9 @@ def register_memory_tools_metadata(
             ],
             "returns": "Full Memory object after update",
             "examples": [
-                'execute_axmem_tool("update_memory", {"memory_id": "018f2c3e-0000-7000-8000-000000000042", "importance": 9})',
+                'execute_aximem_tool("update_memory", {"memory_id": "018f2c3e-0000-7000-8000-000000000042", "importance": 9})',
                 (
-                    'execute_axmem_tool("update_memory", {"memory_id": "018f2c3e-0000-7000-8000-000000000042", "content": "Updated '
+                    'execute_aximem_tool("update_memory", {"memory_id": "018f2c3e-0000-7000-8000-000000000042", "content": "Updated '
                     'content", "tags": ["revised", "important"]})'
                 ),
             ],
@@ -511,15 +511,15 @@ def register_memory_tools_metadata(
             ),
             "examples": [
                 (
-                    'execute_axmem_tool("link_memories", {"memory_id": "018f2c3e-0000-7000-8000-000000000042", "related_ids": '
+                    'execute_aximem_tool("link_memories", {"memory_id": "018f2c3e-0000-7000-8000-000000000042", "related_ids": '
                     '["018f2c3e-0000-7000-8000-000000000010", "018f2c3e-0000-7000-8000-000000000015"]})'
                 ),
                 (
-                    'execute_axmem_tool("link_memories", {"source_id": "018f2c3e-0000-7000-8000-000000000042", "target_id": '
+                    'execute_aximem_tool("link_memories", {"source_id": "018f2c3e-0000-7000-8000-000000000042", "target_id": '
                     '"018f2c3e-0000-7000-8000-000000000057"})'
                 ),
                 (
-                    'execute_axmem_tool("link_memories", {"memory_ids": ["018f2c3e-0000-7000-8000-000000000042", '
+                    'execute_aximem_tool("link_memories", {"memory_ids": ["018f2c3e-0000-7000-8000-000000000042", '
                     '"018f2c3e-0000-7000-8000-000000000057"]})'
                 ),
             ],
@@ -557,19 +557,19 @@ def register_memory_tools_metadata(
             "returns": "Dict with 'success' boolean (True if all requested links were removed, False if any link didn't exist)",
             "examples": [
                 (
-                    'execute_axmem_tool("unlink_memories", {"source_id": "018f2c3e-0000-7000-8000-000000000042", "target_id": '
+                    'execute_aximem_tool("unlink_memories", {"source_id": "018f2c3e-0000-7000-8000-000000000042", "target_id": '
                     '"018f2c3e-0000-7000-8000-000000000057"})'
                 ),
                 (
-                    'execute_axmem_tool("unlink_memories", {"memory_id": "018f2c3e-0000-7000-8000-000000000042", "related_id": '
+                    'execute_aximem_tool("unlink_memories", {"memory_id": "018f2c3e-0000-7000-8000-000000000042", "related_id": '
                     '"018f2c3e-0000-7000-8000-000000000057"})'
                 ),
                 (
-                    'execute_axmem_tool("unlink_memories", {"memory_id": "018f2c3e-0000-7000-8000-000000000042", "related_ids": '
+                    'execute_aximem_tool("unlink_memories", {"memory_id": "018f2c3e-0000-7000-8000-000000000042", "related_ids": '
                     '["018f2c3e-0000-7000-8000-000000000057", "018f2c3e-0000-7000-8000-000000000058"]})'
                 ),
                 (
-                    'execute_axmem_tool("unlink_memories", {"memory_ids": ["018f2c3e-0000-7000-8000-000000000042", '
+                    'execute_aximem_tool("unlink_memories", {"memory_ids": ["018f2c3e-0000-7000-8000-000000000042", '
                     '"018f2c3e-0000-7000-8000-000000000057", "018f2c3e-0000-7000-8000-000000000058"]})'
                 ),
             ],
@@ -595,7 +595,7 @@ def register_memory_tools_metadata(
             ],
             "returns": "Complete Memory object with all fields",
             "examples": [
-                'execute_axmem_tool("get_memory", {"memory_id": "018f2c3e-0000-7000-8000-000000000042"})',
+                'execute_aximem_tool("get_memory", {"memory_id": "018f2c3e-0000-7000-8000-000000000042"})',
             ],
             "tags": ["memory", "retrieve", "read"],
         },
@@ -642,7 +642,7 @@ def register_memory_tools_metadata(
             ),
             "examples": [
                 (
-                    'execute_axmem_tool("mark_memory_obsolete", {"memory_id": "018f2c3e-0000-7000-8000-000000000042", "reason": "Outdated '
+                    'execute_aximem_tool("mark_memory_obsolete", {"memory_id": "018f2c3e-0000-7000-8000-000000000042", "reason": "Outdated '
                     'approach", "superseded_by": "018f2c3e-0000-7000-8000-000000000100"})'
                 ),
             ],
@@ -672,7 +672,7 @@ def register_memory_tools_metadata(
                 'never false'
             ),
             "examples": [
-                'execute_axmem_tool("unobsolete_memory", {"memory_id": "018f2c3e-0000-7000-8000-000000000042"})',
+                'execute_aximem_tool("unobsolete_memory", {"memory_id": "018f2c3e-0000-7000-8000-000000000042"})',
             ],
             "tags": ["memory", "obsolete", "lifecycle"],
         },
@@ -708,7 +708,7 @@ def register_memory_tools_metadata(
                     "description": "Optional filter to one project scope",
                     "required": False,
                     "default": None,
-                    "example": "axmem",
+                    "example": "aximem",
                 },
                 {
                     "name": "include_obsolete",
@@ -761,11 +761,11 @@ def register_memory_tools_metadata(
             ],
             "returns": "Dictionary with memories list (sorted per sort_by/sort_order) and total_count",
             "examples": [
-                'execute_axmem_tool("get_recent_memories", {"limit": 5})',
-                'execute_axmem_tool("get_recent_memories", {"limit": 10, "project": "axmem"})',
-                'execute_axmem_tool("get_recent_memories", {"tags": ["ai-champion"], "limit": 20})',
+                'execute_aximem_tool("get_recent_memories", {"limit": 5})',
+                'execute_aximem_tool("get_recent_memories", {"limit": 10, "project": "aximem"})',
+                'execute_aximem_tool("get_recent_memories", {"tags": ["ai-champion"], "limit": 20})',
                 (
-                    'execute_axmem_tool("get_recent_memories", '
+                    'execute_aximem_tool("get_recent_memories", '
                     '{"importance_min": 8, "created_since": "2026-08-01T00:00:00Z", '
                     '"sort_by": "importance"})'
                 ),
@@ -801,7 +801,7 @@ def register_memory_tools_metadata(
                     "description": "Restrict the rebuild to memories in this project scope of the caller",
                     "required": False,
                     "default": None,
-                    "example": "axmem",
+                    "example": "aximem",
                 },
             ],
             "returns": (
@@ -814,11 +814,11 @@ def register_memory_tools_metadata(
             ),
             "examples": [
                 (
-                    'execute_axmem_tool("rebuild_embeddings", {"memory_ids": ["018f2c3e-0000-7000-8000-000000000123", '
+                    'execute_aximem_tool("rebuild_embeddings", {"memory_ids": ["018f2c3e-0000-7000-8000-000000000123", '
                     '"018f2c3e-0000-7000-8000-000000000124"]})'
                 ),
-                'execute_axmem_tool("rebuild_embeddings", {"project": "axmem"})',
-                'execute_axmem_tool("rebuild_embeddings", {})',
+                'execute_aximem_tool("rebuild_embeddings", {"project": "aximem"})',
+                'execute_aximem_tool("rebuild_embeddings", {})',
             ],
             "tags": ["memory", "embeddings", "admin", "repair"],
         },

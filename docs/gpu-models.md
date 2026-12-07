@@ -1,6 +1,6 @@
 # GPU Models: Embeddings and Reranking
 
-Axmem computes embeddings and reranks search results on the NVIDIA GPU of the machine it runs on,
+Aximem computes embeddings and reranks search results on the NVIDIA GPU of the machine it runs on,
 with TensorRT 11, in strict fp32. Neither model uses ONNX Runtime, and there is **no CPU path, no
 fallback and no skip** for them. A server whose GPU or TensorRT libraries are not usable refuses to
 start and says why.
@@ -28,7 +28,7 @@ plan with (see [GPU memory](#gpu-memory)).
 | Operating system | Linux (the engine cache locks with `fcntl`) |
 | Python | 3.14 |
 
-No other hardware or operating system is supported, and Axmem will not be made to run on one on request. The one exception
+No other hardware or operating system is supported, and Aximem will not be made to run on one on request. The one exception
 is a pull request that adds Apple silicon with an MLX backend ([CONTRIBUTING.md](../CONTRIBUTING.md#hardware)).
 
 The CUDA 13 runtime (`cuda-python`) and TensorRT (`tensorrt-cu13`, `tensorrt-cu13-bindings`,
@@ -84,7 +84,7 @@ repositories `BAAI/bge-small-en-v1.5` and `Xenova/bge-small-en-v1.5` hold byte-i
 
 `EMBEDDING_DIMENSIONS` (default `384`) is checked at start: the warm-up embeds one text and compares
 the width of the vector with the setting. A mismatch refuses to start with the cause `dimensions`
-and releases the engine again. Memories that are already stored need `axmem --re-embed` after a
+and releases the engine again. Memories that are already stored need `aximem --re-embed` after a
 model or width change ([embedding migration](embedding_migration.md)).
 
 ## The reranker
@@ -105,7 +105,7 @@ tensor-core math. TF32 keeps the 8-bit exponent of fp32 but computes the multipl
 10-bit mantissa (fp32 has 23). It is faster on recent NVIDIA GPUs and no longer bit-exact fp32, so
 both are off by default and the TensorRT TF32 builder flag is cleared explicitly when it is off
 (TensorRT enables it by default otherwise). Turning `EMBEDDING_TF32` on changes the stored vector
-space slightly; run `axmem --re-embed` after changing it.
+space slightly; run `aximem --re-embed` after changing it.
 
 On the reference host (RTX PRO 4000 Blackwell) the strict fp32 embedder differs from the CPU fp32
 vectors of the same model by about 2e-7 per component, and the strict fp32 reranker differs from the
@@ -182,7 +182,7 @@ needs no network at all.
 
 | Setting | Default | Holds |
 |---|---|---|
-| `EMBEDDING_MODEL_DIR` | `models/embedder` in the platform user data directory (Linux: `~/.local/share/axmem/models/embedder`) | `BAAI--bge-small-en-v1.5/onnx/model.onnx`, `tokenizer.json`, `manifest.json` |
+| `EMBEDDING_MODEL_DIR` | `models/embedder` in the platform user data directory (Linux: `~/.local/share/aximem/models/embedder`) | `BAAI--bge-small-en-v1.5/onnx/model.onnx`, `tokenizer.json`, `manifest.json` |
 | `RERANKING_MODEL_DIR` | `models/reranker` in the same place | `Xenova--ms-marco-MiniLM-L-12-v2/onnx/model.onnx`, `tokenizer.json`, `manifest.json` |
 | `EMBEDDING_ENGINE_CACHE_DIR`, `RERANKING_ENGINE_CACHE_DIR` | `models/tensorrt` in the same place | TensorRT engines, rebuilt on the host in a few seconds |
 
@@ -200,19 +200,19 @@ network is available; `uv run --no-sync main.py` then contacts neither PyPI nor 
 - the reranking model directory (`RERANKING_MODEL_DIR`)
 - the token-counting data of tiktoken (below)
 
-On a connected host, after one successful `axmem serve` start (which fetches both models;
-`axmem --re-embed --dry-run` starts only the embedder, so it leaves `reranker/` out):
+On a connected host, after one successful `aximem serve` start (which fetches both models;
+`aximem --re-embed --dry-run` starts only the embedder, so it leaves `reranker/` out):
 
 ```bash
-cd ~/.local/share/axmem/models/
-tar -czf axmem-models.tar.gz embedder/ reranker/
+cd ~/.local/share/aximem/models/
+tar -czf aximem-models.tar.gz embedder/ reranker/
 ```
 
 Transfer the archive (USB, network share, ...) and on the offline host:
 
 ```bash
-mkdir -p ~/.local/share/axmem/models/
-tar -xzf axmem-models.tar.gz -C ~/.local/share/axmem/models/
+mkdir -p ~/.local/share/aximem/models/
+tar -xzf aximem-models.tar.gz -C ~/.local/share/aximem/models/
 ```
 
 Then set `HF_HUB_OFFLINE=1` so that nothing tries the network. A file that is missing is reported
@@ -225,7 +225,7 @@ HF_HUB_OFFLINE=1 AUTH_MODE=none uv run --no-sync main.py serve
 
 The server refuses to start without `AUTH_MODE`; `AUTH_MODE=none` serves one local tenant on stdio
 or a loopback bind. Set it in the environment or in the user settings file
-(`~/.config/axmem/` on Linux).
+(`~/.config/aximem/` on Linux).
 
 To keep the models somewhere else, set the directories explicitly (changing a path does not move
 existing files; copy them first):
@@ -241,7 +241,7 @@ Memory queries also use tiktoken's token-counting data, which has a separate cac
 (`TIKTOKEN_CACHE_DIR`, read by tiktoken itself; `HF_HUB_OFFLINE` does not cover it). The server loads that data
 before it reports ready, and refuses to start when it cannot (see below). Populate it while the network is
 available and keep it on persistent storage, with the variable set to the same directory for the pre-load and
-for the server. tiktoken reads the variable from the process environment only, and Axmem never copies a value
+for the server. tiktoken reads the variable from the process environment only, and Aximem never copies a value
 from a settings file (the dotenv file next to the checkout or the one in the user settings directory) into the
 environment, so a line there has no effect: set it in the shell that starts the server, the `Environment=` line
 of its service unit or the `-e` option of its container.
@@ -265,8 +265,8 @@ the data does not load in that time or the download fails, ends with exit code 1
 Error: the token counter cannot start: the tiktoken encoding of the token counter cannot be loaded (no answer within 30 seconds, ...
 ```
 
-The commands that run the tools in process (`axmem memory ...`, `axmem call ...` or `axmem tools ...` without
-`AXMEM_SERVER`) build the same runtime and refuse alike, with the same cause and no prefix:
+The commands that run the tools in process (`aximem memory ...`, `aximem call ...` or `aximem tools ...` without
+`AXIMEM_SERVER`) build the same runtime and refuse alike, with the same cause and no prefix:
 
 ```text
 Error: the tiktoken encoding of the token counter cannot be loaded (no answer within 30 seconds, ...
@@ -283,7 +283,7 @@ data the server tries to download it while it starts and refuses to start when t
 ### Verifying the files
 
 ```bash
-find ~/.local/share/axmem/models/embedder ~/.local/share/axmem/models/reranker -name "*.onnx" -o -name tokenizer.json
+find ~/.local/share/aximem/models/embedder ~/.local/share/aximem/models/reranker -name "*.onnx" -o -name tokenizer.json
 # .../embedder/BAAI--bge-small-en-v1.5/onnx/model.onnx
 # .../embedder/BAAI--bge-small-en-v1.5/tokenizer.json
 # .../reranker/Xenova--ms-marco-MiniLM-L-12-v2/onnx/model.onnx
@@ -305,7 +305,7 @@ RERANKING_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2
 ```
 
 Other models are fetched from Hugging Face on first use (or must be placed in their model
-directory by hand), and a different embedding model or width needs `axmem --re-embed`
+directory by hand), and a different embedding model or width needs `aximem --re-embed`
 ([embedding migration](embedding_migration.md)).
 
 ### Troubleshooting
@@ -337,16 +337,16 @@ defaults or name the repositories you placed.
 The message is printed as `Error: the embedder cannot start: <message>` or
 `Error: the reranker cannot start: <message>` and the exit code is 1; the message explains the cause in the
 table but does not print its name. The server does this before it
-binds a port, the embedder first; the `axmem` CLI in local mode and `axmem --re-embed`
+binds a port, the embedder first; the `aximem` CLI in local mode and `aximem --re-embed`
 report the same error.
 
 ## Licenses of the models and libraries
 
-Axmem's code is released under the AGPL-3.0 (see the [README](../README.md#license)). The models and the NVIDIA
+Aximem's code is released under the AGPL-3.0 (see the [README](../README.md#license)). The models and the NVIDIA
 libraries below are not part of that release: the repository and the wheel hold none of them, and each is fetched by the
-person who installs or starts Axmem, under its own license. The `package` quality gate keeps it so: it refuses a wheel or
+person who installs or starts Aximem, under its own license. The `package` quality gate keeps it so: it refuses a wheel or
 an sdist that holds model weights, TensorRT engines, native libraries or any file that is not Python source (see
-[quality gates](quality-gates.md#package-contents)). Checked on 2026-10-23, at the revisions Axmem pins.
+[quality gates](quality-gates.md#package-contents)). Checked on 2026-10-23, at the revisions Aximem pins.
 
 | Component | Fetched from | License | Note |
 |---|---|---|---|
@@ -360,4 +360,4 @@ The default reranker is the one to look at before commercial use. Its model card
 MS MARCO, and Microsoft's terms for that dataset say it is "intended for non-commercial research purposes only". The
 model card does not settle whether that carries over to the weights. If it matters to you, set
 `RERANKING_ENABLED=false`, use `RERANKING_PROVIDER=HTTP` with a service you are licensed to use, or choose another
-`RERANKING_MODEL` whose license you have checked. The AGPL does not decide this: it covers Axmem's code only.
+`RERANKING_MODEL` whose license you have checked. The AGPL does not decide this: it covers Aximem's code only.

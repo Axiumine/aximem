@@ -19,6 +19,7 @@ from app.config.legacy_settings import (
     LEGACY_SETTINGS,
     LegacySettingsError,
     ensure_legacy_scopes_replaced,
+    ensure_no_axmem_variables,
     legacy_setting_names,
     warn_about_legacy_settings,
 )
@@ -57,9 +58,9 @@ def no_dotenv(monkeypatch):
     ("ENTITY_NAME_MAX_LENGTH", "was removed"),
     ("DOCUMENT_CONTENT_MAX_LENGTH", "was removed"),
     ("MAX_GRAPH_LIMIT", "was removed"),
-    ("FORGETFUL_SCOPES", "AXMEM_SCOPES"),
-    ("FORGETFUL_SERVER", "AXMEM_SERVER"),
-    ("FORGETFUL_TOKEN", "AXMEM_TOKEN"),
+    ("FORGETFUL_SCOPES", "AXIMEM_SCOPES"),
+    ("FORGETFUL_SERVER", "AXIMEM_SERVER"),
+    ("FORGETFUL_TOKEN", "AXIMEM_TOKEN"),
 ])
 def test_each_removed_setting_is_recognised_with_what_replaces_it(name, mentions):
     assert mentions in legacy_setting_names({name: "x"}, [])[name]
@@ -82,11 +83,11 @@ def test_no_setting_that_is_read_now_is_reported_as_ignored():
 
 
 @pytest.mark.parametrize("name", [
-    "AXMEM_SCOPES", "QDRANT_URL", "AUTH_MODE", "DEFAULT_TENANT", "PATH",
+    "AXIMEM_SCOPES", "QDRANT_URL", "AUTH_MODE", "DEFAULT_TENANT", "PATH",
     "FASTMCP_SERVER_AUTH_JWT_JWKS_URI",  # the JWT verifier is still configured through its FastMCP names
     "FASTMCP_SERVER_AUTH_INTROSPECTION_AUDIENCE",
     "EMBEDDING_PROVIDER", "RERANKING_PROVIDER",
-    # Variables of other software that share a prefix with a removed setting are not Axmem's to report
+    # Variables of other software that share a prefix with a removed setting are not Aximem's to report
     "POSTGRES_PORT", "POSTGRES_URL", "SQLITE_TMPDIR", "DEFAULT_USER_AGENT", "FORGETFUL_OTHER", "FASTEMBED_OTHER",
     "DATABASE_URL_OF_SOMETHING_ELSE",
 ])
@@ -156,7 +157,7 @@ def test_one_warning_names_every_ignored_setting(caplog):
     [record] = caplog.records
     message = record.getMessage()
     assert "DATABASE (Qdrant is the only store" in message
-    assert "FORGETFUL_SERVER (the product was renamed: the variable is AXMEM_SERVER now)" in message
+    assert "FORGETFUL_SERVER (the product was renamed: the variable is AXIMEM_SERVER now)" in message
     assert record.ignored_settings == ["DATABASE", "FORGETFUL_SERVER"]
 
 
@@ -171,7 +172,7 @@ def test_nothing_is_logged_when_nothing_is_ignored(caplog):
 @pytest.mark.parametrize(("scopes", "warned"), [("*", True), (" * ", True), ("read", False)])
 def test_an_old_scope_ceiling_that_no_longer_applies_is_called_out(caplog, monkeypatch, scopes, warned):
     caplog.set_level(logging.WARNING, logger=LOGGER)
-    monkeypatch.setattr(settings, "AXMEM_SCOPES", scopes)
+    monkeypatch.setattr(settings, "AXIMEM_SCOPES", scopes)
 
     warn_about_legacy_settings({"FORGETFUL_SCOPES": "read"}, [])
 
@@ -181,7 +182,7 @@ def test_an_old_scope_ceiling_that_no_longer_applies_is_called_out(caplog, monke
 async def test_building_the_runtime_warns_about_the_old_settings(runtime_settings, monkeypatch, caplog):
     caplog.set_level(logging.WARNING, logger=LOGGER)
     monkeypatch.setenv("FORGETFUL_SCOPES", "read")
-    monkeypatch.setenv("AXMEM_SCOPES", "read")
+    monkeypatch.setenv("AXIMEM_SCOPES", "read")
 
     runtime = await build_runtime()
     await dispose_runtime(runtime)
@@ -190,7 +191,7 @@ async def test_building_the_runtime_warns_about_the_old_settings(runtime_setting
 
 
 # ============================================
-# FORGETFUL_SCOPES without AXMEM_SCOPES refuses to start
+# FORGETFUL_SCOPES without AXIMEM_SCOPES refuses to start
 # ============================================
 
 
@@ -200,14 +201,14 @@ def test_an_old_scope_ceiling_without_a_new_one_is_refused_and_names_both():
 
     message = str(refused.value)
     assert "FORGETFUL_SCOPES" in message
-    assert "AXMEM_SCOPES" in message
+    assert "AXIMEM_SCOPES" in message
     assert isinstance(refused.value, ValueError)
 
 
 @pytest.mark.parametrize("environ", [
-    {"FORGETFUL_SCOPES": "read", "AXMEM_SCOPES": "read"},
-    {"FORGETFUL_SCOPES": "read", "AXMEM_SCOPES": "*"},  # an operator who wants every tool says so
-    {"FORGETFUL_SCOPES": "read", "axmem_scopes": "read"},
+    {"FORGETFUL_SCOPES": "read", "AXIMEM_SCOPES": "read"},
+    {"FORGETFUL_SCOPES": "read", "AXIMEM_SCOPES": "*"},  # an operator who wants every tool says so
+    {"FORGETFUL_SCOPES": "read", "aximem_scopes": "read"},
     {"FORGETFUL_SCOPES": "", "OTHER": "x"},
     {"FORGETFUL_SCOPES": "  "},
     {"OTHER": "x"},
@@ -221,7 +222,7 @@ def test_the_refusal_reads_the_dotenv_files_too(tmp_path):
     old = tmp_path / "old"
     old.write_text("forgetful_scopes=read:memories\n")
     new = tmp_path / "new"
-    new.write_text("AXMEM_SCOPES=read:memories\n")
+    new.write_text("AXIMEM_SCOPES=read:memories\n")
 
     with pytest.raises(LegacySettingsError):
         ensure_legacy_scopes_replaced({}, [old])
@@ -230,9 +231,100 @@ def test_the_refusal_reads_the_dotenv_files_too(tmp_path):
 
 async def test_building_the_runtime_refuses_an_old_ceiling_that_nothing_replaces(runtime_settings, monkeypatch, no_dotenv):
     monkeypatch.setenv("FORGETFUL_SCOPES", "read")
-    monkeypatch.delenv("AXMEM_SCOPES", raising=False)
+    monkeypatch.delenv("AXIMEM_SCOPES", raising=False)
 
-    with pytest.raises(LegacySettingsError, match="AXMEM_SCOPES"):
+    with pytest.raises(LegacySettingsError, match="AXIMEM_SCOPES"):
+        await build_runtime()
+
+
+# ============================================
+# A variable of the old product name (AXMEM_*) refuses to start: the rename has no aliases
+# ============================================
+
+REFUSAL = (
+    "Variables of the old product name are set and are not read any more: {listing}. The product was renamed "
+    "from Axmem to Aximem and its variables follow, without aliases. Ignoring them would be unsafe (an ignored "
+    "AXMEM_SCOPES would allow every tool), so rename them, in the shell profile, the service file, the client "
+    "configuration and the settings files, and start again."
+)
+
+
+def test_a_variable_of_the_old_product_name_is_refused_and_named_with_the_name_that_replaces_it():
+    with pytest.raises(LegacySettingsError) as refused:
+        ensure_no_axmem_variables({"AXMEM_SCOPES": "read", "OTHER": "x"}, [])
+
+    assert str(refused.value) == REFUSAL.format(listing="AXMEM_SCOPES (now AXIMEM_SCOPES)")
+    assert isinstance(refused.value, ValueError)
+
+
+def test_every_variable_of_the_old_name_is_listed_in_order_and_no_value_is_repeated():
+    environ = {"AXMEM_TOKEN": "sk-secret-value", "AXMEM_SERVER": "https://old-host.example/mcp", "AXMEM_ALLOWED_HOSTS": "[]"}
+
+    with pytest.raises(LegacySettingsError) as refused:
+        ensure_no_axmem_variables(environ, [])
+
+    listing = "AXMEM_ALLOWED_HOSTS (now AXIMEM_ALLOWED_HOSTS), AXMEM_SERVER (now AXIMEM_SERVER), AXMEM_TOKEN (now AXIMEM_TOKEN)"
+    assert str(refused.value) == REFUSAL.format(listing=listing)
+    assert "sk-secret-value" not in str(refused.value)
+    assert "old-host.example" not in str(refused.value)
+
+
+@pytest.mark.parametrize("environ", [
+    {"axmem_scopes": "read"},  # Settings reads names without regard to case
+    {"AXMEM_SCOPES": ""},  # a blank value is a variable that is set
+    {"AXMEM_VERSION": "1", "AXIMEM_SCOPES": "read"},  # the new name beside it does not excuse the old one
+    {"AXMEM_": "x"},
+])
+def test_the_refusal_does_not_depend_on_case_value_or_the_new_name_being_set(environ):
+    with pytest.raises(LegacySettingsError, match="old product name"):
+        ensure_no_axmem_variables(environ, [])
+
+
+@pytest.mark.parametrize("environ", [
+    {"AXIMEM_SCOPES": "read", "AXIMEM_SERVER": "https://memory.example/mcp"},
+    {"MY_AXMEM_SERVER": "x", "NOT_AXMEM_SCOPES": "x", "AXMEM": "x", "AXMEMORY_X": "x", "XAXMEM_X": "x"},  # not the prefix
+    {"FORGETFUL_SCOPES": "read"},  # refused by ensure_legacy_scopes_replaced, not by this
+    {"OTHER": "x"},
+    {},
+])
+def test_the_new_names_and_names_that_only_contain_the_old_one_are_allowed(environ):
+    ensure_no_axmem_variables(environ, [])
+
+
+def test_the_refusal_reads_the_dotenv_files_as_well_as_the_environment(tmp_path):
+    old = tmp_path / "old"
+    old.write_text("axmem_server=https://memory.example/mcp\nAXMEM_BARE\nAIMEM_X=1\n")
+    new = tmp_path / "new"
+    new.write_text("AXIMEM_SERVER=https://memory.example/mcp\n")
+
+    with pytest.raises(LegacySettingsError) as refused:
+        ensure_no_axmem_variables({}, [old, new])  # a bare name sets nothing, so only AXMEM_SERVER is named
+
+    assert str(refused.value) == REFUSAL.format(listing="AXMEM_SERVER (now AXIMEM_SERVER)")
+    ensure_no_axmem_variables({}, [new])
+
+
+def test_the_refusal_reads_the_process_environment_and_the_dotenv_files_of_the_settings_by_default(monkeypatch, tmp_path):
+    monkeypatch.setitem(legacy_settings.Settings.model_config, "env_file", [])
+    monkeypatch.delenv("AXMEM_TOKEN", raising=False)
+    ensure_no_axmem_variables()
+    monkeypatch.setenv("AXMEM_TOKEN", "x")
+    with pytest.raises(LegacySettingsError, match=r"AXMEM_TOKEN \(now AXIMEM_TOKEN\)"):
+        ensure_no_axmem_variables()
+
+    monkeypatch.delenv("AXMEM_TOKEN")
+    env_file = tmp_path / "settings"
+    env_file.write_text("AXMEM_SCOPES=read\n")
+    monkeypatch.setitem(legacy_settings.Settings.model_config, "env_file", [str(env_file)])
+    with pytest.raises(LegacySettingsError, match=r"AXMEM_SCOPES \(now AXIMEM_SCOPES\)"):
+        ensure_no_axmem_variables()
+
+
+async def test_building_the_runtime_refuses_a_variable_of_the_old_product_name(runtime_settings, monkeypatch, no_dotenv):
+    monkeypatch.setenv("AXMEM_SCOPES", "read")
+    monkeypatch.setenv("AXIMEM_SCOPES", "read")  # the new name is set too: the old one is still refused
+
+    with pytest.raises(LegacySettingsError, match=r"AXMEM_SCOPES \(now AXIMEM_SCOPES\)"):
         await build_runtime()
 
 
@@ -314,7 +406,7 @@ def test_the_warning_says_which_file_is_not_read_and_where_the_new_file_lives(ol
     assert str(old_file) in message
     assert "is not read any more" in message
     assert "its 5 setting(s) do not apply" in message  # the bare name, the dashed one and the comment set nothing
-    assert f"Axmem reads {USER_CONFIG_FILE} and the settings file of the working directory" in message
+    assert f"Aximem reads {USER_CONFIG_FILE} and the settings file of the working directory" in message
     assert record.old_settings_file == str(old_file)
 
 
@@ -322,8 +414,8 @@ def test_the_warning_names_the_ignored_settings_with_what_replaces_them(old_file
     record, _ = old_file_warning
     message = record.getMessage()
 
-    assert "FORGETFUL_SERVER (the product was renamed: the variable is AXMEM_SERVER now)" in message
-    assert "FORGETFUL_TOKEN (the product was renamed: the variable is AXMEM_TOKEN now)" in message
+    assert "FORGETFUL_SERVER (the product was renamed: the variable is AXIMEM_SERVER now)" in message
+    assert "FORGETFUL_TOKEN (the product was renamed: the variable is AXIMEM_TOKEN now)" in message
     assert "POSTGRES_HOST (Qdrant is the only store" in message
     assert "LOG_LEVEL" in message
     assert "OPENAI_API_KEY" in message  # upper-cased, as Settings reads names

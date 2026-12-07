@@ -1,14 +1,14 @@
-# Axmem Skills
+# Aximem Skills
 
-Canonical agent-facing skills for using Axmem. This directory is the single source of
+Canonical agent-facing skills for using Aximem. This directory is the single source of
 truth — per-client packagings (Claude Code plugin, OpenCode, Copilot CLI) derive from these
 files rather than maintaining their own copies.
 
 ## Design rules
 
 - **Skills carry judgment, the product carries schemas.** No tool schema is ever embedded in
-  a skill. Discovery is part of the product: `discover_axmem_tools` /
-  `how_to_use_axmem_tool` on MCP, `axmem tools list` / `axmem tools info` on the
+  a skill. Discovery is part of the product: `discover_aximem_tools` /
+  `how_to_use_aximem_tool` on MCP, `aximem tools list` / `aximem tools info` on the
   CLI — both served fresh from the same registry at runtime.
 - **Surface-neutral bodies.** Operations are referenced by registry name (`query_memory`,
   `create_memory`). Each skill opens with the same two-line invocation mapping for MCP and
@@ -22,10 +22,10 @@ files rather than maintaining their own copies.
 
 | Skill | Invocation | Fires when |
 |---|---|---|
-| `axmem-remember` | model | Knowledge worth keeping appears; decides what is worth a memory |
-| `axmem-recall` | model | Context needed: task start, "have we solved this before" |
-| `axmem-explore` | model | Flat search isn't enough; the connected picture matters |
-| `axmem-context-gather` | user | Deep pre-work sweep producing a cited context pack |
-| `axmem-encode-repo` | user | Bootstrap or refresh a repository in the knowledge base |
-| `axmem-cli-setup` | user | Connect a terminal/headless agent; operate a local server |
-| `axmem-mcp-setup` | user | Wire an MCP client and verify the connection |
+| `aximem-remember` | model | Knowledge worth keeping appears; decides what is worth a memory |
+| `aximem-recall` | model | Context needed: task start, "have we solved this before" |
+| `aximem-explore` | model | Flat search isn't enough; the connected picture matters |
+| `aximem-context-gather` | user | Deep pre-work sweep producing a cited context pack |
+| `aximem-encode-repo` | user | Bootstrap or refresh a repository in the knowledge base |
+| `aximem-cli-setup` | user | Connect a terminal/headless agent; operate a local server |
+| `aximem-mcp-setup` | user | Wire an MCP client and verify the connection |

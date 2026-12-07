@@ -326,14 +326,14 @@ def test_the_token_counter_is_loaded_within_the_timeout_of_the_settings(monkeypa
 async def test_a_scope_ceiling_that_does_not_parse_is_refused_before_qdrant_is_touched(monkeypatch):
     touched = []
     monkeypatch.setattr(bootstrap, "create_qdrant_stack", lambda: touched.append("stack"))
-    monkeypatch.setattr(settings, "AXMEM_SCOPES", "read,bogus:scope")
+    monkeypatch.setattr(settings, "AXIMEM_SCOPES", "read,bogus:scope")
 
     with pytest.raises(ValueError) as refused:
         await bootstrap.check_runtime_start()
 
     with pytest.raises(ValueError) as parsing:
         parse_scopes("read,bogus:scope")
-    assert str(refused.value) == f"AXMEM_SCOPES is not valid: {parsing.value}"
+    assert str(refused.value) == f"AXIMEM_SCOPES is not valid: {parsing.value}"
     assert refused.value.__cause__ is not None
     assert touched == []
 
@@ -341,12 +341,12 @@ async def test_a_scope_ceiling_that_does_not_parse_is_refused_before_qdrant_is_t
 @pytest.mark.parametrize("scopes", ["", "  ", ",,"])
 async def test_an_empty_scope_ceiling_is_refused_with_its_reason(monkeypatch, scopes):
     monkeypatch.setattr(bootstrap, "create_qdrant_stack", lambda: pytest.fail("Qdrant must not be touched"))
-    monkeypatch.setattr(settings, "AXMEM_SCOPES", scopes)
+    monkeypatch.setattr(settings, "AXIMEM_SCOPES", scopes)
 
     with pytest.raises(ValueError) as refused:
         await bootstrap.check_runtime_start()
 
-    assert str(refused.value) == "AXMEM_SCOPES is not valid: Scope string cannot be empty"
+    assert str(refused.value) == "AXIMEM_SCOPES is not valid: Scope string cannot be empty"
 
 
 async def test_the_connections_of_a_start_check_are_closed_whatever_the_check_says(monkeypatch):
@@ -364,7 +364,7 @@ async def test_the_connections_of_a_start_check_are_closed_whatever_the_check_sa
             closed.append("closed")
 
     monkeypatch.setattr(bootstrap, "create_qdrant_stack", Stack)
-    monkeypatch.setattr(settings, "AXMEM_SCOPES", "*")
+    monkeypatch.setattr(settings, "AXIMEM_SCOPES", "*")
 
     with pytest.raises(RuntimeError, match="layout differs"):
         await bootstrap.check_runtime_start()
@@ -386,7 +386,7 @@ async def test_a_start_check_that_passes_ensures_the_collections_and_closes_the_
             steps.append("closed")
 
     monkeypatch.setattr(bootstrap, "create_qdrant_stack", Stack)
-    monkeypatch.setattr(settings, "AXMEM_SCOPES", "read,write:memories")
+    monkeypatch.setattr(settings, "AXIMEM_SCOPES", "read,write:memories")
 
     assert await bootstrap.check_runtime_start() is None
 

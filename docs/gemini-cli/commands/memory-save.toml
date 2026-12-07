@@ -1,4 +1,4 @@
-description = "Save current context as an atomic memory in Axmem"
+description = "Save current context as an atomic memory in Aximem"
 prompt = """
 # Save Memory
 
@@ -16,7 +16,7 @@ Create an atomic memory from the current conversation context.
 
 Before creating, query for related memories:
 ```
-execute_axmem_tool("query_memory", {
+execute_aximem_tool("query_memory", {
   "query": "<topic of new memory>",
   "query_context": "Checking for existing memories before creating new one",
   "k": 5,
@@ -102,12 +102,12 @@ Found 2 related memories:
 
 Ready to save this memory:
 
-Title: "Plugin architecture: Two-plugin strategy (axmem + context-hub)"
-Content: "Decided on two-plugin approach: (1) axmem - standalone memory tools,
-(2) context-hub - orchestrates Axmem + Context7 + WebSearch. Claude Code handles
+Title: "Plugin architecture: Two-plugin strategy (aximem + context-hub)"
+Content: "Decided on two-plugin approach: (1) aximem - standalone memory tools,
+(2) context-hub - orchestrates Aximem + Context7 + WebSearch. Claude Code handles
 duplicate MCP configs gracefully via scope hierarchy."
-Context: "Architecture decision for shipping Axmem as a Claude Code plugin"
-Keywords: [claude-code, plugin, axmem, mcp, architecture]
+Context: "Architecture decision for shipping Aximem as a Claude Code plugin"
+Keywords: [claude-code, plugin, aximem, mcp, architecture]
 Tags: [decision, architecture]
 Importance: 8 (major architectural decision)
 Project: <scope label, for example the repository name; optional>

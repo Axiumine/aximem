@@ -280,7 +280,7 @@ class TestTheRepositoryIsNotWhereAReleaseRuns:
         assert world.dispatches() == []
 
     def test_a_remote_that_is_not_on_github_is_refused(self, world: World) -> None:
-        world.git("remote", "set-url", world.remote, "https://example.invalid/Axiumine/axmem.git")
+        world.git("remote", "set-url", world.remote, "https://example.invalid/Axiumine/aximem.git")
         done = world.release(VERSION)
         assert done.returncode != 0
         assert "is not on github.com" in _out(done)

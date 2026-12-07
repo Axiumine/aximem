@@ -4,7 +4,7 @@
 
 name: Publish to PyPI
 
-# The only workflow that uploads to PyPI, and the one PyPI knows as the trusted publisher of axmem (workflow
+# The only workflow that uploads to PyPI, and the one PyPI knows as the trusted publisher of aximem (workflow
 # publish.yml, environment pypi). It runs only when somebody dispatches it on a release tag, which
 # scripts/release-pypi.sh does after its guard: a GitHub release made by hand starts nothing here.
 # It builds nothing. Job verify (no id-token, no environment) proves the wheel and the sdist that release.yml rebuilt
@@ -83,7 +83,7 @@ jobs:
         with:
           python-version: "3.14"
 
-      # The manifest committed at the tag decides which files are published: the wheel and the sdist of axmem at this
+      # The manifest committed at the tag decides which files are published: the wheel and the sdist of aximem at this
       # version, nothing else. Every later step reads the names from the list this step writes.
       - name: List the files of the manifest
         run: |
@@ -93,14 +93,14 @@ jobs:
           manifest = json.load(open("release-digests.json", encoding="utf-8"))
           tag = sys.argv[1]
           found = (manifest.get("package"), manifest.get("tag"), manifest.get("version"))
-          if found != ("axmem", tag, tag[1:]):
-              sys.exit(f"release-digests.json at {tag} names {found}, not ('axmem', '{tag}', '{tag[1:]}')")
+          if found != ("aximem", tag, tag[1:]):
+              sys.exit(f"release-digests.json at {tag} names {found}, not ('aximem', '{tag}', '{tag[1:]}')")
           PY
           names="$(python3 -m scripts.release.guard artefacts --root .)"
           version="${TAG#v}"
-          expected="$(printf '%s\n' "axmem-${version}-py3-none-any.whl" "axmem-${version}.tar.gz" | sort)"
+          expected="$(printf '%s\n' "aximem-${version}-py3-none-any.whl" "aximem-${version}.tar.gz" | sort)"
           [[ "$(sort <<<"$names")" == "$expected" ]] \
-            || { echo "::error::the manifest lists other files than the wheel and the sdist of axmem ${version}"; exit 1; }
+            || { echo "::error::the manifest lists other files than the wheel and the sdist of aximem ${version}"; exit 1; }
           printf '%s\n' "$names" >"${RUNNER_TEMP}/artefacts.txt"
 
       - name: Download the signed release files
@@ -177,7 +177,7 @@ jobs:
           python3 -m scripts.release.digests verify --manifest release-digests.json --dist dist
           sums="$(cd dist && sha256sum -- * | LC_ALL=C sort -k2)"
           {
-            echo "### axmem ${TAG} to PyPI"
+            echo "### aximem ${TAG} to PyPI"
             echo "Commit ${GITHUB_SHA}"
             echo '```'
             echo "$sums"
@@ -245,14 +245,14 @@ jobs:
             || { echo "::error::python3 is older than 3.12, which scripts/release needs"; exit 1; }
           json="${RUNNER_TEMP}/pypi.json"
           code="$(curl -sSL --globoff --proto =https --proto-redir =https --retry 3 --connect-timeout 20 --max-time 120 \
-            -o "$json" -w '%{http_code}' "https://pypi.org/pypi/axmem/json")" \
+            -o "$json" -w '%{http_code}' "https://pypi.org/pypi/aximem/json")" \
             || { echo "::error::PyPI could not be asked what it holds"; exit 1; }
           case "$code" in
             2??) ;;
             404) : >"$json" ;;
             *) echo "::error::PyPI answered ${code} to the read of the project JSON"; exit 1 ;;
           esac
-          python3 -m scripts.release.guard pypi-missing --json "$json" --package axmem --version "${GITHUB_REF_NAME#v}" --dist dist
+          python3 -m scripts.release.guard pypi-missing --json "$json" --package aximem --version "${GITHUB_REF_NAME#v}" --dist dist
           echo "remaining=$(find dist -type f | wc -l)" >>"$GITHUB_OUTPUT"
 
       # No skip-existing: a name PyPI holds with other bytes must fail the run, not pass it (the step above fails on it

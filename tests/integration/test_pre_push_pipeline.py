@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 STATIC_GATES = ["ruff", "imports", "bandit", "semgrep", "vulture", "radon-cc", "radon-mi", "shellcheck", "actionlint", "reuse"]
 HOSTED_GATES = [*STATIC_GATES, "trivy", "malware", "vex", "mypy", "pylint", "architecture", "package", "wheel"]
 NEEDS_GPU_OR_DOCKER = {
-    "snapshots", "tests-fast", "tests", "e2e-qdrant", "coverage", "memray", "qodana", "mutation", "gitnexus",
+    "snapshots", "tests-fast", "tests", "e2e-qdrant", "coverage", "memray", "qodana", "mutation",
 }
 
 
@@ -39,7 +39,7 @@ def test_the_pre_push_pipeline_runs_the_cheap_gates_first_and_each_gate_after_th
     assert groups[0] == [*STATIC_GATES, "trivy", "malware", "vex"]
     assert order.index("tests") < order.index("e2e-qdrant") < order.index("coverage")  # coverage reads both data files
     assert order.index("coverage") < order.index("memray") < order.index("qodana") < order.index("mutation")
-    assert order[-1] == "gitnexus"
+    assert order[-1] == "mutation"
     assert len(order) == len(set(order))
 
 
@@ -54,7 +54,7 @@ def test_the_ci_stage_holds_the_gates_that_need_neither_a_gpu_nor_docker():
 def test_the_pre_commit_stage_runs_the_cheap_local_gates_and_leaves_out_what_needs_the_network():
     pre_commit = [name for group in registry.STAGES["pre-commit"] for name in group]
 
-    assert {*STATIC_GATES, "mypy", "pylint", "architecture", "package", "malware", "vex", "snapshots", "tests-fast", "gitnexus"} == set(
+    assert {*STATIC_GATES, "mypy", "pylint", "architecture", "package", "malware", "vex", "snapshots", "tests-fast"} == set(
         pre_commit,
     )
     assert registry.STAGES["pre-commit"][0] == STATIC_GATES
@@ -216,11 +216,10 @@ def test_semgrep_fails_when_nothing_can_run_it_instead_of_skipping(monkeypatch):
 
 
 def test_a_gate_with_nothing_to_look_at_still_skips(monkeypatch):
-    monkeypatch.setattr(security.shutil, "which", lambda _name: None)
+    result = cli.run_gate("architecture", core.Ctx(stage="pre-commit", files=["README.md"]))
 
-    result = cli.run_gate("gitnexus", core.Ctx(stage="pre-push", files=None))
-
-    assert result.status == "SKIP"  # GitNexus is local tooling with a local index; a push does not depend on it
+    assert result.status == "SKIP"
+    assert "no staged file that an architecture rule reads" in result.note
 
 
 def _suites_of(gate, monkeypatch):

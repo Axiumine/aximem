@@ -336,11 +336,11 @@ class TestThePinnedCurlArgv:
     @pytest.mark.parametrize(
         "url",
         [
-            "http://pypi.org/pypi/axmem/json",
-            "https://pypi.org.example.invalid/pypi/axmem/json",
-            "https://user@pypi.org/pypi/axmem/json",
-            "https://pypi.org/simple/axmem/",
-            "https://pypi.org/pypi/axmem/0.2.0/json",
+            "http://pypi.org/pypi/aximem/json",
+            "https://pypi.org.example.invalid/pypi/aximem/json",
+            "https://user@pypi.org/pypi/aximem/json",
+            "https://pypi.org/simple/aximem/",
+            "https://pypi.org/pypi/aximem/0.2.0/json",
         ],
         ids=["http", "other host", "userinfo", "simple", "per-version json"],
     )

@@ -40,7 +40,7 @@ from app.routes.api import (
     memories,
 )
 from app.routes.mcp import meta_tools
-from app.routes.server_state import AxmemMCP
+from app.routes.server_state import AximemMCP
 from app.version import get_version
 
 if TYPE_CHECKING:
@@ -150,7 +150,7 @@ def _auth_provider_or_refusal() -> tuple[AuthProvider | None, AuthConfigError | 
 
 _auth_provider, _auth_refusal = _auth_provider_or_refusal()
 
-mcp = AxmemMCP(settings.SERVICE_NAME, lifespan=lifespan, auth=_auth_provider)
+mcp = AximemMCP(settings.SERVICE_NAME, lifespan=lifespan, auth=_auth_provider)
 
 
 @mcp.custom_route("/", methods=["GET"])
@@ -397,7 +397,7 @@ def _http_middleware() -> list[Middleware]:
     - ``AUTH_MODE=none`` (a loopback bind with no credential): the loopback guard, so that a web page
       cannot reach the server by DNS rebinding or a cross-origin request. With ``CORS_ENABLED`` the origins
       that ``CORS_ORIGINS`` lists by name pass it too (a ``*`` never does), and so do the hosts that
-      ``AXMEM_ALLOWED_HOSTS`` names: naming an origin or a host is the operator's decision.
+      ``AXIMEM_ALLOWED_HOSTS`` names: naming an origin or a host is the operator's decision.
     - ``CORS_ENABLED``: CORS headers. Credentials are sent only when ``CORS_ALLOW_CREDENTIALS`` asks for them, which
       ``Settings`` allows only with named origins; with ``["*"]`` the answer is ``*`` and carries no credentials header.
     - The body limit (``REQUEST_BODY_MAX_BYTES``), innermost of these, so that its 413 answer carries the CORS headers.
@@ -414,7 +414,7 @@ def _http_middleware() -> list[Middleware]:
 
         named = [origin for origin in settings.CORS_ORIGINS if origin != "*"] if settings.CORS_ENABLED else []
         middleware.append(
-            Middleware(LoopbackGuardMiddleware, allowed_origins=named, allowed_hosts=settings.AXMEM_ALLOWED_HOSTS),
+            Middleware(LoopbackGuardMiddleware, allowed_origins=named, allowed_hosts=settings.AXIMEM_ALLOWED_HOSTS),
         )
     if settings.CORS_ENABLED:
         from starlette.middleware.cors import CORSMiddleware
@@ -439,12 +439,13 @@ def _http_middleware() -> list[Middleware]:
 
 
 def _configuration_refusal(transport: str, host: str) -> str | None:
-    """Why the configuration must not serve (no authentication mode, an incomplete one, an old scope ceiling, a TLS
-    configuration that is half set or unusable), if so."""
+    """Why the configuration must not serve (no authentication mode, an incomplete one, a variable of the old product
+    name, an old scope ceiling, a TLS configuration that is half set or unusable), if so."""
     from app.config.auth import AuthConfigError, ensure_startup_allowed
     from app.config.legacy_settings import (
         LegacySettingsError,
         ensure_legacy_scopes_replaced,
+        ensure_no_axmem_variables,
     )
     from app.config.tls import TlsConfigError, ensure_tls_usable
 
@@ -452,6 +453,7 @@ def _configuration_refusal(transport: str, host: str) -> str | None:
         ensure_startup_allowed(transport, host)
         if _auth_refusal is not None:
             raise _auth_refusal
+        ensure_no_axmem_variables()
         ensure_legacy_scopes_replaced()
         ensure_tls_usable(transport)
     except (AuthConfigError, LegacySettingsError, TlsConfigError) as exc:
@@ -585,18 +587,18 @@ def _legacy_launcher(argv: list[str]) -> int | None:
     from app.routes.cli.parser import positive_int
 
     # cli()'s KNOWN-gate sends a bare `--help` here, so this epilog is the only place
-    # a top-level `axmem --help` can surface the subcommands. Canonical per-verb
+    # a top-level `aximem --help` can surface the subcommands. Canonical per-verb
     # help lives in app/routes/cli/parser.py; this is just a discoverability pointer.
     parser = argparse.ArgumentParser(
-        description="Axmem - MCP Server for AI Agent Memory",
+        description="Aximem - MCP Server for AI Agent Memory",
         epilog=(
-            "Subcommands (run 'axmem <command> --help' for details):\n"
+            "Subcommands (run 'aximem <command> --help' for details):\n"
             "  memory    Curated memory commands (search, save, get, recent)\n"
-            "  tools     Inspect the available Axmem tools (list, info)\n"
-            "  call      Execute any Axmem tool by name\n"
+            "  tools     Inspect the available Aximem tools (list, info)\n"
+            "  call      Execute any Aximem tool by name\n"
             "  auth      Connect to a remote deployment "
             "(login, status)\n"
-            "  serve     Run the Axmem MCP server\n"
+            "  serve     Run the Aximem MCP server\n"
             "  re-embed  Re-embed all memories with the configured provider\n"
             "  backup    Snapshot the Qdrant collections of every node\n"
             "  restore   Restore a snapshot set made by 'backup'\n"
@@ -658,7 +660,7 @@ def _legacy_launcher(argv: list[str]) -> int | None:
         return None
 
     # Re-embed-only flags: without --re-embed they would be silently ignored and the
-    # real server started instead, unlike `axmem serve`, which rejects them.
+    # real server started instead, unlike `aximem serve`, which rejects them.
     stray = [
         flag
         for flag, given in (

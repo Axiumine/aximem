@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""E2E tests: the REST routes obey ``AXMEM_SCOPES`` and the scopes of the caller's token.
+"""E2E tests: the REST routes obey ``AXIMEM_SCOPES`` and the scopes of the caller's token.
 
 The MCP meta-tools always refused a tool that the instance ceiling or the token's scopes did not permit; the REST
 routes reach the same services and used to ignore both. A route now stands for the registry tool that does the same
@@ -26,7 +26,7 @@ from app.routes.mcp.scope_resolver import parse_scopes, resolve_permitted_tools
 from tests.e2e.conftest import AuthStack, auth_stack, build_app
 
 ISSUER = "https://idp.example.test"
-AUDIENCE = "axmem-test"
+AUDIENCE = "aximem-test"
 MEMORY = {
     "title": "Scope probe",
     "content": "A memory that the REST scope checks protect.",
@@ -55,7 +55,7 @@ WRITES = [
 
 
 def restrict(app, scopes: str) -> None:
-    """Set the instance ceiling of a running app, the way its lifespan does from ``AXMEM_SCOPES``."""
+    """Set the instance ceiling of a running app, the way its lifespan does from ``AXIMEM_SCOPES``."""
     ceiling = parse_scopes(scopes)
     app._instance_permitted_tools = resolve_permitted_tools(ceiling, app.registry)
     app._instance_scopes = ceiling
@@ -76,7 +76,7 @@ async def stored(qdrant_app, http_client):
 
 
 # ============================================
-# The instance ceiling (AXMEM_SCOPES)
+# The instance ceiling (AXIMEM_SCOPES)
 # ============================================
 
 
@@ -147,7 +147,7 @@ async def test_the_rest_route_and_the_mcp_tool_are_refused_alike(qdrant_app, htt
     over_rest = await http_client.post("/api/v1/memories", json=MEMORY)
     async with Client(qdrant_app) as client:
         over_mcp = await client.call_tool(
-            "execute_axmem_tool", {"tool_name": "create_memory", "arguments": dict(MEMORY)}, raise_on_error=False,
+            "execute_aximem_tool", {"tool_name": "create_memory", "arguments": dict(MEMORY)}, raise_on_error=False,
         )
 
     assert over_rest.status_code == 403
@@ -312,7 +312,7 @@ async def test_a_token_without_a_scope_claim_gets_the_whole_ceiling(jwt_stack, k
     assert (read.status_code, write.status_code) == (200, 201)
 
 
-async def test_a_token_whose_scopes_are_none_of_axmems_permits_nothing(jwt_stack, keys):
+async def test_a_token_whose_scopes_are_none_of_aximems_permits_nothing(jwt_stack, keys):
     async with jwt_stack() as stack, stack.rest(_token(keys, scope="openid profile")) as client:
         read = await client.get("/api/v1/memories")
         write = await client.post("/api/v1/memories", json=MEMORY)
@@ -321,7 +321,7 @@ async def test_a_token_whose_scopes_are_none_of_axmems_permits_nothing(jwt_stack
 
 
 async def test_a_token_cannot_widen_the_instance_ceiling(embedding_adapter, reranker_adapter, keys, monkeypatch):
-    monkeypatch.setattr(settings, "AXMEM_SCOPES", "read")
+    monkeypatch.setattr(settings, "AXIMEM_SCOPES", "read")
     async with auth_stack(embedding_adapter, reranker_adapter, _verifier(keys)) as stack:
         async with stack.rest(_token(keys, scope="read write")) as client:
             read = await client.get("/api/v1/memories")
@@ -368,7 +368,7 @@ async def test_the_scoped_rest_route_and_the_mcp_tool_agree_for_the_same_token(j
             over_rest = await client.post("/api/v1/memories", json=MEMORY)
         async with stack.mcp(token) as client:
             over_mcp = await client.call_tool(
-                "execute_axmem_tool", {"tool_name": "create_memory", "arguments": dict(MEMORY)}, raise_on_error=False,
+                "execute_aximem_tool", {"tool_name": "create_memory", "arguments": dict(MEMORY)}, raise_on_error=False,
             )
 
     assert over_rest.status_code == 403

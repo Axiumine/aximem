@@ -94,7 +94,7 @@ class TestTheRehearsal:
         assert done.returncode == 0, out(done)
         assert f"Dispatched: {TESTPYPI_RUN_URL}" in done.stdout
         assert "TestPyPI lists every file of 0.2.0 with the manifest's digests." in done.stdout
-        assert f"TestPyPI only; PyPI was not touched. axmem {VERSION} is on test.pypi.org with the manifest's digests" in done.stdout
+        assert f"TestPyPI only; PyPI was not touched. aximem {VERSION} is on test.pypi.org with the manifest's digests" in done.stdout
         assert (
             f"The publish.yml run of {TAG} to approve in the environment pypi: {PYPI_RUN_URL}" in done.stdout.splitlines()
         )
@@ -242,7 +242,7 @@ class TestWhatItRefuses:
     def test_a_remote_that_is_not_on_github_is_refused_before_anything_is_read(
         self, released: World, rehearse,
     ) -> None:
-        released.git("remote", "set-url", released.remote, "https://gitlab.com/Axiumine/axmem.git")
+        released.git("remote", "set-url", released.remote, "https://gitlab.com/Axiumine/aximem.git")
         mark = len(released.events())
 
         done = rehearse()

@@ -3,7 +3,7 @@
 
 """The readers of the release guard over the PyPI JSON: ``pypi-state``, ``pypi-urls`` and ``pypi-last``.
 
-The release script saves ``https://pypi.org/pypi/axmem/json`` to a file (a 404 as an empty file) and asks the guard what it
+The release script saves ``https://pypi.org/pypi/aximem/json`` to a file (a 404 as an empty file) and asks the guard what it
 says. ``pypi-state`` decides before and after the upload whether a version is absent (4), there with the manifest's files
 and digests (0), there with some of them (5) or spent (1); ``pypi-urls`` lists the version's files for the download, and only
 ever on ``https://files.pythonhosted.org``; ``pypi-last`` names the highest version that still has a file that is not
@@ -18,8 +18,8 @@ import pytest
 from scripts.release import facts, guard
 from tests.release_support import fakes
 
-WHEEL, SDIST = "axmem-0.1.1-py3-none-any.whl", "axmem-0.1.1.tar.gz"
-OLD_WHEEL, OLD_SDIST = "axmem-0.1.0-py3-none-any.whl", "axmem-0.1.0.tar.gz"
+WHEEL, SDIST = "aximem-0.1.1-py3-none-any.whl", "aximem-0.1.1.tar.gz"
+OLD_WHEEL, OLD_SDIST = "aximem-0.1.0-py3-none-any.whl", "aximem-0.1.0.tar.gz"
 DIGESTS = {name: hashlib.sha256(name.encode()).hexdigest() for name in (WHEEL, SDIST, OLD_WHEEL, OLD_SDIST)}
 NEW = {WHEEL: DIGESTS[WHEEL], SDIST: DIGESTS[SDIST]}
 OLD = {OLD_WHEEL: DIGESTS[OLD_WHEEL], OLD_SDIST: DIGESTS[OLD_SDIST]}
@@ -41,15 +41,15 @@ def _manifest(tmp_path, digests=None):
 
 
 def _state(document, version="0.1.1", *more):
-    return guard.main(["pypi-state", "--json", str(document), "--package", "axmem", "--version", version, *more])
+    return guard.main(["pypi-state", "--json", str(document), "--package", "aximem", "--version", version, *more])
 
 
 def _urls(document, version="0.1.1"):
-    return guard.main(["pypi-urls", "--json", str(document), "--package", "axmem", "--version", version])
+    return guard.main(["pypi-urls", "--json", str(document), "--package", "aximem", "--version", version])
 
 
 def _last(document):
-    return guard.main(["pypi-last", "--json", str(document), "--package", "axmem"])
+    return guard.main(["pypi-last", "--json", str(document), "--package", "aximem"])
 
 
 # --- the document as PyPI serves it ---------------------------------------------------------------
@@ -77,7 +77,7 @@ def _real_file(name, digest):
 
 def test_the_keys_the_release_does_not_read_are_ignored(tmp_path, capsys):
     body = {
-        "info": {"name": "axmem", "version": "0.1.1", "summary": "x", "yanked": False, "classifiers": []},
+        "info": {"name": "aximem", "version": "0.1.1", "summary": "x", "yanked": False, "classifiers": []},
         "last_serial": 123,
         "releases": {"0.1.1": [_real_file(name, sha) for name, sha in NEW.items()]},
         "urls": [],
@@ -242,13 +242,13 @@ def test_a_link_off_the_file_host_in_another_version_refuses_the_whole_document(
 
 
 def test_files_are_grouped_by_version_and_name():
-    text = fakes.pypi_json({**_files("0.4.0", "0.3.9"), "axmem-0.4.0-py3-none-any.whl": "ab" * 32})
+    text = fakes.pypi_json({**_files("0.4.0", "0.3.9"), "aximem-0.4.0-py3-none-any.whl": "ab" * 32})
 
-    grouped = facts.by_version(facts.parse_release_json(text, "axmem"))
+    grouped = facts.by_version(facts.parse_release_json(text, "aximem"))
 
     assert {v: sorted(names) for v, names in grouped.items()} == {
-        "0.4.0": ["axmem-0.4.0-py3-none-any.whl", "axmem-0.4.0.tar.gz"],
-        "0.3.9": ["axmem-0.3.9.tar.gz"],
+        "0.4.0": ["aximem-0.4.0-py3-none-any.whl", "aximem-0.4.0.tar.gz"],
+        "0.3.9": ["aximem-0.3.9.tar.gz"],
     }
 
 
@@ -295,7 +295,7 @@ def test_a_string_outside_the_grammar_sorts_before_every_version_by_its_text():
 
 
 def _files(*versions):
-    return {f"axmem-{version}.tar.gz": hashlib.sha256(version.encode()).hexdigest() for version in versions}
+    return {f"aximem-{version}.tar.gz": hashlib.sha256(version.encode()).hexdigest() for version in versions}
 
 
 def test_the_last_version_is_the_highest_in_pep_440_order_not_the_last_listed(tmp_path, capsys):
@@ -314,7 +314,7 @@ def test_a_final_version_is_higher_than_its_release_candidates(tmp_path, capsys)
 
 def test_a_version_whose_files_are_all_yanked_is_skipped(tmp_path, capsys):
     files = _files("0.1.0", "0.2.0", "0.3.0")
-    document = _document(tmp_path, files, yanked=("axmem-0.3.0.tar.gz", "axmem-0.2.0.tar.gz"))
+    document = _document(tmp_path, files, yanked=("aximem-0.3.0.tar.gz", "aximem-0.2.0.tar.gz"))
 
     assert _last(document) == 0
 
@@ -330,7 +330,7 @@ def test_a_version_with_one_file_left_that_is_not_yanked_counts(tmp_path, capsys
     assert capsys.readouterr().out == "0.1.1\n"
 
 
-@pytest.mark.parametrize("text", ["", fakes.pypi_json({}), fakes.pypi_json(_files("0.1.0"), yanked=("axmem-0.1.0.tar.gz",))])
+@pytest.mark.parametrize("text", ["", fakes.pypi_json({}), fakes.pypi_json(_files("0.1.0"), yanked=("aximem-0.1.0.tar.gz",))])
 def test_a_project_with_no_live_version_is_exit_four_and_prints_nothing(tmp_path, capsys, text):
     assert _last(_saved(tmp_path, text)) == 4
 

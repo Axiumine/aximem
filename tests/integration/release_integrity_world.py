@@ -20,8 +20,8 @@ from dataclasses import dataclass
 from scripts.release import integrity
 from tests.release_support import fakes
 
-PKG = "axmem"
-REPO = "Axiumine/axmem"
+PKG = "aximem"
+REPO = "Axiumine/aximem"
 
 
 def names(version):

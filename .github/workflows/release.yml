@@ -145,7 +145,7 @@ jobs:
             --manifest release-digests.json \
             --dist dist
 
-      # What is signed is Axmem's source and nothing else: no model weights, engines or NVIDIA libraries.
+      # What is signed is Aximem's source and nothing else: no model weights, engines or NVIDIA libraries.
       - name: Check what the package holds
         run: python3 -m scripts.quality dist-check dist
 
@@ -163,7 +163,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$SBOM_DIR"
-          file="${SBOM_DIR}/axmem-${VERSION}.cdx.json"
+          file="${SBOM_DIR}/aximem-${VERSION}.cdx.json"
           python3 -m scripts.release.sbom generate --version "$VERSION" --epoch "$EPOCH" --output "$file"
           python3 -m scripts.release.sbom verify "$file" --version "$VERSION"
           echo "path=${file}" >> "$GITHUB_OUTPUT"
@@ -288,7 +288,7 @@ jobs:
     uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@v2.1.0
     with:
       base64-subjects: ${{ needs.sign-artefacts.outputs.subjects-b64 }}
-      provenance-name: axmem-artefacts.intoto.jsonl
+      provenance-name: aximem-artefacts.intoto.jsonl
       upload-assets: true
       upload-tag-name: ${{ github.ref_name }}
       # Authorises the repo name into the public Rekor log, which a private repository needs so that the generator does

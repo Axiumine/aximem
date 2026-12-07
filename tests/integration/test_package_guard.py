@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""The package gate refuses a wheel or an sdist that holds anything but Axmem's source.
+"""The package gate refuses a wheel or an sdist that holds anything but Aximem's source.
 
 The model weights, the TensorRT engines and the NVIDIA libraries are not part of the AGPL release. These tests build
 wheels and sdists the way hatchling lays them out, with one defect each, and prove that the gate names the defect.
@@ -19,9 +19,9 @@ import pytest
 from scripts.quality import cli, core, package
 
 LAYOUT = package.load_layout()
-INFO = "axmem-0.0.0.dist-info"
+INFO = "aximem-0.0.0.dist-info"
 NATIVE = "a native library (the NVIDIA libraries are not part of the release)"
-ROOT_DIR = "axmem-0.0.0"
+ROOT_DIR = "aximem-0.0.0"
 
 
 @pytest.fixture(autouse=True)
@@ -32,7 +32,7 @@ def _no_inherited_git_environment(monkeypatch):
 
 
 def _metadata(expression, license_files):
-    lines = ["Metadata-Version: 2.5", "Name: axmem", "Version: 0.0.0", f"License-Expression: {expression}"]
+    lines = ["Metadata-Version: 2.5", "Name: aximem", "Version: 0.0.0", f"License-Expression: {expression}"]
     return "\n".join([*lines, *(f"License-File: {name}" for name in license_files)]) + "\n"
 
 
@@ -40,15 +40,15 @@ def a_wheel(directory, *, add=None, without=(), expression=LAYOUT.license_expres
             wheel_file="Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n"):
     files = {
         "app/__init__.py": b"",
-        "main.py": b"print('axmem')\n",
+        "main.py": b"print('aximem')\n",
         f"{INFO}/METADATA": _metadata(expression, license_files).encode(),
         f"{INFO}/WHEEL": wheel_file.encode(),
         f"{INFO}/RECORD": b"",
-        f"{INFO}/entry_points.txt": b"[console_scripts]\naxmem = main:main\n",
+        f"{INFO}/entry_points.txt": b"[console_scripts]\naximem = main:main\n",
         **{f"{INFO}/licenses/{name}": b"license text" for name in license_files},
         **(add or {}),
     }
-    path = directory / "axmem-0.0.0-py3-none-any.whl"
+    path = directory / "aximem-0.0.0-py3-none-any.whl"
     with zipfile.ZipFile(path, "w") as archive:
         for name, data in files.items():
             if name not in without:
@@ -62,13 +62,13 @@ def an_sdist(directory, *, add=None, without=(), expression=LAYOUT.license_expre
         "PKG-INFO": _metadata(expression, license_files).encode(),
         "pyproject.toml": b"[project]\n",
         ".gitignore": b"*\n",
-        "README.md": b"Axmem\n",
+        "README.md": b"Aximem\n",
         "app/__init__.py": b"",
-        "main.py": b"print('axmem')\n",
+        "main.py": b"print('aximem')\n",
         **dict.fromkeys(license_files, b"license text"),
         **(add or {}),
     }
-    path = directory / "axmem-0.0.0.tar.gz"
+    path = directory / "aximem-0.0.0.tar.gz"
     with tarfile.open(path, "w:gz") as archive:
         for name, data in files.items():
             if name not in without:
@@ -121,8 +121,8 @@ def test_a_file_that_is_not_source_is_named_in_both_artefacts(tmp_path, name, wh
     problems = package.check_dist(a_dist(tmp_path, add={name: b"data"}), LAYOUT)
 
     assert sorted(problems) == [
-        f"axmem-0.0.0-py3-none-any.whl: {name}: {what}",
-        f"axmem-0.0.0.tar.gz: {name}: {what}",
+        f"aximem-0.0.0-py3-none-any.whl: {name}: {what}",
+        f"aximem-0.0.0.tar.gz: {name}: {what}",
     ]
 
 
@@ -155,8 +155,8 @@ def test_a_package_above_the_size_cap_is_refused(tmp_path, monkeypatch):
     problems = package.check_dist(a_dist(tmp_path), LAYOUT)
 
     assert [problem.split(":")[0] for problem in problems if "on a package" in problem] == [
-        "axmem-0.0.0-py3-none-any.whl",
-        "axmem-0.0.0.tar.gz",
+        "aximem-0.0.0-py3-none-any.whl",
+        "aximem-0.0.0.tar.gz",
     ]
 
 
@@ -211,9 +211,9 @@ def test_a_stray_directory_in_the_sdist_is_refused(tmp_path):
 @pytest.mark.parametrize(("wheels", "sdists"), [(0, 1), (1, 0), (2, 1), (1, 2)])
 def test_a_dist_directory_holds_exactly_one_wheel_and_one_sdist(tmp_path, wheels, sdists):
     for number in range(wheels):
-        a_wheel(tmp_path).rename(tmp_path / f"axmem-0.1.{number}-py3-none-any.whl")
+        a_wheel(tmp_path).rename(tmp_path / f"aximem-0.1.{number}-py3-none-any.whl")
     for number in range(sdists):
-        an_sdist(tmp_path).rename(tmp_path / f"axmem-0.1.{number}.tar.gz")
+        an_sdist(tmp_path).rename(tmp_path / f"aximem-0.1.{number}.tar.gz")
 
     assert package.check_dist(tmp_path, LAYOUT) == [
         f"{tmp_path}: expected one wheel and one sdist, found {wheels} and {sdists}",
@@ -310,7 +310,7 @@ def test_the_gate_fails_with_the_files_it_refuses(monkeypatch):
 
     assert ok is False
     assert output.startswith(package.HEADER)
-    assert "axmem-0.0.0.tar.gz: app/bge.onnx: model weights" in output
+    assert "aximem-0.0.0.tar.gz: app/bge.onnx: model weights" in output
 
 
 def test_the_gate_fails_with_the_log_of_a_build_that_failed(monkeypatch):

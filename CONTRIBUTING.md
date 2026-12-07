@@ -1,18 +1,18 @@
-# Contributing to Axmem
+# Contributing to Aximem
 
-Thank you for helping. Axmem is a small project with one maintainer ([MAINTAINERS.md](MAINTAINERS.md)), so replies can
+Thank you for helping. Aximem is a small project with one maintainer ([MAINTAINERS.md](MAINTAINERS.md)), so replies can
 take a few days; a short, focused change gets reviewed fastest.
 
 ## Hardware
 
-Axmem runs its embedder and reranker with TensorRT on an NVIDIA GPU (driver R580 or newer, Linux). There is no CPU
+Aximem runs its embedder and reranker with TensorRT on an NVIDIA GPU (driver R580 or newer, Linux). There is no CPU
 path and no fallback, by design ([GPU models](docs/gpu-models.md)). That will not change on request, so please do not
 open an issue, a discussion or a comment that asks for support of another device (AMD, Intel, Apple silicon, CPU-only),
 for Windows, or for "a way to run it without a GPU". Such requests will be closed.
 
 **Apple silicon is the one exception, only as a pull request, and only with [MLX](https://github.com/ml-explore/mlx).**
 macOS has no NVIDIA GPU and no CUDA, so a Mac port is a second backend, not a build of the TensorRT one. If you want
-Axmem on a Mac, send a pull request with an MLX backend:
+Aximem on a Mac, send a pull request with an MLX backend:
 
 * The embedder and the reranker run with MLX on the GPU of an Apple-silicon Mac, natively on macOS: not through a Linux
   virtual machine, a container or an emulation layer. A backend on Core ML, Metal, PyTorch MPS, ONNX Runtime or the CPU
@@ -28,7 +28,7 @@ The maintainer decides whether to merge it. No other platform is planned or cons
 
 ## Ways to contribute
 
-* **Report a bug or ask for a feature** in the [issue tracker](https://github.com/Axiumine/axmem/issues). Say what you
+* **Report a bug or ask for a feature** in the [issue tracker](https://github.com/Axiumine/aximem/issues). Say what you
   did, what you expected and what happened, plus the version or commit, your OS, the GPU model and the NVIDIA driver, the
   Qdrant version, and the log lines. Never paste an API key, a token, a Qdrant key or the content of your memories.
 * **Report a security problem privately**, not in an issue: [SECURITY.md](SECURITY.md) says how.
@@ -46,8 +46,8 @@ with driver R580 or newer: the integration and end-to-end suites run the real Te
 when the GPU is unusable.
 
 ```bash
-git clone https://github.com/Axiumine/axmem.git
-cd axmem
+git clone https://github.com/Axiumine/aximem.git
+cd aximem
 uv sync --locked --all-extras --dev
 uv run python -m scripts.quality install    # enables the versioned git hooks in .githooks
 ```
@@ -95,7 +95,7 @@ These are enforced by tools, so a change that breaks them cannot be merged. The 
   [.github/dependabot.yml](.github/dependabot.yml)): they need no issue, and they are reviewed and must pass the same
   checks as any other change. How a vulnerability or a license of a dependency is handled is in
   [Dependency findings](docs/quality-gates.md#dependency-findings).
-* **Package contents.** The wheel and the sdist hold Axmem's source and nothing else. Model weights, TensorRT engines and
+* **Package contents.** The wheel and the sdist hold Aximem's source and nothing else. Model weights, TensorRT engines and
   the NVIDIA libraries have licenses of their own and are never added to the repository or to a package (the `package` gate
   refuses them).
 
@@ -146,7 +146,7 @@ request says what changed and why, and links the issue it closes.
   are updated when the change is visible to a user, an MCP client or an operator.
 * No quality gate is weakened, no hook bypassed, and no security boundary changed without a reason in the pull request
   (authentication and scopes, the request body limit, the loopback guard).
-* No new dependency that was not agreed, and nothing in the wheel or the sdist but Axmem's source.
+* No new dependency that was not agreed, and nothing in the wheel or the sdist but Aximem's source.
 * The commit messages follow the format in [Commits](#commits).
 
 **Merge conditions.** The maintainer merges a contributor's pull request only when all of these hold:
@@ -157,7 +157,7 @@ request says what changed and why, and links the issue it closes.
 3. the maintainer has run the slow gates of the `pre-push` hook on the result (see
    [Making a change](#making-a-change)), because CI does not run the tests.
 
-Axmem has one maintainer, so the reading in the first condition is the lead's, and no other maintainer reviews a
+Aximem has one maintainer, so the reading in the first condition is the lead's, and no other maintainer reviews a
 contributor's pull request. The merge is a merge commit, made by the maintainer through GitHub.
 
 The repository rules for `main` enforce the second condition for everyone: deletion and force pushes are blocked, commits
@@ -179,7 +179,7 @@ when the checks are green.
 
 ## License
 
-Axmem is released under the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`, copyright Giovanni
+Aximem is released under the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`, copyright Giovanni
 Manzoni). By sending a contribution you agree that it is licensed under the same terms. Code derived from Forgetful keeps its
 MIT notice in [LICENSE-FORGETFUL-MIT.md](LICENSE-FORGETFUL-MIT.md). The models and the NVIDIA libraries are not part of
 this release: see [their licenses](docs/gpu-models.md#licenses-of-the-models-and-libraries).

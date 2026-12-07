@@ -90,8 +90,8 @@ class TestMain:
         "argv",
         [
             ["find-release", "--version", "0.1.0", "--index", "dev"],
-            ["pypi-state", "--page", "p", "--package", "axmem", "--version", "0.1.0"],
-            ["pypi-urls", "--json", "p", "--package", "axmem", "--version", "0.1.0", "--simple-url", "u"],
+            ["pypi-state", "--page", "p", "--package", "aximem", "--version", "0.1.0"],
+            ["pypi-urls", "--json", "p", "--package", "aximem", "--version", "0.1.0", "--simple-url", "u"],
             ["publish-wait", "--repo", REPO, "--sha", "s", "--tag", TAG, "--run", "x1", "--deadline", "1"],
             ["publish-state", "--repo", REPO, "--sha", "s", "--tag", TAG, "--lag", "inf"],
         ],

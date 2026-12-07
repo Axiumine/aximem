@@ -23,7 +23,7 @@ UV = PYPROJECT["tool"]["uv"]
 (INDEX,) = [entry for entry in UV["index"] if entry["name"] == "nvidia"]
 INDEX_URL = INDEX["url"].rstrip("/")
 SOURCED = sorted(UV["sources"])
-DOCS = ["README.md", "docs/gpu-models.md", "docs/connectivity_guide.md", "skills/axmem-cli-setup/SKILL.md"]
+DOCS = ["README.md", "docs/gpu-models.md", "docs/connectivity_guide.md", "skills/aximem-cli-setup/SKILL.md"]
 # A command that installs a built wheel, or a Git URL with pip: the cases in which uv does not read pyproject.toml
 NEEDS_THE_INDEX = re.compile(r"(?:pip install|uv tool install)[^\n`|]*(?:\.whl|git\+)")
 COMMANDS = re.compile(r"`((?:pip install|uv tool install)[^`\n]*)`")
@@ -69,10 +69,10 @@ def test_the_readme_lists_the_install_commands_that_work_for_uv_and_pip():
 
     assert "## Quick Start" in readme and "### Installing the package" in readme  # noqa: PT018 - split in two, radon-cc rates the test C
     assert "uv tool install ." in commands
-    assert f"uv tool install --extra-index-url {INDEX_URL} axmem" in commands  # PyPI, with uv
-    assert f"pip install --extra-index-url {INDEX_URL} axmem" in commands  # PyPI, with pip
-    assert f"uv tool install --extra-index-url {INDEX_URL} dist/axmem-*.whl" in commands
-    assert f"pip install --extra-index-url {INDEX_URL} dist/axmem-*.whl" in commands
+    assert f"uv tool install --extra-index-url {INDEX_URL} aximem" in commands  # PyPI, with uv
+    assert f"pip install --extra-index-url {INDEX_URL} aximem" in commands  # PyPI, with pip
+    assert f"uv tool install --extra-index-url {INDEX_URL} dist/aximem-*.whl" in commands
+    assert f"pip install --extra-index-url {INDEX_URL} dist/aximem-*.whl" in commands
     assert any(command.startswith("pip install") and "git+" in command and INDEX_URL in command for command in commands)
     for name in SOURCED:
         assert f"`{name}`" in readme  # the section names the packages that the index is for
@@ -89,10 +89,10 @@ def test_the_gpu_reference_names_the_packages_the_index_and_the_flag_of_the_whee
     assert f"pinned to one exact 11.x release (`{version}` at the time of writing)" in reference
 
 
-def test_no_document_still_tells_that_pip_install_axmem_works_without_the_index():
+def test_no_document_still_tells_that_pip_install_aximem_works_without_the_index():
     for path in DOCS:
         text = (ROOT / path).read_text(encoding="utf-8")
-        assert "pip install axmem" not in text.replace("`pip install axmem` do not work", "")
+        assert "pip install aximem" not in text.replace("`pip install aximem` do not work", "")
 
 
 def test_the_documentation_names_the_two_pypi_placeholders_and_not_the_bindings():

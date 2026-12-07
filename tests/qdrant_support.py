@@ -5,8 +5,8 @@
 
 Nothing is simulated. The suites talk to ``qdrant/qdrant`` (the version the service requires and the gates
 pin) started through Docker with an API key, on random loopback ports, and removed at the end. A run that
-cannot start the container ends at once, it never skips (see ``require_docker``). ``AXMEM_TEST_QDRANT_URL``
-(with ``AXMEM_TEST_QDRANT_API_KEY``) points the suites at a server that already runs, such as a
+cannot start the container ends at once, it never skips (see ``require_docker``). ``AXIMEM_TEST_QDRANT_URL``
+(with ``AXIMEM_TEST_QDRANT_API_KEY``) points the suites at a server that already runs, such as a
 Qdrant you started yourself; the tests then keep to collections of their own and delete them afterwards.
 """
 import contextlib
@@ -22,10 +22,10 @@ import httpx
 import pytest
 
 IMAGE = "qdrant/qdrant:v1.19.2"
-API_KEY = "axmem-test-api-key-0123456789abcdef"
+API_KEY = "aximem-test-api-key-0123456789abcdef"
 READY_TIMEOUT_SECONDS = 90
 PULL_TIMEOUT_SECONDS = 1800  # the image is about 150 MB, but a clean runner may sit behind a slow or rate-limited registry
-LABEL = "axmem-test=1"
+LABEL = "aximem-test=1"
 SCROLLS_PER_TEST = 1_000  # the page reads one integration test may make: see ``paging_loop_ends_the_test``
 
 
@@ -52,7 +52,7 @@ def ensure_image() -> None:
 
 def require_docker() -> None:
     """End the pytest run (never skip) when no Qdrant server can be started for the suites."""
-    if os.environ.get("AXMEM_TEST_QDRANT_URL"):
+    if os.environ.get("AXIMEM_TEST_QDRANT_URL"):
         return
     try:
         ensure_image()
@@ -60,7 +60,7 @@ def require_docker() -> None:
         pytest.exit(
             f"Qdrant preflight failed: {exc}\n"
             f"These suites run against a real {IMAGE} started through Docker (pulled when it is not local, so Docker "
-            "and the registry must be reachable; or set AXMEM_TEST_QDRANT_URL to a running server); nothing is skipped.",
+            "and the registry must be reachable; or set AXIMEM_TEST_QDRANT_URL to a running server); nothing is skipped.",
             returncode=2,
         )
 
@@ -108,12 +108,12 @@ class QdrantServer:
 
 def start_single_node() -> QdrantServer:
     """Start (or attach to) the single node the integration and end-to-end suites share."""
-    external = os.environ.get("AXMEM_TEST_QDRANT_URL")
+    external = os.environ.get("AXIMEM_TEST_QDRANT_URL")
     if external:
-        key = os.environ.get("AXMEM_TEST_QDRANT_API_KEY", "")
+        key = os.environ.get("AXIMEM_TEST_QDRANT_API_KEY", "")
         wait_ready(external, key)
         return QdrantServer(url=external, api_key=key)
-    name = f"axmem-test-{uuid.uuid4().hex[:8]}"
+    name = f"aximem-test-{uuid.uuid4().hex[:8]}"
     _docker(
         "run", "-d", "--rm", "--name", name, "--label", LABEL,
         # The data is thrown away with the container, so it lives in memory: payload-index creation fsyncs, and on a
@@ -207,15 +207,15 @@ def start_cluster(nodes: int = NODES, *, in_memory: bool = False) -> QdrantClust
     """Start ``nodes`` nodes that form one cluster with internal authentication, ``QDRANT__SERVICE__API_KEY`` set.
 
     The containers are not started with ``--rm`` (a stopped node has to be started again with its data) and their
-    REST ports are fixed; ``stop_cluster`` removes them, and the ``axmem-test`` label finds any a killed run left.
+    REST ports are fixed; ``stop_cluster`` removes them, and the ``aximem-test`` label finds any a killed run left.
     ``in_memory`` keeps the data of every node in memory (``--tmpfs``), as the single node does: payload-index creation
     fsyncs, and on a busy disk that costs minutes per test. Such a cluster cannot stop a node and start it again,
     because the data goes with the container's stop; the suites that only restore into it or read it use this.
     """
     tag = uuid.uuid4().hex[:6]
-    network = f"axmem-net-{tag}"
+    network = f"aximem-net-{tag}"
     _docker("network", "create", network)
-    containers = [f"axmem-q{tag}-{i + 1}" for i in range(nodes)]
+    containers = [f"aximem-q{tag}-{i + 1}" for i in range(nodes)]
     urls: list[str] = []
     try:
         for index, name in enumerate(containers):

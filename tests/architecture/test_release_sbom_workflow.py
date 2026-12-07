@@ -75,8 +75,8 @@ def test_the_file_name_is_the_one_the_module_and_the_release_guard_know_and_the_
     step = _step(MAKE)
 
     assert facts.SBOM_SUFFIX == ".cdx.json"
-    assert f"axmem-${{VERSION}}{facts.SBOM_SUFFIX}" == "axmem-${VERSION}.cdx.json"
-    assert 'file="${SBOM_DIR}/axmem-${VERSION}.cdx.json"' in step["run"]
+    assert f"aximem-${{VERSION}}{facts.SBOM_SUFFIX}" == "aximem-${VERSION}.cdx.json"
+    assert 'file="${SBOM_DIR}/aximem-${VERSION}.cdx.json"' in step["run"]
     assert step["env"]["SBOM_DIR"] == "${{ runner.temp }}/sbom"  # not the workspace and not dist/, where only PyPI's files are
 
 

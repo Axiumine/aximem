@@ -19,8 +19,8 @@ from tests.integration.release_guard_world import REPO, World
 
 GENERATOR_REF = "repos/slsa-framework/slsa-github-generator/git/ref/tags/v2.1.0"
 ELSEWHERE = "0123456789abcdef0123456789abcdef01234567"
-WHEEL, SDIST = "axmem-0.1.1-py3-none-any.whl", "axmem-0.1.1.tar.gz"
-OLD_WHEEL, OLD_SDIST = "axmem-0.1.0-py3-none-any.whl", "axmem-0.1.0.tar.gz"
+WHEEL, SDIST = "aximem-0.1.1-py3-none-any.whl", "aximem-0.1.1.tar.gz"
+OLD_WHEEL, OLD_SDIST = "aximem-0.1.0-py3-none-any.whl", "aximem-0.1.0.tar.gz"
 CONTENT = {WHEEL: b"the wheel", SDIST: b"the sdist"}
 NEW = {name: hashlib.sha256(data).hexdigest() for name, data in CONTENT.items()}
 OLD = {name: hashlib.sha256(name.encode()).hexdigest() for name in (OLD_WHEEL, OLD_SDIST)}

@@ -20,7 +20,7 @@ import pytest
 
 from scripts.release import guard
 
-NAMES = ["axmem-0.1.0-py3-none-any.whl", "axmem-0.1.0.tar.gz"]
+NAMES = ["aximem-0.1.0-py3-none-any.whl", "aximem-0.1.0.tar.gz"]
 TAG = "v0.1.0"
 SHA = "a" * 40
 NOT_AN_ARTEFACT = "is not an artefact of the manifest"
@@ -232,7 +232,7 @@ def _check(built, monkeypatch):
         argv = [
             "check",
             "--repo",
-            "Axiumine/axmem",
+            "Axiumine/aximem",
             "--sha",
             SHA,
             "--tag",

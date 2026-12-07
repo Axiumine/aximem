@@ -1,6 +1,6 @@
 {
   "@context": "https://openvex.dev/ns/v0.2.0",
-  "@id": "https://github.com/Axiumine/axmem/blob/main/security/axmem.openvex.json",
+  "@id": "https://github.com/Axiumine/aximem/blob/main/security/aximem.openvex.json",
   "author": "Giovanni Manzoni",
   "role": "Lead maintainer",
   "timestamp": "2026-11-02T10:53:12Z",

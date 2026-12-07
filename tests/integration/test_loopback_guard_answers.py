@@ -64,22 +64,22 @@ def test_a_request_with_a_loopback_host_and_origin_is_not_refused():
 
 
 def test_the_hosts_an_operator_named_are_trimmed_lower_cased_and_stripped_of_a_trailing_dot():
-    assert normalise_hosts(["Axmem.Example.", "  other.example  ", "THIRD.example.", "", "   "]) == frozenset(
-        {"axmem.example", "other.example", "third.example"},
+    assert normalise_hosts(["Aximem.Example.", "  other.example  ", "THIRD.example.", "", "   "]) == frozenset(
+        {"aximem.example", "other.example", "third.example"},
     )
     assert normalise_hosts([]) == frozenset()
 
 
-@pytest.mark.parametrize("host", ["axmem.example", "axmem.example:8080", "AXMEM.EXAMPLE", "axmem.example.", "Axmem.Example.:443"])
+@pytest.mark.parametrize("host", ["aximem.example", "aximem.example:8080", "AXIMEM.EXAMPLE", "aximem.example.", "Aximem.Example.:443"])
 def test_a_host_the_operator_named_with_a_trailing_dot_is_accepted_in_every_spelling(host):
-    guard = LoopbackGuardMiddleware(None, allowed_hosts=["Axmem.Example."])
+    guard = LoopbackGuardMiddleware(None, allowed_hosts=["Aximem.Example."])
 
     assert refusal_for(_scope(host), allowed_hosts=guard.allowed_hosts) is None
 
 
-@pytest.mark.parametrize("host", ["axmem.example.evil", "xaxmem.example", "other.example"])
+@pytest.mark.parametrize("host", ["aximem.example.evil", "xaximem.example", "other.example"])
 def test_a_host_that_only_resembles_a_named_one_is_refused(host):
-    refusal = refusal_for(_scope(host), allowed_hosts=normalise_hosts(["axmem.example"]))
+    refusal = refusal_for(_scope(host), allowed_hosts=normalise_hosts(["aximem.example"]))
 
     assert refusal.status_code == 421
 

@@ -3,7 +3,7 @@
 
 """A setting or a service that an operator can fix ends a command with one line and exit code 1, never a traceback.
 
-Every case starts the real program in a child process, as the ``axmem`` console script does, with an
+Every case starts the real program in a child process, as the ``aximem`` console script does, with an
 environment that really lacks something: a valid setting, Qdrant, the key Qdrant expects, a provider's
 credentials, a package, a writable backup directory. The embeddings provider is Ollama and reranking is off in
 the cases that are not about the models, so no case needs the GPU or the network and each one fails fast.
@@ -163,7 +163,7 @@ def test_an_authentication_provider_that_fastmcp_refuses_ends_serve_with_a_line_
         "FASTMCP_SERVER_AUTH_JWT_JWKS_URI": "https://auth.example/jwks.json",
         "FASTMCP_SERVER_AUTH_JWT_PUBLIC_KEY": "not-a-real-key",
         "FASTMCP_SERVER_AUTH_JWT_ISSUER": "https://auth.example",
-        "FASTMCP_SERVER_AUTH_JWT_AUDIENCE": "axmem",
+        "FASTMCP_SERVER_AUTH_JWT_AUDIENCE": "aximem",
     }
 
     served = run_main(["serve", "--transport", "http", "--host", "127.0.0.1"], **environment)
@@ -204,10 +204,10 @@ def test_serve_names_a_layout_that_differs_from_the_settings(isolated_stack):
 @pytest.mark.parametrize("transport", ["stdio", "http"])
 def test_serve_names_a_scope_ceiling_that_does_not_parse(qdrant_env, transport):
     result = run_main(
-        ["serve", "--transport", transport, "--host", "127.0.0.1"], **store_environment(AXMEM_SCOPES="bogus"),
+        ["serve", "--transport", transport, "--host", "127.0.0.1"], **store_environment(AXIMEM_SCOPES="bogus"),
     )
 
-    assert_one_line_refusal(result, "AXMEM_SCOPES is not valid", "bogus")
+    assert_one_line_refusal(result, "AXIMEM_SCOPES is not valid", "bogus")
 
 
 def test_serve_names_a_provider_that_lacks_its_credentials(qdrant_env):
@@ -239,7 +239,7 @@ HIDE_A_PACKAGE = textwrap.dedent(
                 raise ModuleNotFoundError("No module named 'ollama' (hidden by the test)", name="ollama")
 
     sys.meta_path.insert(0, Hidden())
-    sys.argv = ["axmem", "serve", "--transport", "http", "--host", "127.0.0.1"]
+    sys.argv = ["aximem", "serve", "--transport", "http", "--host", "127.0.0.1"]
     import main
     raise SystemExit(main.cli())
     """,
@@ -304,7 +304,7 @@ def test_export_names_a_file_it_cannot_write(qdrant_stack, tmp_path):
 
 
 def test_restore_refuses_a_manifest_that_names_a_collection_of_another_deployment(qdrant_env, tmp_path):
-    backup = tmp_path / "axmem-backup-hostile"
+    backup = tmp_path / "aximem-backup-hostile"
     backup.mkdir()
     (backup / "manifest.json").write_text(json.dumps({"files": [{
         "node": 1, "role": "links", "collection": "someone_elses_links", "file": "node1-links.snapshot", "sha256": "0",

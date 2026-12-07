@@ -28,7 +28,7 @@ from starlette.requests import Request
 from app.config.settings import TENANT_MAX_LENGTH, settings
 from app.models.tenant_models import Tenant
 from app.routes.mcp.scope_resolver import token_scopes_from_claims
-from app.routes.server_state import AxmemMCP, server_of
+from app.routes.server_state import AximemMCP, server_of
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,7 @@ class RequestIdentity:
     """Who a REST request acts as, and what its token allows.
 
     ``token_scopes`` is what ``token_scopes_from_claims`` made of the token: None when the token carries
-    no scope claim (the instance ceiling applies unchanged), otherwise the Axmem scopes it carries (an
+    no scope claim (the instance ceiling applies unchanged), otherwise the Aximem scopes it carries (an
     empty set when it carries none, which permits nothing).
     """
     tenant: Tenant
@@ -60,7 +60,7 @@ class TokenCache:
 
     Security considerations:
     - Stores SHA-256 hash of tokens, never raw tokens
-    - Caches the tenant and the token's Axmem scopes only, not sensitive token data
+    - Caches the tenant and the token's Aximem scopes only, not sensitive token data
     - TTL prevents stale sessions
     - Size limit prevents memory exhaustion
     """
@@ -277,7 +277,7 @@ async def _verify_bearer_token(auth: AuthProvider, token: str) -> AccessToken:
     return access_token
 
 
-async def get_identity_from_request(request: Request, mcp: AxmemMCP) -> RequestIdentity:
+async def get_identity_from_request(request: Request, mcp: AximemMCP) -> RequestIdentity:
     """Get the tenant and the token scopes for HTTP routes (non-MCP endpoints).
 
     This is the HTTP equivalent of get_tenant_from_auth() for MCP tools.
@@ -296,7 +296,7 @@ async def get_identity_from_request(request: Request, mcp: AxmemMCP) -> RequestI
 
     Returns:
         RequestIdentity: the tenant (whose ``id`` is the key every repository filters on) and the
-        Axmem scopes of the token, which narrow the tools the request may use
+        Aximem scopes of the token, which narrow the tools the request may use
 
     Raises:
         ValueError: If authentication is required but the token is missing, invalid, or names no tenant,

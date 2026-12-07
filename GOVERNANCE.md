@@ -1,6 +1,6 @@
 # Governance
 
-Axmem is a small project with one maintainer, the lead maintainer, who does the day-to-day work. There is no successor
+Aximem is a small project with one maintainer, the lead maintainer, who does the day-to-day work. There is no successor
 and no co-maintainer, so the bus factor is 1. This page says who decides what, who may do what, and what happens if the
 lead maintainer is not available ([If the lead is unavailable](#if-the-lead-is-unavailable)). The maintainer, and the
 other accounts that have access to the sensitive resources, are listed in [MAINTAINERS.md](MAINTAINERS.md).
@@ -26,7 +26,7 @@ to consult or to overrule a decision. Choices that shape the design are written 
 [architecture.md](architecture.md), and the reason for each change from Forgetful is in
 [docs/changes-from-forgetful.md](docs/changes-from-forgetful.md).
 
-Hardware support is decided: Axmem runs on NVIDIA GPUs only, requests for other devices are not taken, and a pull
+Hardware support is decided: Aximem runs on NVIDIA GPUs only, requests for other devices are not taken, and a pull
 request that adds Apple silicon with an MLX backend is the one way to add one
 ([CONTRIBUTING.md](CONTRIBUTING.md#hardware)).
 
@@ -55,7 +55,7 @@ and the rules require no approval, because the one code owner cannot approve the
 * Access is removed on request, when someone is inactive for a long time, and at once if an account
   may be compromised.
 * The accounts that have access to the sensitive resources (the GitHub repository and organization, the PyPI project
-  `axmem`) are listed in [MAINTAINERS.md](MAINTAINERS.md), with the role of each. A person is added to that list when
+  `aximem`) are listed in [MAINTAINERS.md](MAINTAINERS.md), with the role of each. A person is added to that list when
   they are given such access.
 * The credentials the project uses, who may use them and how they are stored, rotated and revoked are in
   [Secrets and credentials](docs/security.md#secrets-and-credentials).
@@ -70,7 +70,7 @@ criteria on bus factor, access continuity and two-person review are answered Unm
 
 ### What the other admin account can do
 
-The account @vivi7 is an owner of the `Axiumine` organization and an admin of `Axiumine/axmem` (read from the GitHub
+The account @vivi7 is an owner of the `Axiumine` organization and an admin of `Axiumine/aximem` (read from the GitHub
 API on 2026-11-01). It is not a maintainer. What follows is what the GitHub role allows. It is access, not a role in
 the project, and it is not a succession plan. With the Admin role the account can:
 
@@ -90,7 +90,7 @@ Nobody is named to receive these. The table says what only the lead holds and wh
 
 | What | State today | If the lead is unavailable |
 |---|---|---|
-| The PyPI project `axmem` | The lead is its only owner. A release does not use a PyPI login (the upload is by trusted publishing and no token exists), but an owner manages the project: the trusted publisher, yanking a release, other owners. | Nobody else can manage the project on PyPI or yank a release. Adding an owner (with their own account and a hardware-key second factor, see [docs/release.md](docs/release.md#once-before-the-first-release)) is not done and nobody is named for it. |
+| The PyPI project `aximem` | The lead is its only owner. A release does not use a PyPI login (the upload is by trusted publishing and no token exists), but an owner manages the project: the trusted publisher, yanking a release, other owners. | Nobody else can manage the project on PyPI or yank a release. Adding an owner (with their own account and a hardware-key second factor, see [docs/release.md](docs/release.md#once-before-the-first-release)) is not done and nobody is named for it. |
 | The approval of a release | The lead is the only required reviewer of the GitHub environments `pypi` and `testpypi`, and administrators cannot bypass them. | No release can be approved. An administrator can edit the list of reviewers, but that is a capability of the GitHub role, not a documented route. |
 | The machine that releases | A release is the script `scripts/release-pypi.sh` ([docs/release.md](docs/release.md)). Its commit and push run the hooks, so it needs a machine that passes the `pre-push` gates: an NVIDIA GPU (driver R580 or newer), Docker, `uv`, `git`, `gh`, `curl`, `flock`, `timeout`, a fine-grained GitHub token for the repository and the Qodana token of the `qodana` gate. These are on the lead's machine, not in the repository. | Whoever released next would need such a machine and their own logins and token. "Once, before the first release" in [docs/release.md](docs/release.md#once-before-the-first-release) lists the setup. |
 | A release without that machine | None is documented. The script refuses to start when `SKIP` or `ONLY` leaves a gate out, and the gates are not weakened to make a change pass. | A fix can be merged by an administrator but not released. No emergency route is written in [docs/release.md](docs/release.md). |

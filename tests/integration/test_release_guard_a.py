@@ -7,7 +7,7 @@ A scratch repository with a bare remote, a digest manifest, an annotated tag and
 running the real ``scripts.release.ci_green`` and ``scripts.release.digests`` as children, with a scripted ``gh``. Each of
 these conditions is broken on its own to show that the guard names what is missing and exits 1. The remote's main is read
 by its fully qualified tracking ref, so a local tag or a hand-moved ref never stands in for it; a child that refuses
-without a word is still a refusal; and the remote can have any name (Axmem's is ``axiumine``).
+without a word is still a refusal; and the remote can have any name (Aximem's is ``axiumine``).
 """
 
 import subprocess
@@ -127,7 +127,7 @@ class TestConditionOneUsesTheRemoteTrackingRefInFull:
 
 
 class TestTheRemoteHasAnyName:
-    """Axmem's remote is ``axiumine``: every condition and message follows ``--remote``, which defaults to ``origin``."""
+    """Aximem's remote is ``axiumine``: every condition and message follows ``--remote``, which defaults to ``origin``."""
 
     @pytest.fixture
     def world(self, tmp_path, monkeypatch):

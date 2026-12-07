@@ -5,9 +5,9 @@
 
 ``SmokeWorld`` builds a git repository that holds a copy of the real script, a ``release-digests.json`` and the tag
 ``v0.2.0`` that records it, and a directory of fakes put first on ``PATH``: ``curl`` (the JSON of the project on both
-indexes and the files behind their links; a loopback Qdrant and server), ``uv`` (a venv whose ``python`` and ``axmem`` are
+indexes and the files behind their links; a loopback Qdrant and server), ``uv`` (a venv whose ``python`` and ``aximem`` are
 fakes, an install that only records its arguments), ``docker`` (a container that only exists in a file), and
-``nvidia-smi``. The fake ``axmem`` is a server that sleeps until it is stopped, and a client that keeps the memories it is
+``nvidia-smi``. The fake ``aximem`` is a server that sleeps until it is stopped, and a client that keeps the memories it is
 given and checks the bearer token against the hashes the server was started with. Every fake appends one line per call to
 ``calls.log`` in the state directory, so a test reads what ran, with which arguments and in which order; what a fake
 answers is scripted in ``conf.json`` (``SmokeWorld.configure``). Nothing here needs a GPU, Docker or the network.
@@ -197,7 +197,7 @@ else:
 """
 
 # The installed command: --help, a server that waits to be stopped, and a client that keeps memories and checks its token.
-VENV_AXMEM = r"""
+VENV_AXIMEM = r"""
 import hashlib
 import signal
 import time
@@ -206,10 +206,10 @@ import uuid
 args = sys.argv[1:]
 settings = conf()
 if args[:1] == ["--help"]:
-    print("usage: axmem [-h] {serve,tools,memory} ...\n\nthe memory server")
+    print("usage: aximem [-h] {serve,tools,memory} ...\n\nthe memory server")
     sys.exit(settings.get("help_rc", 0))
 if args[:1] == ["serve"]:
-    log("axmem " + " ".join(args))
+    log("aximem " + " ".join(args))
 
     def stop(*_):
         (STATE / "server.term").write_text("")
@@ -224,7 +224,7 @@ if args[:1] == ["serve"]:
     time.sleep(120)
     sys.exit(0)
 
-log("axmem " + " ".join(args))
+log("aximem " + " ".join(args))
 (STATE / "client-env.json").write_text(json.dumps(dict(os.environ)))
 server = json.loads((STATE / "server.json").read_text())
 port = server["argv"][server["argv"].index("--port") + 1]
@@ -233,7 +233,7 @@ if args[args.index("--server") + 1] != "http://127.0.0.1:" + port or "--json" no
 if settings.get("client_fails"):
     sys.exit(1)
 hashes = json.loads(server["env"]["AUTH_STATIC_TOKEN_HASHES"]).values()
-if hashlib.sha256(os.environ.get("AXMEM_TOKEN", "").encode()).hexdigest() not in hashes and not settings.get("accept_any_token"):
+if hashlib.sha256(os.environ.get("AXIMEM_TOKEN", "").encode()).hexdigest() not in hashes and not settings.get("accept_any_token"):
     print("401: the token is not accepted", file=sys.stderr)
     sys.exit(1)
 store = STATE / "memories.json"
@@ -297,7 +297,7 @@ class SmokeWorld:
             (self.bin, "docker", DOCKER),
             (self.bin, "uv", UV.replace("PACKAGE_NAME", repr(PACKAGE))),
             (self.state / "venv-bin", "python", VENV_PYTHON),
-            (self.state / "venv-bin", PACKAGE, VENV_AXMEM),
+            (self.state / "venv-bin", PACKAGE, VENV_AXIMEM),
         ):
             fake = directory / name
             fake.write_text((PREAMBLE + body).replace("__STATE__", state), encoding="utf-8")
@@ -500,7 +500,7 @@ def removed_and_gone(world: SmokeWorld, *, stopped_by_term: bool = False) -> Non
     """
     name = world.container()
     assert name is not None
-    assert name.startswith("axmem-wheelsmoke-")
+    assert name.startswith("aximem-wheelsmoke-")
     assert [call for call in world.calls("docker") if call.startswith("rm ")] == [f"rm -f -v {name}"]
     assert not world.server_alive()
     assert world.server_was_told_to_stop() == stopped_by_term

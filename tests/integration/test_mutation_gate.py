@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from app.config import settings as settings_module
-from scripts.quality import core, security, testing
+from scripts.quality import core, testing
 
 
 @pytest.fixture(autouse=True)
@@ -194,21 +194,6 @@ def test_a_staged_commit_is_scoped_to_the_staged_app_modules_not_to_the_upstream
     ctx = core.Ctx(stage="pre-commit", files=["app/staged.py", "tests/test_staged.py"])
 
     assert testing.mutation_targets(ctx) == ["app.staged.*"]
-
-
-def test_the_gitnexus_gate_compares_a_push_with_the_base_of_the_push(tmp_path, monkeypatch):
-    _clone_of_a_branch(tmp_path, monkeypatch, upstream="axiumine/main", origin_main=True)
-    (tmp_path / ".gitnexus").mkdir()
-    (tmp_path / ".gitnexus" / "run.cjs").write_text("", encoding="utf-8")
-    seen = []
-    monkeypatch.setattr(security, "ROOT", tmp_path)
-    monkeypatch.setattr(security.shutil, "which", lambda _name: "/usr/bin/node")
-    monkeypatch.setattr(security, "run", lambda argv, **_kwargs: seen.append(argv) or (0, "no changes"))
-
-    assert security.gate_gitnexus(core.Ctx(stage="pre-push", files=None)) == (True, "no changes")
-
-    assert seen[0][seen[0].index("--base-ref") + 1] == "axiumine/main"
-    assert seen[0][seen[0].index("--scope") + 1] == "compare"
 
 
 def test_mutant_statuses_keep_only_targeted_modules():
@@ -452,7 +437,7 @@ def test_a_listing_without_one_mutant_fails_the_gate_instead_of_reading_as_all_k
 
 # ---- the data directory of a mutation run ----------------------------------------------------------------------------
 #
-# The tests load the models and the TensorRT engines from ~/.local/share/axmem/models. A mutant that changes a path
+# The tests load the models and the TensorRT engines from ~/.local/share/aximem/models. A mutant that changes a path
 # constant made directories of other names there (128 MB of model and engine each), and the engine cache prunes the
 # fingerprints it does not use, so a mutant of the fingerprint removes the engine that the next run loads.
 
@@ -517,8 +502,8 @@ def _gate():
 def test_the_models_dir_follows_the_data_home_that_the_environment_names(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "elsewhere"))
 
-    assert testing.models_dir() == tmp_path / "elsewhere" / "axmem" / "models"
-    assert testing.models_dir(tmp_path / "other") == tmp_path / "other" / "axmem" / "models"
+    assert testing.models_dir() == tmp_path / "elsewhere" / "aximem" / "models"
+    assert testing.models_dir(tmp_path / "other") == tmp_path / "other" / "aximem" / "models"
 
 
 def test_the_default_model_and_engine_directories_of_the_app_are_the_ones_that_a_mutation_run_mirrors(monkeypatch):
@@ -542,7 +527,7 @@ def test_a_mutation_run_gets_a_data_home_of_its_own_that_holds_a_mirror_of_the_m
     assert _gate() == (True, "")
 
     assert seen["env"] == {"XDG_DATA_HOME": str(seen["home"])}  # nothing else of the environment is touched
-    assert seen["home"].name.startswith("axmem-mutation-data-")
+    assert seen["home"].name.startswith("aximem-mutation-data-")
     assert seen["home"] != user_models.parents[1]
     large = lambda name: ("link", str(user_models / name))  # noqa: E731 - the large files stay where they are
     assert mirror == {

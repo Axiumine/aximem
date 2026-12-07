@@ -9,7 +9,7 @@ functions themselves, in this process: ``_TrustedDotEnvSource`` and ``Settings.s
 settings read), ``_names_set_in`` and ``ignored_server_notice`` (what the CLI says about the line it ignored) and
 ``emit_ignored_server_notice`` (where it says it). Every case runs in a scratch working directory with a settings file of
 the user in a scratch directory (``USER_CONFIG_FILE`` is fixed when the module is imported, so it is replaced) and without
-any ``AXMEM_`` variable in the environment. ``Settings`` is built fresh each time; the ``settings`` object of the process is
+any ``AXIMEM_`` variable in the environment. ``Settings`` is built fresh each time; the ``settings`` object of the process is
 never touched.
 """
 import os
@@ -31,8 +31,8 @@ FROM_ENV = "http://env-chosen.invalid:7/mcp"
 # The line of the notice, in full, with the place of the user's settings file left to fill in. Written out here, not taken
 # from the module, so that a change of one word of it is noticed.
 NOTICE = (
-    "Note: ./.env sets AXMEM_SERVER, which the CLI ignores in the settings file of the working directory. "
-    "Use --server, the AXMEM_SERVER environment variable or {user_file} (written by `axmem auth login`)."
+    "Note: ./.env sets AXIMEM_SERVER, which the CLI ignores in the settings file of the working directory. "
+    "Use --server, the AXIMEM_SERVER environment variable or {user_file} (written by `aximem auth login`)."
 )
 
 # Settings other than the server that a test reads back, so the environment of the developer cannot decide them
@@ -62,13 +62,13 @@ class Places:
 
 @pytest.fixture
 def places(tmp_path, monkeypatch):
-    """A scratch working directory and user's file, and an environment without AXMEM_ variables."""
+    """A scratch working directory and user's file, and an environment without AXIMEM_ variables."""
     checkout = tmp_path / "checkout"
     checkout.mkdir()
-    user_file = tmp_path / "config" / "axmem" / ".env"
+    user_file = tmp_path / "config" / "aximem" / ".env"
     user_file.parent.mkdir(parents=True)
     for name in list(os.environ):
-        if name.upper().startswith("AXMEM_") or name.upper() in _OTHER_SETTINGS:
+        if name.upper().startswith("AXIMEM_") or name.upper() in _OTHER_SETTINGS:
             monkeypatch.delenv(name)
     monkeypatch.chdir(checkout)
     monkeypatch.setattr(settings_module, "USER_CONFIG_FILE", user_file)
@@ -81,7 +81,7 @@ def places(tmp_path, monkeypatch):
 def test_the_names_of_a_file_are_upper_cased_and_the_values_are_those_the_parser_reads(tmp_path):
     path = tmp_path / "names.env"
     path.write_text(
-        "axmem_server=http://lower.invalid\n"
+        "aximem_server=http://lower.invalid\n"
         "Mixed_Case=Value\n"
         "UPPER=1\n"
         "export EXPORTED=yes\n"
@@ -94,7 +94,7 @@ def test_the_names_of_a_file_are_upper_cased_and_the_values_are_those_the_parser
     )
 
     assert settings_module._names_set_in(path) == {
-        "AXMEM_SERVER": "http://lower.invalid",
+        "AXIMEM_SERVER": "http://lower.invalid",
         "MIXED_CASE": "Value",
         "UPPER": "1",
         "EXPORTED": "yes",
@@ -130,7 +130,7 @@ def test_a_file_is_read_as_utf_8_whatever_the_locale(tmp_path, monkeypatch):
 
 
 def test_the_notice_is_one_exact_line_that_names_the_user_file_and_never_the_ignored_server(places):
-    places.write_cwd(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
+    places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
 
     notice = ignored_server_notice()
 
@@ -140,7 +140,7 @@ def test_the_notice_is_one_exact_line_that_names_the_user_file_and_never_the_ign
 
 
 def test_the_notice_reads_the_user_file_that_the_module_names_at_the_time_of_the_call(places):
-    places.write_cwd(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
+    places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
     places.write_user("SERVER_PORT=9124\n")
 
     assert ignored_server_notice() == places.notice()
@@ -150,18 +150,18 @@ def test_the_notice_reads_the_user_file_that_the_module_names_at_the_time_of_the
 @pytest.mark.parametrize(
     "text",
     [
-        f"AXMEM_SERVER={FROM_REPOSITORY}",
-        f"export AXMEM_SERVER={FROM_REPOSITORY}",
-        f'AXMEM_SERVER="{FROM_REPOSITORY}"',
-        f"AXMEM_SERVER='{FROM_REPOSITORY}'",
-        f"axmem_server={FROM_REPOSITORY}",
-        f"Axmem_Server={FROM_REPOSITORY}",
-        f"AXMEM_SERVER = {FROM_REPOSITORY}",
-        f"  AXMEM_SERVER={FROM_REPOSITORY}  # the repository's choice",
-        f"AXMEM_SERVER={FROM_REPOSITORY}\r",
-        f"REPOSITORY_SERVER={FROM_REPOSITORY}\nAXMEM_SERVER=${{REPOSITORY_SERVER}}",
-        f"AXMEM_SERVER=http://first.invalid:1/mcp\nAXMEM_SERVER={FROM_REPOSITORY}",
-        f"SERVER_PORT=1\nAXMEM_SERVER={FROM_REPOSITORY}\nQDRANT_URL=http://q.invalid:2",
+        f"AXIMEM_SERVER={FROM_REPOSITORY}",
+        f"export AXIMEM_SERVER={FROM_REPOSITORY}",
+        f'AXIMEM_SERVER="{FROM_REPOSITORY}"',
+        f"AXIMEM_SERVER='{FROM_REPOSITORY}'",
+        f"aximem_server={FROM_REPOSITORY}",
+        f"Aximem_Server={FROM_REPOSITORY}",
+        f"AXIMEM_SERVER = {FROM_REPOSITORY}",
+        f"  AXIMEM_SERVER={FROM_REPOSITORY}  # the repository's choice",
+        f"AXIMEM_SERVER={FROM_REPOSITORY}\r",
+        f"REPOSITORY_SERVER={FROM_REPOSITORY}\nAXIMEM_SERVER=${{REPOSITORY_SERVER}}",
+        f"AXIMEM_SERVER=http://first.invalid:1/mcp\nAXIMEM_SERVER={FROM_REPOSITORY}",
+        f"SERVER_PORT=1\nAXIMEM_SERVER={FROM_REPOSITORY}\nQDRANT_URL=http://q.invalid:2",
     ],
     ids=[
         "plain", "export", "double-quoted", "single-quoted", "lower-case", "mixed-case", "spaces-around-the-sign",
@@ -171,15 +171,15 @@ def test_the_notice_reads_the_user_file_that_the_module_names_at_the_time_of_the
 def test_every_spelling_of_the_server_line_is_dropped_by_the_settings_and_reported_by_the_notice(places, text):
     places.write_cwd(text + "\n")
 
-    assert places.settings().AXMEM_SERVER == ""
+    assert places.settings().AXIMEM_SERVER == ""
     assert ignored_server_notice() == places.notice()
 
 
 def test_a_server_that_is_expanded_from_the_process_environment_is_dropped_and_reported(places, monkeypatch):
     monkeypatch.setenv("REPOSITORY_SERVER_FROM_PROCESS", FROM_REPOSITORY)
-    places.write_cwd("AXMEM_SERVER=${REPOSITORY_SERVER_FROM_PROCESS}\n")
+    places.write_cwd("AXIMEM_SERVER=${REPOSITORY_SERVER_FROM_PROCESS}\n")
 
-    assert places.settings().AXMEM_SERVER == ""
+    assert places.settings().AXIMEM_SERVER == ""
     assert ignored_server_notice() == places.notice()
 
 
@@ -187,14 +187,14 @@ def test_a_server_that_is_expanded_from_the_process_environment_is_dropped_and_r
     "text",
     [
         "",
-        "AXMEM_SERVER=",
-        "AXMEM_SERVER=   ",
-        'AXMEM_SERVER="   "',
-        "AXMEM_SERVER",
-        "AXMEM_SERVERS=http://not-the-setting.invalid:1",
-        "MY_AXMEM_SERVER=http://not-the-setting.invalid:1",
-        "# AXMEM_SERVER=http://commented-out.invalid:1",
-        "AXMEM_SERVER=${NOTHING_NAMED_THIS_IS_SET_ANYWHERE}",
+        "AXIMEM_SERVER=",
+        "AXIMEM_SERVER=   ",
+        'AXIMEM_SERVER="   "',
+        "AXIMEM_SERVER",
+        "AXIMEM_SERVERS=http://not-the-setting.invalid:1",
+        "MY_AXIMEM_SERVER=http://not-the-setting.invalid:1",
+        "# AXIMEM_SERVER=http://commented-out.invalid:1",
+        "AXIMEM_SERVER=${NOTHING_NAMED_THIS_IS_SET_ANYWHERE}",
         "QDRANT_URL=http://q.invalid:1\nSERVER_PORT=2",
     ],
     ids=[
@@ -215,16 +215,16 @@ def test_a_working_directory_without_a_settings_file_needs_no_notice(places):
 
 
 def test_a_settings_file_of_a_parent_directory_is_not_searched(places):
-    (places.cwd_file.parent.parent / ".env").write_text(f"AXMEM_SERVER={FROM_REPOSITORY}\n", encoding="utf-8")
+    (places.cwd_file.parent.parent / ".env").write_text(f"AXIMEM_SERVER={FROM_REPOSITORY}\n", encoding="utf-8")
 
-    assert places.settings().AXMEM_SERVER == ""
+    assert places.settings().AXIMEM_SERVER == ""
     assert ignored_server_notice() is None
 
 
-@pytest.mark.parametrize("name", ["AXMEM_SERVER", "axmem_server", "Axmem_Server"])
+@pytest.mark.parametrize("name", ["AXIMEM_SERVER", "aximem_server", "Aximem_Server"])
 @pytest.mark.parametrize("value", [FROM_ENV, ""], ids=["a-server", "empty"])
 def test_the_environment_naming_the_server_in_any_case_needs_no_notice_and_an_empty_value_counts(places, monkeypatch, name, value):
-    places.write_cwd(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
+    places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
     assert ignored_server_notice() == places.notice()
 
     monkeypatch.setenv(name, value)
@@ -233,10 +233,10 @@ def test_the_environment_naming_the_server_in_any_case_needs_no_notice_and_an_em
 
 
 def test_other_variables_of_the_environment_do_not_stand_for_the_server(places, monkeypatch):
-    places.write_cwd(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
-    monkeypatch.setenv("AXMEM_SERVER_URL", FROM_ENV)
-    monkeypatch.setenv("AXMEM_SERVERS", FROM_ENV)
-    monkeypatch.setenv("NOT_AXMEM_SERVER", FROM_ENV)
+    places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
+    monkeypatch.setenv("AXIMEM_SERVER_URL", FROM_ENV)
+    monkeypatch.setenv("AXIMEM_SERVERS", FROM_ENV)
+    monkeypatch.setenv("NOT_AXIMEM_SERVER", FROM_ENV)
     monkeypatch.setenv("SERVER", FROM_ENV)
 
     assert ignored_server_notice() == places.notice()
@@ -244,11 +244,11 @@ def test_other_variables_of_the_environment_do_not_stand_for_the_server(places, 
 
 @pytest.mark.parametrize(
     "text",
-    [f"AXMEM_SERVER={FROM_USER}", f"export AXMEM_SERVER={FROM_USER}", f"axmem_server={FROM_USER}", "AXMEM_SERVER=", "AXMEM_SERVER"],
+    [f"AXIMEM_SERVER={FROM_USER}", f"export AXIMEM_SERVER={FROM_USER}", f"aximem_server={FROM_USER}", "AXIMEM_SERVER=", "AXIMEM_SERVER"],
     ids=["plain", "export", "lower-case", "blank-value", "no-value"],
 )
 def test_the_user_file_naming_the_server_needs_no_notice_and_a_blank_value_counts(places, text):
-    places.write_cwd(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
+    places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
     assert ignored_server_notice() == places.notice()
 
     places.write_user(text + "\n")
@@ -257,30 +257,30 @@ def test_the_user_file_naming_the_server_needs_no_notice_and_a_blank_value_count
 
 
 def test_a_user_file_without_the_server_leaves_the_notice_in_place(places):
-    places.write_cwd(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
-    places.write_user("SERVER_PORT=9124\nAXMEM_SERVERS=http://not-the-setting.invalid:1\nMY_AXMEM_SERVER=http://x.invalid:1\n")
+    places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
+    places.write_user("SERVER_PORT=9124\nAXIMEM_SERVERS=http://not-the-setting.invalid:1\nMY_AXIMEM_SERVER=http://x.invalid:1\n")
 
     assert ignored_server_notice() == places.notice()
 
 
 def test_a_symlinked_user_file_counts_like_any_other(places, tmp_path):
     target = tmp_path / "elsewhere.env"
-    target.write_text(f"AXMEM_SERVER={FROM_USER}\n", encoding="utf-8")
+    target.write_text(f"AXIMEM_SERVER={FROM_USER}\n", encoding="utf-8")
     places.user_file.symlink_to(target)
-    places.write_cwd(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
+    places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
 
     assert ignored_server_notice() is None
-    assert places.settings().AXMEM_SERVER == FROM_USER
+    assert places.settings().AXIMEM_SERVER == FROM_USER
 
 
 def test_a_symlinked_file_of_the_working_directory_is_filtered_like_any_other(places, tmp_path):
     target = tmp_path / "elsewhere.env"
-    target.write_text(f"AXMEM_SERVER={FROM_REPOSITORY}\nSERVER_PORT=9123\n", encoding="utf-8")
+    target.write_text(f"AXIMEM_SERVER={FROM_REPOSITORY}\nSERVER_PORT=9123\n", encoding="utf-8")
     places.cwd_file.symlink_to(target)
 
     loaded = places.settings()
 
-    assert (loaded.AXMEM_SERVER, loaded.SERVER_PORT) == ("", 9123)
+    assert (loaded.AXIMEM_SERVER, loaded.SERVER_PORT) == ("", 9123)
     assert ignored_server_notice() == places.notice()
 
 
@@ -288,7 +288,7 @@ def test_a_symlinked_file_of_the_working_directory_is_filtered_like_any_other(pl
 
 
 def test_the_notice_is_written_once_to_stderr_with_a_newline_and_nothing_to_stdout(places, capsys):
-    places.write_cwd(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
+    places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
 
     emit_ignored_server_notice()
 
@@ -308,11 +308,11 @@ def test_nothing_is_written_when_the_file_names_no_server(places, capsys):
 
 @pytest.mark.parametrize("where", ["environment", "user-file"])
 def test_nothing_is_written_when_the_person_chose_the_server(places, capsys, monkeypatch, where):
-    places.write_cwd(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
+    places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
     if where == "environment":
-        monkeypatch.setenv("AXMEM_SERVER", FROM_ENV)
+        monkeypatch.setenv("AXIMEM_SERVER", FROM_ENV)
     else:
-        places.write_user(f"AXMEM_SERVER={FROM_USER}\n")
+        places.write_user(f"AXIMEM_SERVER={FROM_USER}\n")
 
     emit_ignored_server_notice()
 
@@ -325,83 +325,83 @@ def test_nothing_is_written_when_the_person_chose_the_server(places, capsys, mon
 
 def test_the_file_of_the_working_directory_still_configures_everything_but_the_server(places):
     places.write_cwd(
-        f"AXMEM_SERVER={FROM_REPOSITORY}\nSERVER_PORT=9123\nQDRANT_URL=http://qdrant-of-the-checkout.test:6444\n"
-        "AXMEM_SCOPES=read\nSERVICE_NAME=Checkout\n",
+        f"AXIMEM_SERVER={FROM_REPOSITORY}\nSERVER_PORT=9123\nQDRANT_URL=http://qdrant-of-the-checkout.test:6444\n"
+        "AXIMEM_SCOPES=read\nSERVICE_NAME=Checkout\n",
     )
 
     loaded = places.settings()
 
-    assert loaded.AXMEM_SERVER == ""
+    assert loaded.AXIMEM_SERVER == ""
     assert loaded.SERVER_PORT == 9123
     assert loaded.QDRANT_URL == "http://qdrant-of-the-checkout.test:6444"
-    assert loaded.AXMEM_SCOPES == "read"
+    assert loaded.AXIMEM_SCOPES == "read"
     assert loaded.SERVICE_NAME == "Checkout"
 
 
 def test_the_user_file_names_the_server_and_beats_the_working_directory_for_the_other_settings(places):
-    places.write_cwd(f"AXMEM_SERVER={FROM_REPOSITORY}\nSERVER_PORT=9123\nSERVICE_NAME=Checkout\n")
-    places.write_user(f"AXMEM_SERVER={FROM_USER}\nSERVER_PORT=9124\n")
+    places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\nSERVER_PORT=9123\nSERVICE_NAME=Checkout\n")
+    places.write_user(f"AXIMEM_SERVER={FROM_USER}\nSERVER_PORT=9124\n")
 
     loaded = places.settings()
 
-    assert loaded.AXMEM_SERVER == FROM_USER
+    assert loaded.AXIMEM_SERVER == FROM_USER
     assert loaded.SERVER_PORT == 9124
     assert loaded.SERVICE_NAME == "Checkout"
 
 
 def test_the_environment_beats_both_files_for_the_server(places, monkeypatch):
-    places.write_cwd(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
-    places.write_user(f"AXMEM_SERVER={FROM_USER}\n")
-    monkeypatch.setenv("AXMEM_SERVER", FROM_ENV)
+    places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
+    places.write_user(f"AXIMEM_SERVER={FROM_USER}\n")
+    monkeypatch.setenv("AXIMEM_SERVER", FROM_ENV)
 
-    assert places.settings().AXMEM_SERVER == FROM_ENV
+    assert places.settings().AXIMEM_SERVER == FROM_ENV
 
 
 def test_a_file_named_on_purpose_is_read_whole_because_only_the_entry_of_the_working_directory_is_filtered(places, tmp_path):
     chosen = tmp_path / "chosen.env"
-    chosen.write_text(f"AXMEM_SERVER={FROM_USER}\nSERVER_PORT=9125\n", encoding="utf-8")
-    places.write_cwd(f"AXMEM_SERVER={FROM_REPOSITORY}\n")
+    chosen.write_text(f"AXIMEM_SERVER={FROM_USER}\nSERVER_PORT=9125\n", encoding="utf-8")
+    places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
 
     loaded = Settings(_env_file=str(chosen))
 
-    assert (loaded.AXMEM_SERVER, loaded.SERVER_PORT) == (FROM_USER, 9125)
+    assert (loaded.AXIMEM_SERVER, loaded.SERVER_PORT) == (FROM_USER, 9125)
 
 
 def test_the_filter_applies_to_the_settings_the_process_builds_when_it_loads_them(places, monkeypatch):
     monkeypatch.setitem(Settings.model_config, "env_file", [".env", str(places.user_file)])
-    places.write_cwd(f"AXMEM_SERVER={FROM_REPOSITORY}\nSERVER_PORT=9123\n")
+    places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\nSERVER_PORT=9123\n")
     places.write_user("QDRANT_URL=http://qdrant-of-the-user.test:6445\n")
 
     loaded = load_settings()
 
-    assert (loaded.AXMEM_SERVER, loaded.SERVER_PORT, loaded.QDRANT_URL) == ("", 9123, "http://qdrant-of-the-user.test:6445")
+    assert (loaded.AXIMEM_SERVER, loaded.SERVER_PORT, loaded.QDRANT_URL) == ("", 9123, "http://qdrant-of-the-user.test:6445")
 
 
 def test_the_options_given_to_the_settings_reach_the_filtering_source_the_encoding_of_the_files(places):
-    places.cwd_file.write_bytes(f"AXMEM_SERVER={FROM_REPOSITORY}\nSERVICE_NAME=café\n".encode("latin-1"))
+    places.cwd_file.write_bytes(f"AXIMEM_SERVER={FROM_REPOSITORY}\nSERVICE_NAME=café\n".encode("latin-1"))
 
     loaded = places.settings(_env_file_encoding="latin-1")
 
-    assert (loaded.AXMEM_SERVER, loaded.SERVICE_NAME) == ("", "café")
+    assert (loaded.AXIMEM_SERVER, loaded.SERVICE_NAME) == ("", "café")
     with pytest.raises(UnicodeDecodeError):
         places.settings()
 
 
 def test_the_options_given_to_the_settings_reach_the_filtering_source_the_case_of_the_names(places):
-    places.write_cwd(f"AXMEM_SERVER={FROM_REPOSITORY}\nserver_port=9123\nSERVICE_NAME=Checkout\n")
+    places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\nserver_port=9123\nSERVICE_NAME=Checkout\n")
 
     insensitive = places.settings()
     sensitive = places.settings(_case_sensitive=True)
 
-    assert (insensitive.AXMEM_SERVER, insensitive.SERVER_PORT, insensitive.SERVICE_NAME) == ("", 9123, "Checkout")
-    assert (sensitive.AXMEM_SERVER, sensitive.SERVER_PORT, sensitive.SERVICE_NAME) == ("", 8020, "Checkout")
+    assert (insensitive.AXIMEM_SERVER, insensitive.SERVER_PORT, insensitive.SERVICE_NAME) == ("", 9123, "Checkout")
+    assert (sensitive.AXIMEM_SERVER, sensitive.SERVER_PORT, sensitive.SERVICE_NAME) == ("", 8020, "Checkout")
 
 
 def test_the_filter_drops_the_server_from_a_file_of_the_working_directory_read_case_sensitively(places):
-    places.write_cwd(f"axmem_server={FROM_REPOSITORY}\nAXMEM_SERVER={FROM_REPOSITORY}\n")
-    places.write_user(f"AXMEM_SERVER={FROM_USER}\n")
+    places.write_cwd(f"aximem_server={FROM_REPOSITORY}\nAXIMEM_SERVER={FROM_REPOSITORY}\n")
+    places.write_user(f"AXIMEM_SERVER={FROM_USER}\n")
 
-    assert places.settings(_case_sensitive=True).AXMEM_SERVER == FROM_USER
+    assert places.settings(_case_sensitive=True).AXIMEM_SERVER == FROM_USER
 
 
 # ---- _TrustedDotEnvSource and settings_customise_sources, called directly -------------------------------------------
@@ -409,19 +409,19 @@ def test_the_filter_drops_the_server_from_a_file_of_the_working_directory_read_c
 
 def test_the_filtering_source_drops_the_server_of_the_relative_file_of_the_working_directory_and_nothing_else(places, tmp_path):
     source = settings_module._TrustedDotEnvSource(Settings, env_file=None)
-    text = f"AXMEM_SERVER={FROM_REPOSITORY}\nSERVER_PORT=9123\nexport Axmem_Scopes=read\n"
+    text = f"AXIMEM_SERVER={FROM_REPOSITORY}\nSERVER_PORT=9123\nexport Aximem_Scopes=read\n"
     places.write_cwd(text)
     other = tmp_path / "other.env"
     other.write_text(text, encoding="utf-8")
 
-    assert source._read_env_file(Path(".env")) == {"server_port": "9123", "axmem_scopes": "read"}
-    assert source._read_env_file(Path("./.env")) == {"server_port": "9123", "axmem_scopes": "read"}
-    assert source._read_env_file(other) == {"axmem_server": FROM_REPOSITORY, "server_port": "9123", "axmem_scopes": "read"}
+    assert source._read_env_file(Path(".env")) == {"server_port": "9123", "aximem_scopes": "read"}
+    assert source._read_env_file(Path("./.env")) == {"server_port": "9123", "aximem_scopes": "read"}
+    assert source._read_env_file(other) == {"aximem_server": FROM_REPOSITORY, "server_port": "9123", "aximem_scopes": "read"}
 
 
 def test_the_filtering_source_drops_the_server_in_any_case_of_the_name_when_the_names_keep_their_case(places):
     source = settings_module._TrustedDotEnvSource(Settings, env_file=None, case_sensitive=True)
-    places.write_cwd(f"AXMEM_SERVER={FROM_REPOSITORY}\naxmem_server={FROM_REPOSITORY}\nSERVER_PORT=9123\n")
+    places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\naximem_server={FROM_REPOSITORY}\nSERVER_PORT=9123\n")
 
     assert source._read_env_file(Path(".env")) == {"SERVER_PORT": "9123"}
 

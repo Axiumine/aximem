@@ -51,7 +51,10 @@ from app.utils.private_files import open_new_private_text_file
 
 logger = logging.getLogger(__name__)
 
-FORMAT = "axmem-export"
+FORMAT = "aximem-export"
+# The format name of the release candidates (Axmem 0.6.0rc1 and rc2), same version: an import reads their files, an export
+# never writes it. Backups must stay readable across the rename of the product
+LEGACY_FORMAT = "axmem-export"
 FORMAT_VERSION = 1
 IMPORT_BATCH = 64
 
@@ -164,7 +167,7 @@ class QdrantArchiveAdapter:
 
         Raises:
             ValueError: If the file is not an export of this format
-            EmbedderChangedError: If ``axmem re-embed`` switched the memories to another embedder while the server ran.
+            EmbedderChangedError: If ``aximem re-embed`` switched the memories to another embedder while the server ran.
                 Raised before the first batch is written, nothing was stored; raised after a batch was written (the
                 first included), the batches written so far are in the previous generation and may or may not have been
                 carried over, which the text says, and the import is to be repeated after the restart (what exists is
@@ -206,9 +209,9 @@ class QdrantArchiveAdapter:
         try:
             header = json.loads(line.decode())
         except (ValueError, RecursionError) as exc:  # not UTF-8, not JSON, nested too deep, or a number of thousands of digits
-            raise ValueError("The file is not an Axmem export: its first line is not JSON") from exc
-        if not isinstance(header, dict) or header.get("format") != FORMAT:
-            raise ValueError("The file is not an Axmem export: the header names another format")
+            raise ValueError("The file is not an Aximem export: its first line is not JSON") from exc
+        if not isinstance(header, dict) or header.get("format") not in (FORMAT, LEGACY_FORMAT):
+            raise ValueError("The file is not an Aximem export: the header names another format")
         if header.get("version") != FORMAT_VERSION:
             raise ValueError(f"Export format version {header.get('version')} is not supported (expected {FORMAT_VERSION})")
 

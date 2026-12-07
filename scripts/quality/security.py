@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""Supply-chain, deep-analysis and code-graph gates: trivy, Qodana, GitNexus."""
+"""Supply-chain and deep-analysis gates: trivy, Qodana."""
 
 from __future__ import annotations
 
@@ -15,8 +15,6 @@ from .core import (
     ROOT,
     Ctx,
     MissingToolError,
-    Skip,
-    base_ref,
     check,
     docker_ready,
     load_dotenv_values,
@@ -30,7 +28,7 @@ TRIVY_IMAGE = f"aquasec/trivy:{TRIVY_VERSION}"  # pinned like semgrep and Qodana
 
 def trivy_cmd() -> list[str]:
     # A dedicated, user-owned cache: the default one is often root-owned after docker runs.
-    cache = Path.home() / ".cache" / "axmem-trivy"
+    cache = Path.home() / ".cache" / "aximem-trivy"
     cache.mkdir(parents=True, exist_ok=True)
     explicit = os.environ.get("TRIVY_BIN")
     found = explicit or shutil.which("trivy") or str(Path.home() / ".local/bin/trivy-bin/trivy")
@@ -76,22 +74,3 @@ def gate_qodana(_ctx: Ctx) -> tuple[bool, str]:
             env=secrets,
             timeout=3600,
         )
-
-
-def gate_gitnexus(ctx: Ctx) -> tuple[bool, str]:
-    runner = ROOT / ".gitnexus" / "run.cjs"
-    if not runner.exists() or not shutil.which("node"):
-        raise Skip("no local GitNexus index (.gitnexus/run.cjs) or node")
-    scope = ["--scope", "staged"] if ctx.stage == "pre-commit" else ["--scope", "all"]
-    if ctx.stage == "pre-push":
-        scope = ["--scope", "compare", "--base-ref", base_ref()]
-    out = ""
-    for _ in range(2):  # a partial/truncated answer is "unseen", not "clean": retry once
-        code, out = run(
-            ["node", str(runner), "detect-changes", *scope, "--repo", str(ROOT)], timeout=300,
-        )
-        if code != 0:
-            return False, out
-        if "partial" not in out.lower() and "truncated" not in out.lower():
-            return True, out
-    return False, "GitNexus change analysis stayed partial/truncated:\n" + out

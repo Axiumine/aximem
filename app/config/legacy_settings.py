@@ -14,9 +14,13 @@ Three things follow:
   version does not (the user configuration directory of the old product name and ``docker/.env``). Everything in them
   is ignored, whatever its name, so the warning names the settings (never their values) and says where the file this
   version reads lives.
-- ``ensure_legacy_scopes_replaced`` refuses to start when ``FORGETFUL_SCOPES`` is set and ``AXMEM_SCOPES``
+- ``ensure_legacy_scopes_replaced`` refuses to start when ``FORGETFUL_SCOPES`` is set and ``AXIMEM_SCOPES``
   is not. That is the one removed setting whose silence fails open: the instance would allow every tool
   instead of the tools the operator had chosen.
+- ``ensure_no_axmem_variables`` refuses to start when any variable of the old product name (``AXMEM_*``) is set,
+  whatever it is, and names each one with its ``AXIMEM_*`` replacement. The rename to Aximem has no aliases; an
+  ignored ``AXMEM_SCOPES`` would fail open in the same way, and an ignored ``AXMEM_SERVER`` would send a command
+  that was meant for a remote server to the local one.
 
 The list holds exact names, matched without regard to case (as ``Settings`` reads them): a prefix would flag
 variables that belong to other software (``POSTGRES_PORT``, ``SQLITE_TMPDIR``, ``DEFAULT_USER_AGENT``).
@@ -91,9 +95,9 @@ LEGACY_SETTINGS: dict[str, str] = {
         "SKILL_NAME_MAX_LENGTH", "SKILL_TAG_MAX_LENGTH", "SKILL_TAGS_MAX_COUNT",
         "TASK_AGENT_MAX_LENGTH", "TASK_DESCRIPTION_MAX_LENGTH", "TASK_TITLE_MAX_LENGTH",
     ),
-    "FORGETFUL_SCOPES": _renamed("AXMEM_SCOPES"),
-    "FORGETFUL_SERVER": _renamed("AXMEM_SERVER"),
-    "FORGETFUL_TOKEN": _renamed("AXMEM_TOKEN"),
+    "FORGETFUL_SCOPES": _renamed("AXIMEM_SCOPES"),
+    "FORGETFUL_SERVER": _renamed("AXIMEM_SERVER"),
+    "FORGETFUL_TOKEN": _renamed("AXIMEM_TOKEN"),
 }
 
 # The product's name before the rename: its user configuration directory is where `auth login` wrote the settings file
@@ -103,8 +107,13 @@ _SETTING_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 _LISTED_NAMES = 40
 
 SCOPES_NOTE = (
-    "FORGETFUL_SCOPES no longer limits the tools: AXMEM_SCOPES is '*', so the instance allows every tool."
+    "FORGETFUL_SCOPES no longer limits the tools: AXIMEM_SCOPES is '*', so the instance allows every tool."
 )
+
+
+# The prefix of the variables of the release candidates (Axmem 0.6.0rc1 and rc2) and the prefix that replaces it
+OLD_PREFIX = "AXMEM_"
+NEW_PREFIX = "AXIMEM_"
 
 
 class LegacySettingsError(ValueError):
@@ -149,23 +158,48 @@ def ensure_legacy_scopes_replaced(
     environ: Mapping[str, str] | None = None,
     dotenv_paths: Sequence[Path] | None = None,
 ) -> None:
-    """Refuse to start when ``FORGETFUL_SCOPES`` is set and ``AXMEM_SCOPES`` is not.
+    """Refuse to start when ``FORGETFUL_SCOPES`` is set and ``AXIMEM_SCOPES`` is not.
 
     ``FORGETFUL_SCOPES`` was the instance's ceiling on the tools. It is not read any more, and
-    ``AXMEM_SCOPES`` defaults to ``*``, so an upgraded instance that does not set it would quietly allow
-    every tool. Setting ``AXMEM_SCOPES`` (to the old value, or to ``*`` on purpose) says the operator chose.
+    ``AXIMEM_SCOPES`` defaults to ``*``, so an upgraded instance that does not set it would quietly allow
+    every tool. Setting ``AXIMEM_SCOPES`` (to the old value, or to ``*`` on purpose) says the operator chose.
     A blank ``FORGETFUL_SCOPES`` restricted nothing (the earlier version could not start with it).
 
     Raises:
-        LegacySettingsError: ``FORGETFUL_SCOPES`` has a value and ``AXMEM_SCOPES`` is not set anywhere
+        LegacySettingsError: ``FORGETFUL_SCOPES`` has a value and ``AXIMEM_SCOPES`` is not set anywhere
     """
     values = _configured_values(environ, dotenv_paths)
-    if values.get("FORGETFUL_SCOPES", "").strip() and "AXMEM_SCOPES" not in values:
+    if values.get("FORGETFUL_SCOPES", "").strip() and "AXIMEM_SCOPES" not in values:
         raise LegacySettingsError(
             "FORGETFUL_SCOPES is set but is not read any more: it used to limit the tools of this instance, and "
-            "without AXMEM_SCOPES the instance would allow every tool. Set AXMEM_SCOPES to the scopes you want "
+            "without AXIMEM_SCOPES the instance would allow every tool. Set AXIMEM_SCOPES to the scopes you want "
             "(for example the value of FORGETFUL_SCOPES), or to '*' to allow every tool on purpose, and remove "
             "FORGETFUL_SCOPES.",
+        )
+
+
+def ensure_no_axmem_variables(
+    environ: Mapping[str, str] | None = None,
+    dotenv_paths: Sequence[Path] | None = None,
+) -> None:
+    """Refuse to start when any variable of the old product name (``AXMEM_*``) is set, in the environment or a dotenv file.
+
+    The rename of Axmem to Aximem has no aliases: a variable of the old name is not read. Ignoring it is not harmless,
+    because ``AXMEM_SCOPES`` limited the tools and ``AXIMEM_SCOPES`` defaults to ``*`` (every tool), and an
+    ``AXMEM_SERVER`` or ``AXMEM_TOKEN`` would leave a command local or without a credential. So a variable of the old
+    name stops the start, even a blank one, and the message names each with the name that replaces it (never a value).
+
+    Raises:
+        LegacySettingsError: at least one name starts with ``AXMEM_`` (compared without regard to case, as ``Settings`` reads them)
+    """
+    old = [name for name in sorted(_configured_values(environ, dotenv_paths)) if name.startswith(OLD_PREFIX)]
+    if old:
+        listing = ", ".join(f"{name} (now {NEW_PREFIX}{name.removeprefix(OLD_PREFIX)})" for name in old)
+        raise LegacySettingsError(
+            f"Variables of the old product name are set and are not read any more: {listing}. The product was renamed "
+            "from Axmem to Aximem and its variables follow, without aliases. Ignoring them would be unsafe (an ignored "
+            "AXMEM_SCOPES would allow every tool), so rename them, in the shell profile, the service file, the client "
+            "configuration and the settings files, and start again.",
         )
 
 
@@ -181,7 +215,7 @@ def warn_about_legacy_settings(
     # names of the old settings (POSTGRES_PASSWORD, FORGETFUL_TOKEN, ...) would have it drop a word of the advice
     listing = "; ".join(f"{name} ({advice})" for name, advice in found.items())
     scopes = ""
-    if "FORGETFUL_SCOPES" in found and settings.AXMEM_SCOPES.strip() == "*":
+    if "FORGETFUL_SCOPES" in found and settings.AXIMEM_SCOPES.strip() == "*":
         scopes = f" {SCOPES_NOTE}"
     logger.warning(
         f"Settings of an earlier version are ignored ({listing}).{scopes}", extra={"ignored_settings": list(found)},
@@ -232,12 +266,12 @@ def warn_about_old_config_files(old_paths: Sequence[Path] | None = None) -> None
             continue
         names = _names_in(path)
         where = (
-            f"Axmem reads {USER_CONFIG_FILE} and the settings file of the working directory: "
+            f"Aximem reads {USER_CONFIG_FILE} and the settings file of the working directory: "
             "move the settings you still need there, under the names this version uses"
         )
         if names is None:
             logger.warning(
-                f"The settings file {path} of an earlier version exists and cannot be read; Axmem does not read it "
+                f"The settings file {path} of an earlier version exists and cannot be read; Aximem does not read it "
                 f"either. {where}.",
                 extra={"old_settings_file": str(path)},
             )

@@ -25,10 +25,10 @@ from tests.release_support import fakes
 
 #: the release workflow of this repository: ``publish-ready`` reads the SLSA generator pin from the copy in every world
 RELEASE_WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "release.yml"
-REPO = "Axiumine/axmem"
+REPO = "Axiumine/aximem"
 VERSION = "0.1.0"
 TAG = f"v{VERSION}"
-NAMES = [f"axmem-{VERSION}-py3-none-any.whl", f"axmem-{VERSION}.tar.gz"]
+NAMES = [f"aximem-{VERSION}-py3-none-any.whl", f"aximem-{VERSION}.tar.gz"]
 MANIFEST = "release-digests.json"
 
 

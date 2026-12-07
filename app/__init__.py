@@ -2,4 +2,4 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only AND MIT
 
-"""The Axmem application package: composition root, domain exceptions, version, and the layers beneath it."""
+"""The Aximem application package: composition root, domain exceptions, version, and the layers beneath it."""

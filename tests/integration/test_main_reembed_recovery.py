@@ -289,7 +289,7 @@ async def test_a_qdrant_start_up_refusal_ends_the_run_with_status_1_and_closes_t
     stack = Stack()
 
     async def refuse(_stack, _adapter, _args):
-        raise QdrantStartupError("Qdrant collection axmem_memories does not match the settings")
+        raise QdrantStartupError("Qdrant collection aximem_memories does not match the settings")
 
     monkeypatch.setattr(app.config.logging_config, "configure_logging", lambda **_: None)
     monkeypatch.setattr(main.atexit, "register", lambda *_: None)
@@ -301,7 +301,7 @@ async def test_a_qdrant_start_up_refusal_ends_the_run_with_status_1_and_closes_t
         await main._run_reembed(SimpleNamespace(batch_size=5, dry_run=False))
 
     assert exit_info.value.code == 1
-    assert "ERROR: Qdrant collection axmem_memories does not match the settings" in capsys.readouterr().err
+    assert "ERROR: Qdrant collection aximem_memories does not match the settings" in capsys.readouterr().err
     assert stack.closed
 
 

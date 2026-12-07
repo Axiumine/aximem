@@ -17,9 +17,9 @@ import pytest
 
 from scripts.release import facts
 
-PACKAGE = "axmem"
-WHEEL = "axmem-0.1.0-py3-none-any.whl"
-SDIST = "axmem-0.1.0.tar.gz"
+PACKAGE = "aximem"
+WHEEL = "aximem-0.1.0-py3-none-any.whl"
+SDIST = "aximem-0.1.0.tar.gz"
 DIGEST = "ab" * 32
 SYSTEM_ENV = {
     "GIT_CONFIG_GLOBAL": "/dev/null",
@@ -268,7 +268,7 @@ def test_wheels_and_sdists_of_the_package_come_with_their_digests_and_links():
     text = _doc(
         {
             "0.1.0": [_entry(SDIST), _entry(WHEEL, DIGEST.upper())],
-            "0.2.0": [_entry("axmem-0.2.0.tar.gz", "cd" * 32)],
+            "0.2.0": [_entry("aximem-0.2.0.tar.gz", "cd" * 32)],
         },
     )
 
@@ -277,7 +277,7 @@ def test_wheels_and_sdists_of_the_package_come_with_their_digests_and_links():
     assert [(f.name, f.version, f.sha256, f.yanked) for f in files] == [
         (SDIST, "0.1.0", DIGEST, False),
         (WHEEL, "0.1.0", DIGEST, False),
-        ("axmem-0.2.0.tar.gz", "0.2.0", "cd" * 32, False),
+        ("aximem-0.2.0.tar.gz", "0.2.0", "cd" * 32, False),
     ]
     assert files[0].url == f"https://files.pythonhosted.org/packages/ab/cd/{SDIST}"
 
@@ -317,10 +317,10 @@ def test_a_file_without_a_yanked_flag_is_not_yanked():
         ("[]", "not the JSON of a project"),
         ('"text"', "not the JSON of a project"),
         ('{"releases": {}}', "not the JSON of a project"),
-        ('{"info": {"name": "axmem"}}', "not the JSON of a project"),
-        ('{"info": {"name": "axmem"}, "releases": []}', "releases is not an object"),
-        ('{"info": {"name": 7}, "releases": {}}', "not the JSON of axmem"),
-        (_doc({}, name="other-pkg"), "not the JSON of axmem"),
+        ('{"info": {"name": "aximem"}}', "not the JSON of a project"),
+        ('{"info": {"name": "aximem"}, "releases": []}', "releases is not an object"),
+        ('{"info": {"name": 7}, "releases": {}}', "not the JSON of aximem"),
+        (_doc({}, name="other-pkg"), "not the JSON of aximem"),
         (_doc({"bad version": [_entry(SDIST)]}), "a version that is not readable"),
         (_doc({"0.1.0": {}}), "a version that is not readable"),
         (_doc({"0.1.0": [_entry(SDIST), _entry(SDIST)]}), f"{SDIST} is listed twice"),
@@ -331,13 +331,13 @@ def test_an_answer_that_is_not_the_json_of_the_project_is_refused_not_read_as_em
         facts.parse_release_json(text, PACKAGE)
 
 
-@pytest.mark.parametrize("raw", ["axmem-0.1.0.tar.gz", None, {"digests": {"sha256": DIGEST}}, {"filename": SDIST}])
+@pytest.mark.parametrize("raw", ["aximem-0.1.0.tar.gz", None, {"digests": {"sha256": DIGEST}}, {"filename": SDIST}])
 def test_a_file_entry_that_is_not_whole_is_refused(raw):
     with pytest.raises(facts.FactsError, match=r"a file of 0.1.0 in the PyPI JSON is not whole"):
         facts.parse_release_json(_doc({"0.1.0": [raw]}), PACKAGE)
 
 
-@pytest.mark.parametrize("name", ["../axmem-0.1.0.tar.gz", ".hidden.tar.gz", "a b.tar.gz", "", 5])
+@pytest.mark.parametrize("name", ["../aximem-0.1.0.tar.gz", ".hidden.tar.gz", "a b.tar.gz", "", 5])
 def test_a_file_name_that_is_not_a_plain_name_is_refused(name):
     with pytest.raises(facts.FactsError, match="name that is not a plain file name"):
         facts.parse_release_json(_one(filename=name), PACKAGE)
@@ -345,7 +345,7 @@ def test_a_file_name_that_is_not_a_plain_name_is_refused(name):
 
 @pytest.mark.parametrize(
     "name",
-    ["axmem-0.1.0.zip", "axmem-0.1.0.tar.gz.sigstore.json", "axmem-0.1.1.tar.gz", "axmem-0.1.0-py3-none-any.whl.asc"],
+    ["aximem-0.1.0.zip", "aximem-0.1.0.tar.gz.sigstore.json", "aximem-0.1.1.tar.gz", "aximem-0.1.0-py3-none-any.whl.asc"],
 )
 def test_a_file_that_is_neither_the_wheel_nor_the_sdist_of_its_version_is_refused(name):
     with pytest.raises(facts.FactsError, match=r"is neither the wheel nor the sdist of 0.1.0"):

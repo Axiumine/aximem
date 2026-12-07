@@ -84,7 +84,7 @@ def test_a_credential_mode_starts_on_a_network_bind(monkeypatch, runners, mode):
 
 def test_the_serve_command_reports_the_refusal_with_exit_code_one(monkeypatch, runners, capsys):
     monkeypatch.setattr(settings, "AUTH_MODE", "")
-    monkeypatch.setattr(sys, "argv", ["axmem", "serve", "--transport", "http", "--host", "127.0.0.1"])
+    monkeypatch.setattr(sys, "argv", ["aximem", "serve", "--transport", "http", "--host", "127.0.0.1"])
 
     assert main.cli() == 1
     assert runners == []
@@ -119,7 +119,7 @@ def test_a_complete_mode_builds_its_provider_and_keeps_no_refusal(monkeypatch):
     monkeypatch.setattr(settings, "AUTH_MODE", "jwt")
     monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_JWT_JWKS_URI", "https://auth.example/jwks.json")
     monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_JWT_ISSUER", "https://auth.example")
-    monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_JWT_AUDIENCE", "axmem")
+    monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_JWT_AUDIENCE", "aximem")
 
     provider, refusal = main._auth_provider_or_refusal()
 
@@ -146,7 +146,7 @@ def old_scopes_only(monkeypatch):
     """An environment with the old scope ceiling and no new one, and no dotenv file that could add one."""
     monkeypatch.setitem(legacy_settings.Settings.model_config, "env_file", [])
     monkeypatch.setenv("FORGETFUL_SCOPES", "read")
-    monkeypatch.delenv("AXMEM_SCOPES", raising=False)
+    monkeypatch.delenv("AXIMEM_SCOPES", raising=False)
 
 
 @pytest.mark.parametrize("transport", ["http", "stdio"])
@@ -159,13 +159,29 @@ def test_an_old_scope_ceiling_that_nothing_replaces_means_no_server(monkeypatch,
     assert code == 1
     assert runners == []
     assert "FORGETFUL_SCOPES" in err
-    assert "AXMEM_SCOPES" in err
+    assert "AXIMEM_SCOPES" in err
+
+
+@pytest.mark.parametrize("transport", ["http", "stdio"])
+def test_a_variable_of_the_old_product_name_means_no_server_even_when_the_new_one_is_set(monkeypatch, runners, capsys, transport):
+    monkeypatch.setitem(legacy_settings.Settings.model_config, "env_file", [])
+    monkeypatch.setattr(settings, "AUTH_MODE", "none")
+    monkeypatch.setenv("AXIMEM_SCOPES", "read")
+    monkeypatch.setenv("AXMEM_SCOPES", "read")
+    monkeypatch.setenv("AXMEM_ALLOWED_HOSTS", "[]")
+
+    code = main._serve(transport, "127.0.0.1", 8020)
+
+    err = capsys.readouterr().err
+    assert code == 1
+    assert runners == []
+    assert "AXMEM_ALLOWED_HOSTS (now AXIMEM_ALLOWED_HOSTS), AXMEM_SCOPES (now AXIMEM_SCOPES)" in err
 
 
 def test_the_old_scope_ceiling_is_no_obstacle_once_the_new_one_is_set(monkeypatch, runners, old_scopes_only):
     monkeypatch.setattr(settings, "AUTH_MODE", "none")
     monkeypatch.setattr(settings, "CORS_ENABLED", False)
-    monkeypatch.setenv("AXMEM_SCOPES", "read")
+    monkeypatch.setenv("AXIMEM_SCOPES", "read")
 
     main._serve("http", "127.0.0.1", 8020)
 
@@ -232,11 +248,11 @@ def test_a_provider_the_sdk_of_which_is_missing_ends_the_start_up_with_a_line(mo
 
 def test_an_invalid_scope_ceiling_ends_the_start_up_with_a_line(monkeypatch, runners, capsys):
     monkeypatch.setattr(settings, "AUTH_MODE", "none")
-    monkeypatch.setattr(settings, "AXMEM_SCOPES", "bogus")
+    monkeypatch.setattr(settings, "AXIMEM_SCOPES", "bogus")
 
     assert main._serve("http", "127.0.0.1", 8020) == 1
     assert runners == []
-    assert "Error: AXMEM_SCOPES is not valid" in capsys.readouterr().err
+    assert "Error: AXIMEM_SCOPES is not valid" in capsys.readouterr().err
 
 
 def test_a_provider_that_fastmcp_refuses_is_kept_as_a_refusal_of_serve(monkeypatch):
@@ -245,7 +261,7 @@ def test_a_provider_that_fastmcp_refuses_is_kept_as_a_refusal_of_serve(monkeypat
     monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_JWT_JWKS_URI", "https://auth.example/jwks.json")
     monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_JWT_PUBLIC_KEY", "a-key")
     monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_JWT_ISSUER", "https://auth.example")
-    monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_JWT_AUDIENCE", "axmem")
+    monkeypatch.setattr(settings, "FASTMCP_SERVER_AUTH_JWT_AUDIENCE", "aximem")
 
     provider, refusal = main._auth_provider_or_refusal()
 

@@ -6,7 +6,7 @@
 A search query goes through the single embedder and the reranker, a memory is stored whole, a reason is stored
 and returned with every read of the memory, and a body is read into memory before anything looks at it. Each of
 them used to be unbounded, so one client could occupy the models or the server for every tenant, or store a
-value (a number as the reason) that made the memory unreadable and stopped ``axmem export`` and ``axmem re-embed``.
+value (a number as the reason) that made the memory unreadable and stopped ``aximem export`` and ``aximem re-embed``.
 """
 import json
 from contextlib import asynccontextmanager
@@ -284,9 +284,9 @@ async def test_a_body_within_the_limit_is_served(qdrant_app):
 @pytest.mark.parametrize(
     ("tool", "arguments"),
     [
-        ("discover_axmem_tools", {"category": "x" * 101}),
-        ("how_to_use_axmem_tool", {"tool_name": "x" * 101}),
-        ("execute_axmem_tool", {"tool_name": "x" * 101, "arguments": {}}),
+        ("discover_aximem_tools", {"category": "x" * 101}),
+        ("how_to_use_aximem_tool", {"tool_name": "x" * 101}),
+        ("execute_aximem_tool", {"tool_name": "x" * 101, "arguments": {}}),
     ],
 )
 async def test_a_tool_or_category_name_above_the_limit_is_refused_before_it_is_logged_or_echoed(
@@ -302,7 +302,7 @@ async def test_a_tool_or_category_name_above_the_limit_is_refused_before_it_is_l
 
 async def test_a_name_at_the_limit_is_looked_up_like_any_other(mcp_client):
     with pytest.raises(ToolError, match="not found in registry"):
-        await mcp_client.call_tool("how_to_use_axmem_tool", {"tool_name": "x" * 100})
+        await mcp_client.call_tool("how_to_use_aximem_tool", {"tool_name": "x" * 100})
 
 
 # ---- what the log may hold --------------------------------------------------------------------------------

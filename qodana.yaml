@@ -27,7 +27,6 @@ exclude:
   - name: All
     paths:
       - .venv
-      - .gitnexus
       - .idea
       - .coverage-data
       - .qodana-results

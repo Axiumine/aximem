@@ -1,6 +1,6 @@
 # Nix Guide
 
-Run and develop Axmem with [Nix flakes](https://nixos.wiki/wiki/Flakes).
+Run and develop Aximem with [Nix flakes](https://nixos.wiki/wiki/Flakes).
 `uv.lock` stays the single source of truth for exact dependency versions —
 Nix builds the locked environment reproducibly.
 
@@ -8,7 +8,7 @@ Nix builds the locked environment reproducibly.
 
 - Nix with flakes enabled (`experimental-features = nix-command flakes` in
   `~/.config/nix/nix.conf`, or NixOS / nix-installer which set it up for you)
-- Supported systems: `x86_64-linux`, `aarch64-linux` (Axmem runs its models on an NVIDIA GPU
+- Supported systems: `x86_64-linux`, `aarch64-linux` (Aximem runs its models on an NVIDIA GPU
   with CUDA 13 and TensorRT 11, which macOS does not have)
 
 ## Dev shell
@@ -32,17 +32,17 @@ pytest tests/integration/ -q
 ## Run
 
 ```bash
-AUTH_MODE=none nix run .#axmem -- --transport http --host 127.0.0.1 --port 8020
+AUTH_MODE=none nix run .#aximem -- --transport http --host 127.0.0.1 --port 8020
 ```
 
-(`nix run .` works too — `axmem` is the default app.) Anything after
-`--` is passed to Axmem; see `axmem --help` for transports and flags.
-For MCP clients, point a stdio server at `nix run .#axmem` with `AUTH_MODE=none` in its environment. The server refuses to start without `AUTH_MODE`, and accepts `none` only on stdio or a loopback bind.
+(`nix run .` works too — `aximem` is the default app.) Anything after
+`--` is passed to Aximem; see `aximem --help` for transports and flags.
+For MCP clients, point a stdio server at `nix run .#aximem` with `AUTH_MODE=none` in its environment. The server refuses to start without `AUTH_MODE`, and accepts `none` only on stdio or a loopback bind.
 
 ## Build
 
 ```bash
-nix build .#axmem -o result-axmem   # wrapped app package
+nix build .#aximem -o result-aximem   # wrapped app package
 ```
 
 ## Versions
@@ -51,7 +51,7 @@ Hatch-vcs has no `.git` inside Nix builds, so the version defaults to
 `0.0.0+dev`. For a real tag, inject it release-side:
 
 ```bash
-AXMEM_VERSION=$(git describe --tags) nix build --impure .#axmem
+AXIMEM_VERSION=$(git describe --tags) nix build --impure .#aximem
 ```
 
 ## Checks

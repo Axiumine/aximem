@@ -23,8 +23,8 @@ from scripts.release import superseded
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMMITTED = REPO_ROOT / "release-superseded.json"
 FILE_NAME = "release-superseded.json"
-SDIST = "axmem-0.1.0.tar.gz"
-WHEEL = "axmem-0.1.0-py3-none-any.whl"
+SDIST = "aximem-0.1.0.tar.gz"
+WHEEL = "aximem-0.1.0-py3-none-any.whl"
 SDIST_SHA = "6d04ba7c7a08ebdf26eda04da78b469956444576c42d7fbd9338375d1fd4c3b6"
 WHEEL_SHA = "48a963b9e3924ecdb8d4dd97fcaf4a9ea13274f5aad80952234cd62efd515c64"
 
@@ -96,7 +96,7 @@ def test_an_empty_list_is_valid_and_lists_nothing():
 
 def test_a_pre_release_and_a_local_version_are_versions():
     entry = good() | {"version": "1!2.0rc1+local.3", "superseded_by": "2.0"}
-    entry["files"] = [{"name": "axmem-1!2.0rc1+local.3.tar.gz", "sha256": SDIST_SHA}]
+    entry["files"] = [{"name": "aximem-1!2.0rc1+local.3.tar.gz", "sha256": SDIST_SHA}]
 
     assert superseded.parse(text_of(entry))[0].version == "1!2.0rc1+local.3"
 
@@ -161,10 +161,10 @@ ENTRY_DEFECTS = [
     ("name with a backslash", put_file("name", "dist\\" + SDIST), NOT_A_FILE_NAME),
     ("name empty", put_file("name", ""), NOT_A_FILE_NAME),
     ("name a number", put_file("name", 3), NOT_A_FILE_NAME),
-    ("sdist of another version", put_file("name", "axmem-0.1.1.tar.gz"), NOT_A_RELEASE_FILE),
-    ("wheel of another version", put_file("name", "axmem-0.1.1-py3-none-any.whl", 0), NOT_A_RELEASE_FILE),
-    ("a zip", put_file("name", "axmem-0.1.0.zip"), NOT_A_RELEASE_FILE),
-    ("a tarball with a tag", put_file("name", "axmem-0.1.0-py3-none-any.tar.gz"), "is not a wheel"),
+    ("sdist of another version", put_file("name", "aximem-0.1.1.tar.gz"), NOT_A_RELEASE_FILE),
+    ("wheel of another version", put_file("name", "aximem-0.1.1-py3-none-any.whl", 0), NOT_A_RELEASE_FILE),
+    ("a zip", put_file("name", "aximem-0.1.0.zip"), NOT_A_RELEASE_FILE),
+    ("a tarball with a tag", put_file("name", "aximem-0.1.0-py3-none-any.tar.gz"), "is not a wheel"),
     ("a file listed twice", put_file("name", WHEEL), f"[0].files: the file '{WHEEL}' is listed twice"),
 ]
 
@@ -270,7 +270,8 @@ def test_check_counts_each_entry_of_a_file_that_lists_two(capsys, tmp_path):
     path = tmp_path / FILE_NAME
     path.write_text(
         text_of(
-            good(), good() | {"version": "0.1.1", "superseded_by": "0.1.2", "files": [{"name": "axmem-0.1.1.tar.gz", "sha256": SDIST_SHA}]},
+            good(),
+            good() | {"version": "0.1.1", "superseded_by": "0.1.2", "files": [{"name": "aximem-0.1.1.tar.gz", "sha256": SDIST_SHA}]},
         ),
         encoding="utf-8",
     )

@@ -13,7 +13,7 @@ import hashlib
 from scripts.release import guard
 from tests.release_support import fakes
 
-WHEEL, SDIST = "axmem-0.1.1-py3-none-any.whl", "axmem-0.1.1.tar.gz"
+WHEEL, SDIST = "aximem-0.1.1-py3-none-any.whl", "aximem-0.1.1.tar.gz"
 CONTENT = {WHEEL: b"the wheel", SDIST: b"the sdist"}
 
 
@@ -33,7 +33,7 @@ def _missing(tmp_path, dist, held, version="0.1.1"):
     document = tmp_path / "pypi.json"
     document.write_text(fakes.pypi_json(held) if held else "", encoding="utf-8")
     return guard.main(
-        ["pypi-missing", "--json", str(document), "--package", "axmem", "--version", version, "--dist", str(dist)],
+        ["pypi-missing", "--json", str(document), "--package", "aximem", "--version", version, "--dist", str(dist)],
     )
 
 

@@ -24,10 +24,10 @@
     - [x] Bootstrap factory shared by server and CLI (app/bootstrap.py)
     - [x] Subcommand dispatch with permanent legacy-flag fallback
     - [x] Generic passthrough (tools list/info, call --args JSON, --json output)
-    - [x] Remote mode via fastmcp client (AXMEM_TOKEN bearer)
+    - [x] Remote mode via fastmcp client (AXIMEM_TOKEN bearer)
     - [x] auth login / status (the browser OAuth flow and the token cache were removed)
     - [x] Curated verbs (memory search/save/get/recent, with a project scope string)
-- [x] PyPI package (`0.6.0rc1`, a release candidate; `uv tool install --extra-index-url https://pypi.nvidia.com axmem`)
+- [ ] PyPI package `aximem` (the first release is pending; the earlier name `axmem` holds `0.6.0rc1` and `0.6.0rc2`; `uv tool install --extra-index-url https://pypi.nvidia.com aximem`)
 - [x] Logging and Telemetry
     - [x] STDIO / JSON log configuration
     - [ ] Open Telemetry forwarding (no OpenTelemetry code exists)

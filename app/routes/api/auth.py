@@ -9,7 +9,7 @@ import logging
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-from app.routes.server_state import AxmemMCP
+from app.routes.server_state import AximemMCP
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +21,7 @@ AUTH_MODE_BY_PROVIDER = {
 }
 
 
-def register(mcp: AxmemMCP) -> None:
+def register(mcp: AximemMCP) -> None:
     """Register auth info routes with FastMCP"""
 
     @mcp.custom_route("/api/v1/auth/info", methods=["GET"])

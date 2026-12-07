@@ -177,7 +177,7 @@ class TestTheWaitsAreFiniteNumbers:
     def test_anything_but_a_finite_non_negative_number_is_refused(
         self, world, capsys, flag, value,
     ):
-        argv = ["wait-release", "--repo", "Axiumine/axmem", "--sha", world.sha, "--tag", TAG]
+        argv = ["wait-release", "--repo", "Axiumine/aximem", "--sha", world.sha, "--tag", TAG]
         argv += ["--deadline", "1", "--interval", "1"]
         argv[argv.index(flag) + 1] = value
 

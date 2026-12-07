@@ -59,7 +59,7 @@ def make_tls_files(directory: Path, password: str | None = None) -> TlsFiles:
 
     authority_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     authority = (
-        x509.CertificateBuilder(subject_name=_name("Axmem test authority"), issuer_name=_name("Axmem test authority"), **valid)
+        x509.CertificateBuilder(subject_name=_name("Aximem test authority"), issuer_name=_name("Aximem test authority"), **valid)
         .public_key(authority_key.public_key())
         .serial_number(x509.random_serial_number())
         .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)

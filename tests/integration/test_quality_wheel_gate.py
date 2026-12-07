@@ -15,11 +15,11 @@ import pytest
 from scripts.quality import cli, core, package, wheel
 
 PROJECT = """[project]
-name = "axmem"
+name = "aximem"
 version = "0.0.0"
 
 [project.scripts]
-axmem = "main:cli"
+aximem = "main:cli"
 
 [[tool.uv.index]]
 name = "nvidia"
@@ -31,7 +31,7 @@ tensorrt-cu13 = { index = "nvidia" }
 tensorrt-cu13-libs = { index = "nvidia" }
 """
 NVIDIA = "https://pypi.nvidia.com"
-STEPS = ["uv lock", "twine", "check-wheel-contents", "uv sync", "uv pip install", "axmem", "python", "uv pip compile"]
+STEPS = ["uv lock", "twine", "check-wheel-contents", "uv sync", "uv pip install", "aximem", "python", "uv pip compile"]
 
 
 def _pylock(**packages):
@@ -85,8 +85,8 @@ def world(tmp_path, monkeypatch):
         directory.mkdir()
     (project / "pyproject.toml").write_text(PROJECT, encoding="utf-8")
     (project / ".python-version").write_text("3.14\n", encoding="utf-8")
-    (dist / "axmem-0.0.0-py3-none-any.whl").write_bytes(b"wheel")
-    (dist / "axmem-0.0.0.tar.gz").write_bytes(b"sdist")
+    (dist / "aximem-0.0.0-py3-none-any.whl").write_bytes(b"wheel")
+    (dist / "aximem-0.0.0.tar.gz").write_bytes(b"sdist")
     tools = Tools()
     monkeypatch.setattr(wheel, "run", tools.run)
     monkeypatch.setattr(wheel, "venv_binary", lambda name: f"/venv/bin/{name}")
@@ -99,17 +99,17 @@ def test_the_wheel_is_checked_installed_used_and_resolved_in_that_order(world):
 
     assert wheel.check_wheel(dist, project, work) == (True, "")
 
-    wheel_file, python = str(dist / "axmem-0.0.0-py3-none-any.whl"), str(work / "venv" / "bin" / "python")
+    wheel_file, python = str(dist / "aximem-0.0.0-py3-none-any.whl"), str(work / "venv" / "bin" / "python")
     assert tools.labels() == STEPS
     commands = [call["argv"] for call in tools.calls]
     assert commands[:5] == [
         ["uv", "lock", "--check"],
-        ["/venv/bin/twine", "check", wheel_file, str(dist / "axmem-0.0.0.tar.gz")],
+        ["/venv/bin/twine", "check", wheel_file, str(dist / "aximem-0.0.0.tar.gz")],
         ["/venv/bin/check-wheel-contents", "--ignore", "W005,W009", wheel_file],
         wheel.LOCKED_SYNC,
         ["uv", "pip", "install", "--python", python, "--no-deps", wheel_file],
     ]
-    assert commands[5:7] == [[str(work / "venv" / "bin" / "axmem"), "--help"], [python, "-I", "-c", "import main"]]
+    assert commands[5:7] == [[str(work / "venv" / "bin" / "aximem"), "--help"], [python, "-I", "-c", "import main"]]
     assert commands[7][3:9] == ["--python-version", "3.14", "--format", "pylock.toml", "--extra-index-url", NVIDIA]
 
 
@@ -121,7 +121,7 @@ def test_the_locked_environment_is_a_private_one_without_the_libraries_and_the_u
     assert sync["env"]["UV_PROJECT_ENVIRONMENT"] == str(work / "venv")
     assert sync["cwd"] == project
     assert sync["argv"][-2:] == ["--no-install-package", "tensorrt-cu13-libs"]
-    assert tools.named("axmem")["cwd"] == work
+    assert tools.named("aximem")["cwd"] == work
     assert tools.named("python")["cwd"] == work
 
 
@@ -139,7 +139,7 @@ def test_a_failing_step_names_itself_and_stops_the_steps_after_it(world, failing
 
 def test_a_dist_without_exactly_one_wheel_is_refused_before_anything_runs(world):
     tools, project, dist, work = world
-    (dist / "axmem-0.0.1-py3-none-any.whl").write_bytes(b"another")
+    (dist / "aximem-0.0.1-py3-none-any.whl").write_bytes(b"another")
 
     ok, out = wheel.check_wheel(dist, project, work)
 

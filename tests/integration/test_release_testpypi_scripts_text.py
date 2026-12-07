@@ -46,7 +46,7 @@ class TestTheThreeCopiesOfTheFacts:
         assert shell["TESTPYPI_WORKFLOW"] == row.workflow == testpypi.TESTPYPI_WORKFLOW == WORKFLOW.name
         assert shell["TESTPYPI_ENVIRONMENT"] == row.environment == testpypi.TESTPYPI_ENVIRONMENT
         assert document["jobs"]["publish"]["environment"] == shell["TESTPYPI_ENVIRONMENT"]
-        assert f"https://{shell['TESTPYPI_HOST']}/pypi/axmem/json" in WORKFLOW.read_text(encoding="utf-8")
+        assert f"https://{shell['TESTPYPI_HOST']}/pypi/aximem/json" in WORKFLOW.read_text(encoding="utf-8")
         assert f"https://{shell['TESTPYPI_HOST']}/legacy/" in WORKFLOW.read_text(encoding="utf-8")
 
     def test_the_repository_is_derived_from_the_remote_as_the_release_script_derives_it(self) -> None:
@@ -138,4 +138,4 @@ class TestTheScriptsHoldNoRelease:
             '${PUBLISH_ENVIRONMENT}"'
         )
         assert _constants(REPO_ROOT / "scripts" / "lib" / "project.sh")["PUBLISH_ENVIRONMENT"] == "pypi"
-        assert GITHUB_REPO == "Axiumine/axmem"
+        assert GITHUB_REPO == "Axiumine/aximem"

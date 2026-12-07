@@ -34,7 +34,7 @@ from tests.release_support.world import PACKAGE, REMOTE, ambient_free
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 
-#: the two paths an Axmem release commits, as the script names them (the changelog stamp and the digest manifest): the
+#: the two paths an Aximem release commits, as the script names them (the changelog stamp and the digest manifest): the
 #: version is written nowhere, and a release changes no dependency
 PATHS = ("CHANGELOG.md", "release-digests.json")
 MESSAGE = f"🤖 chore(release): release {PACKAGE} 9.9.9 to PyPI"

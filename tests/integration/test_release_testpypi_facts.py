@@ -18,8 +18,8 @@ import pytest
 from scripts.release import facts
 from tests.release_support import fakes
 
-PACKAGE = "axmem"
-SDIST, WHEEL = "axmem-0.1.0.tar.gz", "axmem-0.1.0-py3-none-any.whl"
+PACKAGE = "aximem"
+SDIST, WHEEL = "aximem-0.1.0.tar.gz", "aximem-0.1.0-py3-none-any.whl"
 DIGESTS = {name: hashlib.sha256(name.encode()).hexdigest() for name in (SDIST, WHEEL)}
 PYPI_FILES, TESTPYPI_FILES = "files.pythonhosted.org", "test-files.pythonhosted.org"
 
@@ -148,11 +148,11 @@ def test_the_messages_of_pypi_are_the_ones_the_release_has_always_printed():
         (lambda: facts.parse_release_json("<html>", PACKAGE), "the answer read from PyPI is not the JSON of a project: "),
         (
             lambda: facts.parse_release_json('{"info": {"name": "other"}, "releases": {}}', PACKAGE),
-            "the answer read from PyPI is not the JSON of axmem",
+            "the answer read from PyPI is not the JSON of aximem",
         ),
         (
-            lambda: facts.parse_release_json('{"info": {"name": "axmem"}, "releases": {"!": []}}', PACKAGE),
-            "the PyPI JSON of axmem lists a version that is not readable",
+            lambda: facts.parse_release_json('{"info": {"name": "aximem"}, "releases": {"!": []}}', PACKAGE),
+            "the PyPI JSON of aximem lists a version that is not readable",
         ),
         (lambda: facts.parse_release_json(_body(digests={}), PACKAGE), "a file of 0.1.0 in the PyPI JSON is not whole: "),
         (
@@ -160,8 +160,8 @@ def test_the_messages_of_pypi_are_the_ones_the_release_has_always_printed():
             "a file of 0.1.0 in the PyPI JSON has a name that is not a plain file name",
         ),
         (
-            lambda: facts.parse_release_json(_body(filename="axmem-0.2.0.tar.gz"), PACKAGE),
-            "axmem-0.2.0.tar.gz in the PyPI JSON is neither the wheel nor the sdist of 0.1.0",
+            lambda: facts.parse_release_json(_body(filename="aximem-0.2.0.tar.gz"), PACKAGE),
+            "aximem-0.2.0.tar.gz in the PyPI JSON is neither the wheel nor the sdist of 0.1.0",
         ),
         (lambda: facts.parse_release_json(_body(digests={"sha256": "x"}), PACKAGE), f"{SDIST} in the PyPI JSON has no sha256 digest"),
         (lambda: facts.parse_release_json(_body(url="http://x/"), PACKAGE), f"{SDIST} in the PyPI JSON is linked at a URL that is not https://files.pythonhosted.org/"),
@@ -183,11 +183,11 @@ def test_the_messages_of_testpypi_are_those_of_pypi_with_the_name_of_the_index()
         (lambda: facts.parse_release_json("<html>", PACKAGE, "testpypi"), "the answer read from TestPyPI is not the JSON of a project: "),
         (
             lambda: facts.parse_release_json('{"info": {"name": "other"}, "releases": {}}', PACKAGE, "testpypi"),
-            "the answer read from TestPyPI is not the JSON of axmem",
+            "the answer read from TestPyPI is not the JSON of aximem",
         ),
         (
-            lambda: facts.parse_release_json('{"info": {"name": "axmem"}, "releases": {"!": []}}', PACKAGE, "testpypi"),
-            "the TestPyPI JSON of axmem lists a version that is not readable",
+            lambda: facts.parse_release_json('{"info": {"name": "aximem"}, "releases": {"!": []}}', PACKAGE, "testpypi"),
+            "the TestPyPI JSON of aximem lists a version that is not readable",
         ),
         (
             lambda: facts.parse_release_json(_body(digests={}, url=url), PACKAGE, "testpypi"),
@@ -198,8 +198,8 @@ def test_the_messages_of_testpypi_are_those_of_pypi_with_the_name_of_the_index()
             "a file of 0.1.0 in the TestPyPI JSON has a name that is not a plain file name",
         ),
         (
-            lambda: facts.parse_release_json(_body(filename="axmem-0.2.0.tar.gz", url=url), PACKAGE, "testpypi"),
-            "axmem-0.2.0.tar.gz in the TestPyPI JSON is neither the wheel nor the sdist of 0.1.0",
+            lambda: facts.parse_release_json(_body(filename="aximem-0.2.0.tar.gz", url=url), PACKAGE, "testpypi"),
+            "aximem-0.2.0.tar.gz in the TestPyPI JSON is neither the wheel nor the sdist of 0.1.0",
         ),
         (
             lambda: facts.parse_release_json(_body(digests={"sha256": "x"}, url=url), PACKAGE, "testpypi"),

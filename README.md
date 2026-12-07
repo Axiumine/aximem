@@ -1,4 +1,4 @@
-<h1 align="center">Axmem</h1>
+<h1 align="center">Aximem</h1>
 
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.14-blue" alt="Python 3.14">
@@ -10,8 +10,8 @@
   <a href="https://developer.nvidia.com/tensorrt">
     <img src="https://img.shields.io/badge/TensorRT-powered-orange" alt="TensorRT">
   </a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/Axiumine/axmem">
-    <img src="https://api.scorecard.dev/projects/github.com/Axiumine/axmem/badge" alt="OpenSSF Scorecard">
+  <a href="https://scorecard.dev/viewer/?uri=github.com/Axiumine/aximem">
+    <img src="https://api.scorecard.dev/projects/github.com/Axiumine/aximem/badge" alt="OpenSSF Scorecard">
   </a>
   <a href="https://www.bestpractices.dev/projects/16062">
     <img src="https://www.bestpractices.dev/projects/16062/badge" alt="OpenSSF Best Practices">
@@ -19,12 +19,12 @@
 </p>
 
 
-**Axmem** is a standalone memory server for AI agents, built as a Model Context Protocol (MCP) server on the FastMCP framework. Once connected, MCP clients such as coding agents, chatbots or your own custom agents can store and retrieve information from the same knowledge base. It is one process and one [Qdrant](https://qdrant.tech/) database: the embeddings model and the reranking model run inside the server on an NVIDIA GPU, so no other service is needed.
+**Aximem** is a standalone memory server for AI agents, built as a Model Context Protocol (MCP) server on the FastMCP framework. Once connected, MCP clients such as coding agents, chatbots or your own custom agents can store and retrieve information from the same knowledge base. It is one process and one [Qdrant](https://qdrant.tech/) database: the embeddings model and the reranking model run inside the server on an NVIDIA GPU, so no other service is needed.
 
-> **Axmem** is maintained by [Axiumine](https://github.com/Axiumine). It starts from the
+> **Aximem** is maintained by [Axiumine](https://github.com/Axiumine). It starts from the
 > [Forgetful](https://github.com/ScottRBK/forgetful) codebase by Scott Raisbeck (MIT) and goes
 > in directions an upstream-tracking fork cannot. Shipped so far: fewer features, and embeddings and reranking
-> computed in this process on an NVIDIA GPU with TensorRT (see [GPU models](docs/gpu-models.md)), so Axmem needs no
+> computed in this process on an NVIDIA GPU with TensorRT (see [GPU models](docs/gpu-models.md)), so Aximem needs no
 > model service on the network, and **Qdrant as the only store** (SQLite, PostgreSQL and Alembic are gone, and
 > memory ids are UUIDs). Every change, its reason and its status are listed in
 > [docs/changes-from-forgetful.md](docs/changes-from-forgetful.md) and [CHANGELOG.md](CHANGELOG.md).
@@ -55,13 +55,13 @@ So if you are following something like the [BMAD Method](https://github.com/bmad
 
 This is just one example. As more agentic applications appear, so will the use cases for sharing data across them.
 
-Knowledge bases are becoming a key infrastructure component for interactions with AI. There are many excellent knowledge base solutions available (many of them free on GitHub), so check them out and find one that works for you, even if it isn't Axmem. Interactions with agents get easier and more rewarding once they know more about you, your work and your previous interactions with them or other AI systems.
+Knowledge bases are becoming a key infrastructure component for interactions with AI. There are many excellent knowledge base solutions available (many of them free on GitHub), so check them out and find one that works for you, even if it isn't Aximem. Interactions with agents get easier and more rewarding once they know more about you, your work and your previous interactions with them or other AI systems.
 
-What makes **Axmem** different from other memory-based MCP services is that it takes an opinionated view on how AI agents should store and retrieve data.
+What makes **Aximem** different from other memory-based MCP services is that it takes an opinionated view on how AI agents should store and retrieve data.
 
-**Axmem** imposes the [Zettelkasten principle](https://en.wikipedia.org/wiki/Zettelkasten) when clients wish to record memories, that is, each memory must be atomic (one concept per note). Along with the note (title and content), we also ask the client / agent to provide context around what it was doing when creating the note, along with keywords and tags. With this information we create semantic embeddings and store these to aid with later retrieval and in addition to this we also automatically link the memory to existing memories that have a particular similarity score, allowing for the automatic construction of a knowledge graph.
+**Aximem** imposes the [Zettelkasten principle](https://en.wikipedia.org/wiki/Zettelkasten) when clients wish to record memories, that is, each memory must be atomic (one concept per note). Along with the note (title and content), we also ask the client / agent to provide context around what it was doing when creating the note, along with keywords and tags. With this information we create semantic embeddings and store these to aid with later retrieval and in addition to this we also automatically link the memory to existing memories that have a particular similarity score, allowing for the automatic construction of a knowledge graph.
 
-In this sense **Axmem** becomes a little like Obsidian for AI agents, where the auto linking nudges them in building up a graph of the knowledge.
+In this sense **Aximem** becomes a little like Obsidian for AI agents, where the auto linking nudges them in building up a graph of the knowledge.
 
 We find, [as do others (A-MEM: Agentic Memory for LLM Agents)](https://arxiv.org/abs/2502.12110), all this helps in ensuring that when the agent requires relevant information from the memory system later, the correct information is returned.
 
@@ -69,14 +69,14 @@ Memories belong to a **tenant**, the owner of a set of memories, and a tenant ne
 
 ### Standalone
 
-Axmem is complete without any other system. With its defaults it needs an NVIDIA GPU with the model files (fetched once from Hugging Face, or copied in), a Qdrant server and a value for `AUTH_MODE`. Remote embeddings (Azure, Google, OpenAI, Ollama or an HTTP gateway), a remote rerank service and JWT or introspection authentication are optional integrations: nothing contacts them unless you select them. The standalone end-to-end test runs the whole memory workflow with only the GPU, the model files and a Qdrant node, and it refuses every other network connection.
+Aximem is complete without any other system. With its defaults it needs an NVIDIA GPU with the model files (fetched once from Hugging Face, or copied in), a Qdrant server and a value for `AUTH_MODE`. Remote embeddings (Azure, Google, OpenAI, Ollama or an HTTP gateway), a remote rerank service and JWT or introspection authentication are optional integrations: nothing contacts them unless you select them. The standalone end-to-end test runs the whole memory workflow with only the GPU, the model files and a Qdrant node, and it refuses every other network connection.
 
-Axmem does one job: store, link, rank and retrieve memories. It has no task or plan tracker, document or file store, skills, entity graph or activity stream, and it keeps no user or project registry. A tenant is a name taken from the credential and a project is a label on a memory. Keep the other kinds of information in the tools built for them, and let an agent save the conclusions it draws from them as memories.
+Aximem does one job: store, link, rank and retrieve memories. It has no task or plan tracker, document or file store, skills, entity graph or activity stream, and it keeps no user or project registry. A tenant is a name taken from the credential and a project is a label on a memory. Keep the other kinds of information in the tools built for them, and let an agent save the conclusions it draws from them as memories.
 
 
 ```mermaid
 flowchart TD
-    Client["MCP client, HTTP client or the axmem CLI"] --> Tools["Three meta-tools: discover, how to use, execute"]
+    Client["MCP client, HTTP client or the aximem CLI"] --> Tools["Three meta-tools: discover, how to use, execute"]
     Tools --> Services["Memory services"]
     Services --> Repo["Memory repository"]
     Repo --> Qdrant[("Qdrant: one node or a cluster")]
@@ -104,7 +104,7 @@ For the complete roadmap, see [Features Roadmap](docs/features_roadmap.md).
 
 ### Option 1: From Source
 
-Axmem runs alone: the embeddings model and the reranking model both run in the server process on an
+Aximem runs alone: the embeddings model and the reranking model both run in the server process on an
 NVIDIA GPU (driver R580 or newer, CUDA 13), so besides Qdrant no other service is needed. The CUDA
 runtime and TensorRT 11 come from `uv sync`; nothing else is installed system-wide. Without a visible
 GPU, or without the TensorRT libraries or the model files, the server refuses to start and names the
@@ -116,8 +116,8 @@ without a GPU are another `EMBEDDING_PROVIDER` and `RERANKING_PROVIDER=HTTP` or 
 Details: [GPU models](docs/gpu-models.md).
 
 ```bash
-git clone https://github.com/Axiumine/axmem.git
-cd axmem
+git clone https://github.com/Axiumine/aximem.git
+cd aximem
 
 # Install dependencies with uv (downloads about 4 GB of TensorRT and CUDA libraries)
 uv sync
@@ -127,9 +127,9 @@ uv sync
 # when the HTTP server binds a loopback address (an address of 127.0.0.0/8, or ::1)
 QDRANT_URL=http://127.0.0.1:6333 AUTH_MODE=none uv run main.py
 ```
-The memories live in Qdrant. The models and engines are kept in platform-appropriate locations (`~/.local/share/axmem/models` on Linux).
+The memories live in Qdrant. The models and engines are kept in platform-appropriate locations (`~/.local/share/aximem/models` on Linux).
 
-The server starts with stdio transport, which is what MCP clients expect. For HTTP on this machine: `AUTH_MODE=none uv run main.py --transport http --host 127.0.0.1 --port 8020`. To keep `AUTH_MODE=none` out of every command, put it in `~/.config/axmem/.env`.
+The server starts with stdio transport, which is what MCP clients expect. For HTTP on this machine: `AUTH_MODE=none uv run main.py --transport http --host 127.0.0.1 --port 8020`. To keep `AUTH_MODE=none` out of every command, put it in `~/.config/aximem/.env`.
 
 **Standalone HTTP server with a static bearer token**, using nothing but the GPU, the model files and Qdrant:
 
@@ -145,34 +145,34 @@ uv run main.py --transport http --host 0.0.0.0 --port 8020
 No `EMBEDDING_PROVIDER`, `EMBEDDING_*` or `GATEWAY_*` setting is needed: the defaults are the TensorRT embedder
 and the TensorRT reranker. The `/health` route answers without a token once both engines are loaded.
 
-> **Note**: Axmem is on PyPI (`0.6.0rc1`, a release candidate): `uv tool install --extra-index-url https://pypi.nvidia.com axmem` puts the `axmem` command on the `PATH`, and `uvx axmem` runs it without installing, so the `uvx axmem` commands in the client guides work as written. With `axmem` installed, it replaces `uvx axmem` in those examples. A checkout, a Git URL or a built wheel are the alternatives (development); all of them are described in [Installing the package](#installing-the-package).
+> **Note**: The first `aximem` release is pending: the earlier name of this project, `axmem`, holds `0.6.0rc1` and `0.6.0rc2` on PyPI (they are not Aximem releases and are to be yanked). Until the first `aximem` release is out, install from a checkout (`uv tool install .` puts the `aximem` command on the `PATH`), a Git URL or a built wheel, and replace `uvx aximem` in the client guides with `aximem`. After it, `uv tool install --extra-index-url https://pypi.nvidia.com aximem` puts the command on the `PATH` and `uvx aximem` runs it without installing, so the `uvx aximem` commands in the client guides work as written. All the routes are described in [Installing the package](#installing-the-package).
 
 ### Installing the package
 
-Axmem is installed from PyPI, a checkout, a Git URL or a built wheel. The package pins three TensorRT packages (`tensorrt-cu13`, `tensorrt-cu13-bindings`, `tensorrt-cu13-libs`), and a wheel cannot say where they live: NVIDIA's index (`https://pypi.nvidia.com`) holds the real files of all three. On PyPI, `tensorrt-cu13` and `tensorrt-cu13-libs` are placeholders (source packages that fetch the 3.8 GB of libraries from that index while they are built); only `tensorrt-cu13-bindings` is a real wheel there. `--extra-index-url` points the install at NVIDIA's files (no other package of Axmem is on that index, so everything else still comes from PyPI):
+Aximem is installed from a checkout, a Git URL or a built wheel, and from PyPI once its first release is out (the two PyPI rows below work from then on). The package pins three TensorRT packages (`tensorrt-cu13`, `tensorrt-cu13-bindings`, `tensorrt-cu13-libs`), and a wheel cannot say where they live: NVIDIA's index (`https://pypi.nvidia.com`) holds the real files of all three. On PyPI, `tensorrt-cu13` and `tensorrt-cu13-libs` are placeholders (source packages that fetch the 3.8 GB of libraries from that index while they are built); only `tensorrt-cu13-bindings` is a real wheel there. `--extra-index-url` points the install at NVIDIA's files (no other package of Aximem is on that index, so everything else still comes from PyPI):
 
 | Install from | Command |
 |---|---|
-| PyPI, with uv | `uv tool install --extra-index-url https://pypi.nvidia.com axmem` |
-| PyPI, with pip | `pip install --extra-index-url https://pypi.nvidia.com axmem` |
+| PyPI, with uv | `uv tool install --extra-index-url https://pypi.nvidia.com aximem` |
+| PyPI, with pip | `pip install --extra-index-url https://pypi.nvidia.com aximem` |
 | a checkout | `uv tool install .` (uv reads the index from `pyproject.toml`) |
-| a Git URL, with uv | `uv tool install "git+https://github.com/Axiumine/axmem"` (the same) |
-| a built wheel (`uv build`), with uv | `uv tool install --extra-index-url https://pypi.nvidia.com dist/axmem-*.whl` |
-| a built wheel, with pip | `pip install --extra-index-url https://pypi.nvidia.com dist/axmem-*.whl` |
-| a Git URL, with pip | `pip install --extra-index-url https://pypi.nvidia.com "git+https://github.com/Axiumine/axmem"` |
+| a Git URL, with uv | `uv tool install "git+https://github.com/Axiumine/aximem"` (the same) |
+| a built wheel (`uv build`), with uv | `uv tool install --extra-index-url https://pypi.nvidia.com dist/aximem-*.whl` |
+| a built wheel, with pip | `pip install --extra-index-url https://pypi.nvidia.com dist/aximem-*.whl` |
+| a Git URL, with pip | `pip install --extra-index-url https://pypi.nvidia.com "git+https://github.com/Axiumine/aximem"` |
 
-The environment needs Python 3.14. `0.6.0rc1`, the first release, is a release candidate; while PyPI holds no stable release, uv and pip pick it without `--pre`. Without the flag the two placeholders still install, but only while `pypi.nvidia.com` is reachable during the install.
+The environment needs Python 3.14. The first `aximem` release will be a release candidate; while PyPI holds no stable release of `aximem`, uv and pip pick it without `--pre`. Without the flag the two placeholders still install, but only while `pypi.nvidia.com` is reachable during the install.
 
 ### Option 2: Native setup for a shared server
 
-Axmem runs directly on the host; there are no container images or compose files of its own. You need:
+Aximem runs directly on the host; there are no container images or compose files of its own. You need:
 
 - [uv](https://docs.astral.sh/uv/) (it installs the Python 3.14 the project pins in `.python-version`)
 - a Qdrant server of version 1.19.0 or newer (the tests run 1.19.2). The server checks the version of every node at start and refuses an older one
 
 ```bash
-git clone https://github.com/Axiumine/axmem.git
-cd axmem
+git clone https://github.com/Axiumine/aximem.git
+cd aximem
 uv sync --locked
 
 # Settings come from environment variables; copy the reference file and edit it
@@ -199,47 +199,47 @@ Run it under your service manager of choice (for example a systemd unit whose `W
 
 ### Qdrant
 
-Axmem keeps everything in Qdrant, in two collections: `<prefix>_memories` (an alias onto the live generation of the
-memories and their vectors) and `<prefix>_links`. `QDRANT_COLLECTION_PREFIX` defaults to `axmem`. The collections are
+Aximem keeps everything in Qdrant, in two collections: `<prefix>_memories` (an alias onto the live generation of the
+memories and their vectors) and `<prefix>_links`. `QDRANT_COLLECTION_PREFIX` defaults to `aximem`. The collections are
 created at start; an existing collection whose layout differs from the settings, or whose vectors another embedder
-made, stops the server with an explanation and is never changed silently (`axmem re-embed` moves the data to a new
+made, stops the server with an explanation and is never changed silently (`aximem re-embed` moves the data to a new
 layout or embedder).
 
 **One node** is the default (`QDRANT_URL=http://127.0.0.1:6333`). Give the node an API key (`QDRANT__SERVICE__API_KEY`)
 and put the same value in `QDRANT_API_KEY`; it is a secret and is never logged. The key admits every tenant of the
-instance, so tenant isolation is Axmem's job: use one Qdrant per trust domain.
+instance, so tenant isolation is Aximem's job: use one Qdrant per trust domain.
 
 **A three-node cluster** is the verified profile for availability: list the node URLs in `QDRANT_URL` separated by
 commas, and set `QDRANT_SHARD_NUMBER=3`, `QDRANT_REPLICATION_FACTOR=3`, `QDRANT_WRITE_CONSISTENCY_FACTOR=2` before the
 first start. Run the nodes with `QDRANT__CLUSTER__ENABLED=true`, the same API key on every node and
-`QDRANT__SERVICE__ENFORCE_INTERNAL_AUTH=true`, so the nodes also authenticate to each other. Axmem sends every write
-with strong ordering, waits for it, and reads back at quorum consistency. `axmem qdrant-check` reads each node on
+`QDRANT__SERVICE__ENFORCE_INTERNAL_AUTH=true`, so the nodes also authenticate to each other. Aximem sends every write
+with strong ordering, waits for it, and reads back at quorum consistency. `aximem qdrant-check` reads each node on
 its own and reports any node whose points differ; it only reports, repair is the operator's decision.
 
 **Other cluster sizes** are supported: list every node in `QDRANT_URL` and choose the shard number, the replication factor
 and the write consistency factor (never above the replication factor) for the nodes you have, see
 [docs/configuration.md](docs/configuration.md#qdrant-configuration). Three nodes is the profile the cluster tests verify.
 
-**Backups** have two lines. Qdrant snapshots (`axmem backup`) are the fast restore. The JSONL export
-(`axmem export`, restored with `axmem import`) is the second line: it holds the memories and links without
+**Backups** have two lines. Qdrant snapshots (`aximem backup`) are the fast restore. The JSONL export
+(`aximem export`, restored with `aximem import`) is the second line: it holds the memories and links without
 vectors, and an import computes the vectors again with the configured model, so it also moves memories between
 embedding models and between Qdrant versions. On a cluster a snapshot is per node and per shard: stop the writers,
-check that the nodes agree (`axmem qdrant-check`), snapshot every node, and restore every node's file on the node it
+check that the nodes agree (`aximem qdrant-check`), snapshot every node, and restore every node's file on the node it
 came from (`QDRANT_URL` lists the same nodes in the same order; a node's snapshot holds only the shards it stores), then
 check for leftover partial replicas. Aliases are not part of a snapshot. Details:
 [Configuration Guide](docs/configuration.md#qdrant-configuration).
 
 > **Warning: three operator commands replace data. Read this before you run them.**
 >
-> - **`axmem restore <dir> --yes` replaces the memories and links of every tenant in Qdrant with the snapshot's.** What was
+> - **`aximem restore <dir> --yes` replaces the memories and links of every tenant in Qdrant with the snapshot's.** What was
 >   written after the snapshot was taken is no longer in the live data, and the command keeps no copy of it. Stop every server
->   and take a fresh `axmem backup` (and `axmem export`) first. Without `--yes` it changes nothing.
-> - **`axmem export <file>` replaces a file that already has that name, and `<file>.partial`, without asking.** Give it a
+>   and take a fresh `aximem backup` (and `aximem export`) first. Without `--yes` it changes nothing.
+> - **`aximem export <file>` replaces a file that already has that name, and `<file>.partial`, without asking.** Give it a
 >   new name.
-> - **`axmem re-embed` starts at once, with no confirmation, and needs every server stopped.** It keeps the previous memory
+> - **`aximem re-embed` starts at once, with no confirmation, and needs every server stopped.** It keeps the previous memory
 >   collection, but when the `QDRANT_SHARD_NUMBER`, `QDRANT_REPLICATION_FACTOR` or `QDRANT_WRITE_CONSISTENCY_FACTOR` settings
 >   changed it moves the links into a new collection and removes the old links collection. Run `--dry-run` first, and take
->   an `axmem backup` if you want to be able to go back.
+>   an `aximem backup` if you want to be able to go back.
 
 ### Authentication and tenants
 
@@ -257,7 +257,7 @@ start. The check sees the bind address only: if a proxy, a tunnel or a port mapp
 is the default tenant, so use `jwt`, `introspection` or `static` for anything that is not strictly local. A credential-free HTTP server also
 answers `421` to a `Host` that is not a loopback name and `403` to a foreign `Origin`, so a web page cannot drive it by DNS rebinding or a
 cross-origin POST. `jwt` needs `FASTMCP_SERVER_AUTH_JWT_ISSUER` and `FASTMCP_SERVER_AUTH_JWT_AUDIENCE` (the server refuses to start without them) and a
-token with an `exp` claim. `AXMEM_SCOPES` and the scopes of a token limit the REST routes as they limit the MCP tools (`403` for a tool that is not
+token with an `exp` claim. `AXIMEM_SCOPES` and the scopes of a token limit the REST routes as they limit the MCP tools (`403` for a tool that is not
 permitted). The GitHub and Google OAuth providers and the CLI browser login are removed. See the
 [Configuration Guide](docs/configuration.md#authentication-configuration) for the details and for generating a static token hash.
 
@@ -273,16 +273,16 @@ For detailed connection guides (Claude Code, Claude Desktop, other clients that 
 - [Gemini CLI](docs/connectivity_guide.md#gemini-cli) (includes [custom commands](docs/gemini-cli/README.md))
 - [Opencode](docs/connectivity_guide.md#opencode) (includes [custom commands and skills](docs/opencode/README.md))
 
-Add Axmem to your MCP client configuration (replace `/path/to/axmem` with your clone):
+Add Aximem to your MCP client configuration (replace `/path/to/aximem` with your clone):
 
 **stdio transport (recommended for local use):**
 ```json
 {
   "mcpServers": {
-    "axmem": {
+    "aximem": {
       "type": "stdio",
       "command": "uv",
-      "args": ["run", "--directory", "/path/to/axmem", "main.py"],
+      "args": ["run", "--directory", "/path/to/aximem", "main.py"],
       "env": { "AUTH_MODE": "none" }
     }
   }
@@ -293,9 +293,9 @@ Add Axmem to your MCP client configuration (replace `/path/to/axmem` with your c
 ```json
 {
   "mcpServers": {
-    "axmem": {
+    "aximem": {
       "type": "http",
-      "url": "https://axmem.example.com/mcp",
+      "url": "https://aximem.example.com/mcp",
       "headers": { "Authorization": "Bearer <token>" }
     }
   }
@@ -309,51 +309,51 @@ A local HTTP server started with `AUTH_MODE=none` needs no header (`http://local
 
 ## CLI
 
-The `axmem` command is also a full terminal client over the same tool registry the
+The `aximem` command is also a full terminal client over the same tool registry the
 MCP meta-tools use - against your local Qdrant by default (as the `DEFAULT_TENANT` tenant), or a remote
-deployment after `auth login`, as the tenant that `AXMEM_TOKEN` names.
+deployment after `auth login`, as the tenant that `AXIMEM_TOKEN` names.
 
 ```bash
-# From PyPI (0.6.0rc1, a release candidate; this installs the `axmem` command)
-uv tool install --extra-index-url https://pypi.nvidia.com axmem
+# From PyPI, once the first aximem release is out (before it: `uv tool install .` in a checkout)
+uv tool install --extra-index-url https://pypi.nvidia.com aximem
 
 # Curated verbs for daily use
-axmem memory save "Set generateResolvConf false to fix WSL2 DNS" \
+aximem memory save "Set generateResolvConf false to fix WSL2 DNS" \
     --title "WSL2 DNS fix" --importance 7
-axmem memory search "wsl dns" -c "wsl networking" -n 5
-axmem memory get 018f2c3e-0000-7000-8000-000000000042
-axmem memory recent -n 10 -p my-project
+aximem memory search "wsl dns" -c "wsl networking" -n 5
+aximem memory get 018f2c3e-0000-7000-8000-000000000042
+aximem memory recent -n 10 -p my-project
 
 # Generic passthrough to any available tool
-axmem tools list --category memory
-axmem tools info query_memory
-axmem call get_recent_memories --args '{"limit": 5, "project": "homelab"}'
+aximem tools list --category memory
+aximem tools info query_memory
+aximem call get_recent_memories --args '{"limit": 5, "project": "homelab"}'
 
-# Remote deployment (bearer token from the environment; saves AXMEM_SERVER to ~/.config/axmem/.env)
-export AXMEM_TOKEN="<token>"
-axmem auth login --server https://axmem.example.com
-axmem auth status
-axmem memory search "wsl dns" -c "wsl networking"          # now runs remotely
-axmem memory search "wsl dns" -c "wsl networking" --local  # force local mode per invocation
+# Remote deployment (bearer token from the environment; saves AXIMEM_SERVER to ~/.config/aximem/.env)
+export AXIMEM_TOKEN="<token>"
+aximem auth login --server https://aximem.example.com
+aximem auth status
+aximem memory search "wsl dns" -c "wsl networking"          # now runs remotely
+aximem memory search "wsl dns" -c "wsl networking" --local  # force local mode per invocation
 
 # Scripting: --json emits machine-readable output
-axmem memory search "wsl dns" -c "wsl networking" --json | jq '.primary_memories[0].id'
+aximem memory search "wsl dns" -c "wsl networking" --json | jq '.primary_memories[0].id'
 
 # Operator commands, run against Qdrant itself (see "Qdrant" above)
-axmem backup                     # snapshot every node into the backup directory
-axmem restore <backup-dir> --yes # replaces every tenant's memories and links, see the warning above; stop every server first
-axmem export memories.jsonl      # portable, without vectors; replaces a file of that name
-axmem import memories.jsonl      # embeds each memory again
-axmem qdrant-check               # compare the nodes of a cluster, report only
+aximem backup                     # snapshot every node into the backup directory
+aximem restore <backup-dir> --yes # replaces every tenant's memories and links, see the warning above; stop every server first
+aximem export memories.jsonl      # portable, without vectors; replaces a file of that name
+aximem import memories.jsonl      # embeds each memory again
+aximem qdrant-check               # compare the nodes of a cluster, report only
 ```
 
-`axmem serve` is the canonical way to run the MCP server (`axmem serve
---transport http --port 8020`); the bare `axmem` invocation and
+`aximem serve` is the canonical way to run the MCP server (`aximem serve
+--transport http --port 8020`); the bare `aximem` invocation and
 the legacy `--transport`/`--re-embed` flags keep working indefinitely, so existing MCP
 client configurations are unaffected. A remote deployment is reached with the bearer token in
-`AXMEM_TOKEN`; there is no browser login. See the
+`AXIMEM_TOKEN`; there is no browser login. See the
 [Configuration Guide](docs/configuration.md#cli-configuration) for precedence rules, or walk
-through the [`axmem-cli-setup`](skills/axmem-cli-setup/SKILL.md) skill for install,
+through the [`aximem-cli-setup`](skills/aximem-cli-setup/SKILL.md) skill for install,
 auth, and verification steps end-to-end.
 
 
@@ -361,9 +361,9 @@ auth, and verification steps end-to-end.
 
 ## Usage Examples
 
-Axmem exposes only three meta-tools to MCP clients. The tools available through
-`execute_axmem_tool` depend on the permitted scopes. Use
-`discover_axmem_tools` for the current runtime catalog.
+Aximem exposes only three meta-tools to MCP clients. The tools available through
+`execute_aximem_tool` depend on the permitted scopes. Use
+`discover_aximem_tools` for the current runtime catalog.
 
 ### Example 1: Project-Scoped Memory
 
@@ -372,7 +372,7 @@ it is created the first time it is used, so there is nothing to set up first.
 
 ```python
 # Create a memory in the "ecommerce-redesign" project scope
-memory = execute_axmem_tool(
+memory = execute_aximem_tool(
     "create_memory",
     {
         "title": "Payment gateway: Stripe chosen over PayPal",
@@ -386,7 +386,7 @@ memory = execute_axmem_tool(
 )
 
 # Later, query within project scope
-results = execute_axmem_tool(
+results = execute_aximem_tool(
     "query_memory",
     {
         "query": "payment processing implementation",
@@ -442,7 +442,7 @@ For vector search and optional cross-encoder reranking, see
 
 ## Configuration
 
-**No configuration required** – Axmem uses sensible defaults out of the box.
+**No configuration required** – Aximem uses sensible defaults out of the box.
 
 ### Key Settings (Optional)
 
@@ -476,13 +476,13 @@ For all environment variables with detailed explanations, see [Configuration Gui
 - [Embedding Migration](docs/embedding_migration.md) – Switch embedding providers safely
 - [GPU models](docs/gpu-models.md) – NVIDIA host requirements, the embedder and the reranker, TensorRT engine cache, TF32 and GPU memory
 - [Features Roadmap](docs/features_roadmap.md) – Planned features and priorities
-- [Changelog](CHANGELOG.md) – Notable changes to Axmem by section
+- [Changelog](CHANGELOG.md) – Notable changes to Aximem by section
 - [Changes from Forgetful](docs/changes-from-forgetful.md) – Every difference from upstream, the reason and its status
 
 ### Security and project
 
 - [Security policy](SECURITY.md) – How to report a vulnerability privately
-- [Security guide](docs/security.md) – The security model of Axmem and how to run it securely
+- [Security guide](docs/security.md) – The security model of Aximem and how to run it securely
 - [Assurance case](docs/assurance-case.md) – Why the security claims of the project hold, and the evidence for each
 - [Roadmap](docs/roadmap.md) – What the project plans to do next
 - [Governance](GOVERNANCE.md) and [Maintainers](MAINTAINERS.md) – Who decides, who has access and what happens if the lead maintainer is unavailable
@@ -499,11 +499,11 @@ For all environment variables with detailed explanations, see [Configuration Gui
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) first. Axmem runs on NVIDIA GPUs only and will not be made to run on other devices on
+See [CONTRIBUTING.md](CONTRIBUTING.md) first. Aximem runs on NVIDIA GPUs only and will not be made to run on other devices on
 request; the one exception is a pull request that adds Apple silicon with an MLX backend. Report a vulnerability as
 [SECURITY.md](SECURITY.md) says, not in an issue.
 
-We welcome contributions! Axmem uses integration + E2E testing on a real NVIDIA GPU (the embedder and reranker tests run the actual TensorRT engines; there is no CPU or skip path). Docker is needed to start the real Qdrant node (and the three-node cluster) the suites run against.
+We welcome contributions! Aximem uses integration + E2E testing on a real NVIDIA GPU (the embedder and reranker tests run the actual TensorRT engines; there is no CPU or skip path). Docker is needed to start the real Qdrant node (and the three-node cluster) the suites run against.
 
 See [Contributors Guide](docs/contributors.md) for:
 - Testing workflows (integration tests, E2E tests, GitHub Actions)
@@ -532,8 +532,8 @@ Before changing code, read the [architecture overview](architecture.md).
 
 Copyright (C) 2026 Giovanni Manzoni <dev@giovannimanzoni.com>
 
-Axmem is released under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`), the skills in
-[skills/](skills/) included. If you modify Axmem and let others use it over a network, section 13 of the license
+Aximem is released under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`), the skills in
+[skills/](skills/) included. If you modify Aximem and let others use it over a network, section 13 of the license
 requires you to offer those users the source code of your modified version.
 
 It is derived from [Forgetful](https://github.com/ScottRBK/forgetful), Copyright (c) 2025 Scott Raisbeck, which is
@@ -541,7 +541,7 @@ released under the MIT License. The original copyright and permission notice is 
 [LICENSE-FORGETFUL-MIT.md](LICENSE-FORGETFUL-MIT.md), as that license requires; the MIT License allows the derived
 work to be released under the AGPL.
 
-The models and the NVIDIA libraries that Axmem uses are not part of this release and have licenses of their own: see
+The models and the NVIDIA libraries that Aximem uses are not part of this release and have licenses of their own: see
 [Licenses of the models and libraries](docs/gpu-models.md#licenses-of-the-models-and-libraries). The wheel and the sdist
-hold Axmem's source and nothing else: the `package` quality gate, which also checks the files `publish.yml` uploads, refuses
+hold Aximem's source and nothing else: the `package` quality gate, which also checks the files `publish.yml` uploads, refuses
 a build that carries model weights, TensorRT engines or NVIDIA libraries.

@@ -46,8 +46,8 @@ WRONG_ANSWERS = {
 }
 BAD_VENVS = {
     "broken-dependency": ({"check_rc": 1}, "uv pip check found a broken dependency"),
-    "other-version": ({"reported_version": "0.2.1"}, f"the venv reports axmem 0.2.1, expected {VERSION}"),
-    "help-fails": ({"help_rc": 1}, "'axmem --help' failed"),
+    "other-version": ({"reported_version": "0.2.1"}, f"the venv reports aximem 0.2.1, expected {VERSION}"),
+    "help-fails": ({"help_rc": 1}, "'aximem --help' failed"),
 }
 
 

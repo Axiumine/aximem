@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only AND MIT
 
-"""Composition root for the Axmem runtime.
+"""Composition root for the Aximem runtime.
 
 Extracted from main.lifespan() (docs/dev/cli_plan.md phase 1) so every front door —
 MCP server, REST API, and CLI — builds the identical adapter/repo/service/registry
@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.config.legacy_settings import (
     ensure_legacy_scopes_replaced,
+    ensure_no_axmem_variables,
     warn_about_legacy_settings,
     warn_about_old_config_files,
 )
@@ -245,9 +246,9 @@ async def check_runtime_start() -> None:
     from app.routes.mcp.scope_resolver import parse_scopes
 
     try:
-        parse_scopes(settings.AXMEM_SCOPES)
+        parse_scopes(settings.AXIMEM_SCOPES)
     except ValueError as exc:
-        raise ValueError(f"AXMEM_SCOPES is not valid: {exc}") from exc
+        raise ValueError(f"AXIMEM_SCOPES is not valid: {exc}") from exc
     stack = create_qdrant_stack()
     try:
         await stack.schema.ensure()
@@ -307,6 +308,7 @@ def load_token_counter() -> None:
 
 async def build_runtime() -> Runtime:
     """Build the full runtime stack: adapters -> Qdrant -> repository -> services -> registry -> scopes."""
+    ensure_no_axmem_variables()
     ensure_legacy_scopes_replaced()
     warn_about_legacy_settings()
     warn_about_old_config_files()
@@ -345,7 +347,7 @@ async def build_runtime() -> Runtime:
 
     # Resolve instance-level scope ceiling
     from app.routes.mcp.scope_resolver import parse_scopes, resolve_permitted_tools
-    instance_scopes = parse_scopes(settings.AXMEM_SCOPES)
+    instance_scopes = parse_scopes(settings.AXIMEM_SCOPES)
     permitted_tools = resolve_permitted_tools(instance_scopes, registry)
     logger.info(f"Scoped permissions: scopes={list(instance_scopes)}, permitted_tools={len(permitted_tools)}")
 

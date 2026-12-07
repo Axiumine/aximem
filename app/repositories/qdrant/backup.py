@@ -74,7 +74,7 @@ class QdrantBackupAdapter:
         The set is written to a directory named after the timestamp, with a manifest that names each file's
         node, collection and checksum. A failed backup leaves no directory behind.
         """
-        directory = settings.backup_directory / f"axmem-backup-{timestamp}"
+        directory = settings.backup_directory / f"aximem-backup-{timestamp}"
         # Asked before the directory exists: a node that refuses the question must leave nothing behind
         collections = {"memories": await self.schema.live_generation(), "links": self.schema.names.links}
         make_private_dir(settings.backup_directory)

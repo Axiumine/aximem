@@ -80,7 +80,7 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --all-extras --dev --no-install-package tensorrt-cu13-libs
 
-      # The wheel and the sdist are Axmem's source and nothing else: the model weights, the engines and the NVIDIA
+      # The wheel and the sdist are Aximem's source and nothing else: the model weights, the engines and the NVIDIA
       # libraries have licenses of their own and are fetched by the user. The gate builds both from the checkout and
       # reads what they hold.
       - name: Check what the package holds

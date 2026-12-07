@@ -20,7 +20,7 @@ from app.routes.cli.render import (
     to_jsonable,
 )
 
-DEFAULT_SAVE_CONTEXT = "Saved from the Axmem CLI"
+DEFAULT_SAVE_CONTEXT = "Saved from the Aximem CLI"
 
 
 async def run(executor: ToolExecutor, args: argparse.Namespace) -> tuple[Any, str]:

@@ -18,8 +18,8 @@ import pytest
 from scripts.release import guard
 from tests.release_support import fakes
 
-WHEEL, SDIST = "axmem-0.1.1-py3-none-any.whl", "axmem-0.1.1.tar.gz"
-OLD_WHEEL, OLD_SDIST = "axmem-0.1.0-py3-none-any.whl", "axmem-0.1.0.tar.gz"
+WHEEL, SDIST = "aximem-0.1.1-py3-none-any.whl", "aximem-0.1.1.tar.gz"
+OLD_WHEEL, OLD_SDIST = "aximem-0.1.0-py3-none-any.whl", "aximem-0.1.0.tar.gz"
 CONTENT = {WHEEL: b"the wheel", SDIST: b"the sdist"}
 NEW = {name: hashlib.sha256(data).hexdigest() for name, data in CONTENT.items()}
 OLD = {name: hashlib.sha256(name.encode()).hexdigest() for name in (OLD_WHEEL, OLD_SDIST)}
@@ -44,7 +44,7 @@ def _manifest(tmp_path, digests=None):
 
 
 def _state(command, document, *more, version="0.1.1"):
-    return guard.main([command, "--json", str(document), "--package", "axmem", "--version", version, *more])
+    return guard.main([command, "--json", str(document), "--package", "aximem", "--version", version, *more])
 
 
 def test_a_version_with_the_manifests_files_and_digests_is_done_on_testpypi(tmp_path, capsys):
@@ -84,13 +84,13 @@ def test_a_version_that_testpypi_holds_with_other_bytes_is_spent_on_testpypi(tmp
 
 
 def test_a_file_that_the_manifest_does_not_list_makes_the_version_spent_on_testpypi(tmp_path, capsys):
-    extra = "axmem-0.1.1-py2-none-any.whl"
+    extra = "aximem-0.1.1-py2-none-any.whl"
     entries = [
         {"filename": name, "digests": {"sha256": sha}, "url": f"https://{TESTPYPI_FILES}/packages/{name}", "yanked": False}
         for name, sha in {**NEW, extra: NEW[WHEEL]}.items()
     ]
     document = tmp_path / "testpypi.json"
-    document.write_text(json.dumps({"info": {"name": "axmem"}, "releases": {"0.1.1": entries}}), encoding="utf-8")
+    document.write_text(json.dumps({"info": {"name": "aximem"}, "releases": {"0.1.1": entries}}), encoding="utf-8")
 
     assert _state("testpypi-state", document, "--manifest", str(_manifest(tmp_path))) == 1
 
@@ -126,7 +126,7 @@ def test_a_document_that_links_to_the_file_host_of_pypi_is_refused_by_every_test
 
     for command in ("testpypi-state", "testpypi-urls"):
         assert _state(command, document) == 2
-    assert guard.main(["testpypi-missing", "--json", str(document), "--package", "axmem", "--version", "0.1.1", "--dist", str(dist)]) == 2
+    assert guard.main(["testpypi-missing", "--json", str(document), "--package", "aximem", "--version", "0.1.1", "--dist", str(dist)]) == 2
 
     err = capsys.readouterr().err
     assert err.count("ERROR: ") == 3
@@ -153,7 +153,7 @@ def _dist(tmp_path):
 
 def _missing(command, tmp_path, dist, held):
     document = _saved(tmp_path, held)
-    return guard.main([command, "--json", str(document), "--package", "axmem", "--version", "0.1.1", "--dist", str(dist)])
+    return guard.main([command, "--json", str(document), "--package", "aximem", "--version", "0.1.1", "--dist", str(dist)])
 
 
 def test_the_file_that_testpypi_holds_with_the_same_bytes_is_taken_out_and_the_missing_one_stays(tmp_path, capsys):
@@ -233,7 +233,7 @@ def test_state_gives_the_same_exit_code_and_lines_for_both_indexes(tmp_path, cap
     manifest = _manifest(tmp_path)
 
     def build(command, document, _index):
-        return [f"{command}-state", "--json", str(document), "--package", "axmem", "--version", "0.1.1", "--manifest", str(manifest)]
+        return [f"{command}-state", "--json", str(document), "--package", "aximem", "--version", "0.1.1", "--manifest", str(manifest)]
 
     results = _both(tmp_path, capsys, files, yanked, build)
 
@@ -246,7 +246,7 @@ def test_state_without_a_manifest_gives_the_same_for_both_indexes(tmp_path, caps
     files, yanked = PARITY_CASES[case]
 
     def build(command, document, _index):
-        return [f"{command}-state", "--json", str(document), "--package", "axmem", "--version", "0.1.1"]
+        return [f"{command}-state", "--json", str(document), "--package", "aximem", "--version", "0.1.1"]
 
     results = _both(tmp_path, capsys, files, yanked, build)
 
@@ -258,7 +258,7 @@ def test_urls_give_the_same_lines_for_both_indexes(tmp_path, capsys, case):
     files, yanked = PARITY_CASES[case]
 
     def build(command, document, _index):
-        return [f"{command}-urls", "--json", str(document), "--package", "axmem", "--version", "0.1.1"]
+        return [f"{command}-urls", "--json", str(document), "--package", "aximem", "--version", "0.1.1"]
 
     results = _both(tmp_path, capsys, files, yanked, build)
 
@@ -276,7 +276,7 @@ def test_missing_leaves_the_same_files_and_says_the_same_for_both_indexes(tmp_pa
         for name, data in CONTENT.items():
             (dist / name).write_bytes(data)
         left[index] = dist
-        return [f"{command}-missing", "--json", str(document), "--package", "axmem", "--version", "0.1.1", "--dist", str(dist)]
+        return [f"{command}-missing", "--json", str(document), "--package", "aximem", "--version", "0.1.1", "--dist", str(dist)]
 
     results = _both(tmp_path, capsys, files, yanked, build)
 
@@ -300,8 +300,8 @@ def test_a_spoofed_link_is_refused_by_both_indexes_in_the_same_words(tmp_path, c
     for index, host in (("pypi", "files.pythonhosted.org"), ("testpypi", TESTPYPI_FILES)):
         document = tmp_path / f"{index}.json"
         entry = {"filename": SDIST, "digests": {"sha256": NEW[SDIST]}, "url": spoof.format(host=host, name=SDIST)}
-        document.write_text(json.dumps({"info": {"name": "axmem"}, "releases": {"0.1.1": [entry]}}), encoding="utf-8")
-        argv = [f"{index}-{command}", "--json", str(document), "--package", "axmem", "--version", "0.1.1"]
+        document.write_text(json.dumps({"info": {"name": "aximem"}, "releases": {"0.1.1": [entry]}}), encoding="utf-8")
+        argv = [f"{index}-{command}", "--json", str(document), "--package", "aximem", "--version", "0.1.1"]
         results[index] = _run(argv, capsys, index)
 
     assert results["testpypi"] == results["pypi"]

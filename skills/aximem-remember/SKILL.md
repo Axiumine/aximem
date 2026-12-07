@@ -1,5 +1,5 @@
 ---
-name: axmem-remember
+name: aximem-remember
 description: >-
   Remember knowledge worth keeping — a decision made, a solution found, a preference stated,
   a pattern confirmed. Use when work surfaces something future sessions will need, or the
@@ -8,13 +8,13 @@ description: >-
 license: AGPL-3.0-only
 tags: [memory, capture, curation, knowledge-management]
 allowed-tools:
-  - mcp__axmem__discover_axmem_tools
-  - mcp__axmem__how_to_use_axmem_tool
-  - mcp__axmem__execute_axmem_tool
-  - Bash(axmem:*)
+  - mcp__aximem__discover_aximem_tools
+  - mcp__aximem__how_to_use_aximem_tool
+  - mcp__aximem__execute_aximem_tool
+  - Bash(aximem:*)
 ---
 
-# Remembering knowledge in Axmem
+# Remembering knowledge in Aximem
 
 Capture is a sequence, not a single call: decide that the content is a memory, ground it in
 a project, check what already exists, then create atomically and link. Removal and rewriting
@@ -26,11 +26,11 @@ queried lately.
 Operations are named by registry name (`query_memory`, `create_memory`, ...). Invoke via
 whichever surface this agent has:
 
-- **MCP**: `execute_axmem_tool(tool_name="create_memory", arguments={...})`
-- **CLI**: `axmem call create_memory --args '{"title": "..."}' --json`
+- **MCP**: `execute_aximem_tool(tool_name="create_memory", arguments={...})`
+- **CLI**: `aximem call create_memory --args '{"title": "..."}' --json`
 
-Get any operation's schema at runtime: `how_to_use_axmem_tool` (MCP) or
-`axmem tools info <operation>` (CLI) — schemas are deliberately not repeated here.
+Get any operation's schema at runtime: `how_to_use_aximem_tool` (MCP) or
+`aximem tools info <operation>` (CLI) — schemas are deliberately not repeated here.
 
 ## Step 1 — Route the type
 
@@ -38,7 +38,7 @@ Get any operation's schema at runtime: `how_to_use_axmem_tool` (MCP) or
 |---|---|---|
 | A single fact, decision, or preference | Memory | this skill, step 4 |
 | Detailed analysis or a guide (>300 words) | Several linked atomic memories | this skill, step 4 |
-| A goal decomposing into steps / a work item | Not a memory | Axmem has no plan or task store; keep it in the tracker the project already uses |
+| A goal decomposing into steps / a work item | Not a memory | Aximem has no plan or task store; keep it in the tracker the project already uses |
 
 Done when: exactly one type is chosen, and content that is not a memory is left out.
 

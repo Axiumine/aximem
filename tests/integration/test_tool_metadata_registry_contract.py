@@ -113,7 +113,7 @@ def test_every_example_is_a_call_of_the_tool_that_it_documents(registered):
     for tool in registered.registry.list_all_tools():
         assert tool.examples
         for example in tool.examples:
-            call = f'execute_axmem_tool("{tool.name}", '
+            call = f'execute_aximem_tool("{tool.name}", '
             assert example.startswith(call)
             assert isinstance(json.loads(example.removeprefix(call).removesuffix(")")), dict)
 
@@ -208,10 +208,10 @@ async def test_registering_everything_wires_each_service_into_the_tools_and_logs
     register_all_tools_metadata(registry, _RecordingMemoryService(), re_embedding_service)
 
     fetched = await registry.execute("get_memory", {"memory_id": str(MEMORY_ID)}, ctx=context)
-    rebuilt = await registry.execute("rebuild_embeddings", {"project": "axmem"}, ctx=context)
+    rebuilt = await registry.execute("rebuild_embeddings", {"project": "aximem"}, ctx=context)
     assert (fetched.id, fetched.served_by) == (MEMORY_ID, "memory service")
     assert rebuilt == {"rebuilt_ids": ["rebuilt"], "skipped_ids": [], "failed": []}
-    assert re_embedding_service.scope == (None, "axmem")
+    assert re_embedding_service.scope == (None, "aximem")
     assert [tool.name for tool in registry.list_all_tools()] == TOOL_NAMES
     assert [record.getMessage() for record in caplog.records if record.name == LOGGER] == [
         "Starting tool registration",

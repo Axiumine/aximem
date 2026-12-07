@@ -132,7 +132,7 @@ async def test_an_mcp_client_on_the_loopback_address_still_connects(qdrant_app):
         transport = StreamableHttpTransport(f"{LOCAL}/mcp", httpx_client_factory=client_factory)
         async with Client(transport) as client:
             result = await client.call_tool(
-                "execute_axmem_tool", {"tool_name": "get_recent_memories", "arguments": {}},
+                "execute_aximem_tool", {"tool_name": "get_recent_memories", "arguments": {}},
             )
 
     assert result.data == {"memories": [], "total_count": 0}

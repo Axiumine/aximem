@@ -200,7 +200,7 @@ def _transport_error(url: str) -> httpx.ConnectTimeout:
 
 
 SERVERS = [
-    ("http://qdrant-a.test:6333/collections/axmem_links/snapshots/s1", "Qdrant", "QDRANT_API_KEY", "QDRANT_URL and that the node runs"),
+    ("http://qdrant-a.test:6333/collections/aximem_links/snapshots/s1", "Qdrant", "QDRANT_API_KEY", "QDRANT_URL and that the node runs"),
     ("https://qdrant-b.test:443/collections", "Qdrant", "QDRANT_API_KEY", "QDRANT_URL and that the node runs"),
     ("https://gateway.test/api/v1/embeddings", "The embeddings gateway", "GATEWAY_TOKEN", "GATEWAY_URL and that the gateway runs"),
     ("http://rerank.test:8080/v1/rerank", "The rerank service", "RERANKING_API_KEY", "RERANKING_URL and that the service runs"),

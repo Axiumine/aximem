@@ -1,7 +1,7 @@
 # Maintainers
 
 The project has one maintainer. This page lists the maintainer and the other accounts that have access to the sensitive
-resources of the project: the GitHub repository and organization, and the PyPI project `axmem`.
+resources of the project: the GitHub repository and organization, and the PyPI project `aximem`.
 
 | Role | Who | Access |
 |---|---|---|

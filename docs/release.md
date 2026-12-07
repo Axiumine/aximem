@@ -1,6 +1,6 @@
-# Releasing Axmem
+# Releasing Aximem
 
-Axmem ships to one place, PyPI, by trusted publishing. A version is one tag, `v<version>`, and the route is:
+Aximem ships to one place, PyPI, by trusted publishing. A version is one tag, `v<version>`, and the route is:
 
 1. `scripts/release-pypi.sh <version>` on the maintainer's machine builds the version, makes the release commit, carries it
    to `main` in a pull request that GitHub merges with a merge commit once the required checks are green, and tags the merge
@@ -69,7 +69,7 @@ The checks that ran on R, as the head of the pull request, are the ones the rule
 release", step 8); the checks on M are the push runs of `main`. Both are green before the tag exists.
 
 `release.yml` rebuilds the package from the tag at the epoch and the version that the manifest records, refuses to sign
-unless the rebuild is byte-identical to the manifest, checks that the package holds only Axmem's source (the `dist-check` of
+unless the rebuild is byte-identical to the manifest, checks that the package holds only Aximem's source (the `dist-check` of
 the [package gate](quality-gates.md#package-contents)), signs each file with cosign (keyless) and attests them with the
 SLSA-3 generator. The GitHub release that the files are attached to gets the section `## [v<version>]` of `CHANGELOG.md` at
 the tag, the one the script stamped from `## [Unreleased]`, as its notes, and the run stops before it builds anything when that
@@ -92,7 +92,7 @@ of the repository:
 * the guard in CI (the job `verify` of `publish.yml`) is defence in depth: it checks the same five conditions on the files
   the reviewers are asked to approve.
 
-`python3 -m scripts.release.guard publish-ready --repo Axiumine/axmem` checks all of these settings, and the release script
+`python3 -m scripts.release.guard publish-ready --repo Axiumine/aximem` checks all of these settings, and the release script
 runs it every time before it does anything else.
 
 ### The tag of the SLSA generator
@@ -107,18 +107,18 @@ read the generator's release notes first); a test keeps the version and the tag 
 
 ## Once, before the first release
 
-* Make `Axiumine/axmem` public first. `publish-ready` refuses a private repository, the guard in CI reads `main` without
-  credentials, and the tag rule of the environment needs it. Check that `git ls-remote https://github.com/Axiumine/axmem`
+* Make `Axiumine/aximem` public first. `publish-ready` refuses a private repository, the guard in CI reads `main` without
+  credentials, and the tag rule of the environment needs it. Check that `git ls-remote https://github.com/Axiumine/aximem`
   works without logging in.
 * PyPI: an account with a hardware-key second factor, and no API token, ever. Check that
-  <https://pypi.org/project/axmem/> answers 404 (the name is free). Right before the first release, add a pending publisher
-  (Your projects, Publishing): project `axmem`, owner `Axiumine`, repository `axmem`, workflow `publish.yml`, environment
+  <https://pypi.org/project/aximem/> answers 404 (the name is free). Right before the first release, add a pending publisher
+  (Your projects, Publishing): project `aximem`, owner `Axiumine`, repository `aximem`, workflow `publish.yml`, environment
   `pypi`. The project is created by the first upload, which may fail; from the first dispatch on it is an ordinary publisher
   and a retry needs no setup.
 * TestPyPI, only for the rehearsal (leave it out to release without one): an account on test.pypi.org, which is not the
   account of pypi.org, with a hardware-key second factor and no API token, ever. Check that
-  <https://test.pypi.org/project/axmem/> answers 404. Right before the first rehearsal, add a pending publisher there (Your
-  projects, Publishing): project `axmem`, owner `Axiumine`, repository `axmem`, workflow `publish-testpypi.yml`, environment
+  <https://test.pypi.org/project/aximem/> answers 404. Right before the first rehearsal, add a pending publisher there (Your
+  projects, Publishing): project `aximem`, owner `Axiumine`, repository `aximem`, workflow `publish-testpypi.yml`, environment
   `testpypi`. `publish-testpypi.yml` is registered on test.pypi.org only: never on pypi.org, where `publish.yml` is the one
   publisher. TestPyPI is a scratch index and may delete a project and its files; if it does, add the pending publisher again.
 * GitHub, Settings, Environments, `pypi`: Deployment branches and tags set to Selected, with one rule of the type tag,
@@ -128,7 +128,7 @@ read the generator's release notes first); a test keeps the version and the tag 
   eyes. `publish-ready` enforces everything here except self-review.
 * GitHub, Settings, Environments, `testpypi`, for the rehearsal: the same settings as `pypi` (Selected, one rule of the type
   tag `v*.*.*`, Required reviewers, Allow administrators to bypass off, no secrets).
-  `python3 -m scripts.release.guard testpypi-ready --repo Axiumine/axmem` runs every check of `publish-ready` for it (the
+  `python3 -m scripts.release.guard testpypi-ready --repo Axiumine/aximem` runs every check of `publish-ready` for it (the
   workflow `publish-testpypi.yml` active, the environment, the tag ruleset, the SLSA generator tag), and the rehearsal script
   runs it before it reads or dispatches anything.
 * GitHub, Settings, Rules, Rulesets:
@@ -156,7 +156,7 @@ read the generator's release notes first); a test keeps the version and the tag 
   `slsa-framework` generator. The default workflow token may stay read-only.
 * Install `uv`, `git`, `gh`, `curl`, `flock` and `timeout`, and Python 3.12 or newer as `python3`. The checks of
   `scripts/release/` use the standard library alone.
-* Log in with `gh auth login` (github.com, HTTPS) with a fine-grained token limited to `Axiumine/axmem`: Contents, Pull
+* Log in with `gh auth login` (github.com, HTTPS) with a fine-grained token limited to `Axiumine/aximem`: Contents, Pull
   requests, Actions and Workflows with write access, Administration with read access (`publish-ready` reads the environment
   and the rulesets, with their bypass lists; the release reads the rules in force on `main` and the check runs of the pull
   request). Run `publish-ready` once and adjust the token to what it reports. This login is the one credential a release
@@ -172,7 +172,7 @@ read the generator's release notes first); a test keeps the version and the tag 
   onto `main` as it is. The script does not check the signature before it pushes, and it never rewrites a commit: an unsigned
   release commit is refused at the merge, and has to be dropped and made again (see "When it stops").
 * The remote is `axiumine` (`RELEASE_REMOTE` in `scripts/lib/project.sh`, or the environment variable of that name),
-  `https://github.com/Axiumine/axmem`. Check out the local branch that tracks `axiumine/main`, with HEAD equal to the pushed
+  `https://github.com/Axiumine/aximem`. Check out the local branch that tracks `axiumine/main`, with HEAD equal to the pushed
   tip: the script refuses a branch that is behind, diverged or ahead of it. When the release is merged the script moves that
   branch on to the merge commit (a fast-forward), so that the pre-push gate of the tag tests the tree it pushes. The remote
   must already hold `release-superseded.json` (see below).
@@ -183,7 +183,7 @@ read the generator's release notes first); a test keeps the version and the tag 
 * After the first upload, check on PyPI (project, Publishing) that only `publish.yml` with the environment `pypi` is listed,
   and that no API token exists; after the first rehearsal, check the same on test.pypi.org (only `publish-testpypi.yml` with
   the environment `testpypi`). Then change the install notes that say the package is not on PyPI yet (`README.md`,
-  `docs/`, `skills/axmem-*-setup`) in the commit that follows, and run the install check of each index
+  `docs/`, `skills/aximem-*-setup`) in the commit that follows, and run the install check of each index
   (`scripts/smoke-release.sh --index testpypi <version>`, then `--index pypi`; see "Install check of a release").
 
 ### Rehearsal on TestPyPI
@@ -228,7 +228,7 @@ environment `pypi` or the project on pypi.org: those are registered apart and ar
 release candidate (below). A green rehearsal and a red first upload are possible. To look at a rehearsed file, download it from
 `test-files.pythonhosted.org` and read the attestation on its page at test.pypi.org (its identity is `publish-testpypi.yml` at
 the tag), and install the downloaded wheel by its path. Never install from TestPyPI by name, and never put TestPyPI on
-`--extra-index-url`: a name on a scratch index that is not Axmem's would be taken for a dependency.
+`--extra-index-url`: a name on a scratch index that is not Aximem's would be taken for a dependency.
 `scripts/smoke-release.sh --index testpypi <version>` does that install, and uses the server (see "Install check of a release").
 
 | Stop of the rehearsal | What it means |
@@ -245,7 +245,7 @@ Limits. TestPyPI may prune a project (it is a scratch index), and the first rehe
 publisher: look at its Publishing page before each rehearsal. A defect in the TestPyPI code (the workflow, the script, the
 guard commands) found once the release commit exists cannot be fixed in place: `rf_require_release_tree` requires HEAD to be
 the release commit's tree, and `publish-testpypi.yml` is frozen per tag like `publish.yml`. Fix it on `main` and rehearse the
-next version; the real release is not affected. So run `python3 -m scripts.release.guard testpypi-ready --repo Axiumine/axmem`
+next version; the real release is not affected. So run `python3 -m scripts.release.guard testpypi-ready --repo Axiumine/aximem`
 by hand before the real release, to see a refusal of the settings before any commit exists. The integrity check does not walk
 TestPyPI, and a version on TestPyPI proves nothing about PyPI.
 
@@ -258,7 +258,7 @@ and uses the server they start. It is run by hand, in the checkout that holds th
    approved: the files that are about to go to PyPI are installed from test.pypi.org first;
 2. `--index pypi` after the release has printed `Release complete`: the files PyPI serves are installed and used the same way.
 
-It needs the NVIDIA GPU, Docker and the models of Axmem, which is the machine of the pre-push gates (the server loads the real
+It needs the NVIDIA GPU, Docker and the models of Aximem, which is the machine of the pre-push gates (the server loads the real
 TensorRT embedder and reranker), and the tag `v<version>` in the checkout (`git fetch` the tags first). It uploads nothing,
 writes nothing in the repository and needs no credential: the only secrets are a random Qdrant key and a random bearer token,
 made for the run and gone with it. It is advisory, not a gate: no hook, workflow or other script runs it or reads its result,
@@ -270,16 +270,16 @@ files host of that index (`test-files.pythonhosted.org` or `files.pythonhosted.o
 sha256; downloads them and compares the bytes. It installs the wheel by its path into a new Python 3.14 environment with
 `https://pypi.nvidia.com` as the only extra index (TestPyPI is never an index of an install, and the shell's six index
 variables of uv and pip, such as `UV_INDEX_URL` and `PIP_INDEX_URL`, are cleared), checks `uv pip check`, the version and
-`axmem --help`. It starts a Qdrant container for the run (`qdrant/qdrant:v1.19.2`, a loopback port, a random key,
-memory-backed storage, the label `axmem-wheelsmoke=1`) and `axmem serve --transport http` from the new environment, on a
-loopback port with static bearer-token authentication and a clean environment (none of the shell's `AXMEM_*`, `QDRANT_*` or
+`aximem --help`. It starts a Qdrant container for the run (`qdrant/qdrant:v1.19.2`, a loopback port, a random key,
+memory-backed storage, the label `aximem-wheelsmoke=1`) and `aximem serve --transport http` from the new environment, on a
+loopback port with static bearer-token authentication and a clean environment (none of the shell's `AXIMEM_*`, `QDRANT_*` or
 proxy variables, no `.env`), and waits for `/health`. The installed command, as a client with the token, lists the tools, is
 refused with a wrong token, saves four memories, finds the first by a paraphrase through the embedder and the reranker (with
 a rerank score), reads it back and is told that an unknown id does not exist. The server is then stopped with SIGTERM and the
 container removed, and so they are on any other end, an error or an interrupt: nothing is left but, with `--keep`, the
 temporary directory with the files, the venv and the logs, whose path is printed. A run that was killed with SIGKILL can
-leave a container: `docker ps -a --filter label=axmem-wheelsmoke=1` finds it. The last line is `<index> install and server
-check passed: axmem <version>`.
+leave a container: `docker ps -a --filter label=aximem-wheelsmoke=1` finds it. The last line is `<index> install and server
+check passed: aximem <version>`.
 
 What it proves, and what it does not. It proves that the index serves, byte for byte, the files that the signed tag records, and
 that the wheel installs on this machine from today's dependencies, starts, authenticates and keeps and finds a memory with the
@@ -287,7 +287,7 @@ real models. It does not prove the signatures and the attestations (see "Checkin
 it is never installed), the trusted publisher or the environment of the index (the rehearsal and the upload try those), the
 dependencies of `uv.lock` (the install resolves afresh from pypi.org and pypi.nvidia.com, so a pass does not hold for another
 day), or another Python, platform, GPU or configuration. Its tests (`test_release_smoke_script*.py`) run the real script with
-fake `curl`, `uv`, `docker`, `nvidia-smi` and `axmem`, and need no GPU, Docker or network; the real thing is seen only by a run.
+fake `curl`, `uv`, `docker`, `nvidia-smi` and `aximem`, and need no GPU, Docker or network; the real thing is seen only by a run.
 
 ### Rehearsal with a release candidate
 
@@ -301,7 +301,7 @@ twice: the job `publish` reads the project JSON and sends only the files that Py
 1. Pick a version above the tags that came with the clone, for example `0.6.0`, and release `0.6.0rc1`:
    `bash scripts/release-pypi.sh 0.6.0rc1`. Approve the deployment when the script says it waits.
 2. When it is green, dispatch the publish workflow a second time on the same tag:
-   `gh workflow run publish.yml -R Axiumine/axmem --ref v0.6.0rc1 -f tag=v0.6.0rc1`.
+   `gh workflow run publish.yml -R Axiumine/aximem --ref v0.6.0rc1 -f tag=v0.6.0rc1`.
 3. A green second run, whose step `Leave out the files that PyPI already holds` names both files and whose step
    `Publish to PyPI` is skipped, proves that a finished upload is recognised and that nothing is sent twice. A red second
    run needs a look before `0.6.0` is released: `publish.yml` is frozen per tag, so a fix costs one more release candidate.
@@ -317,18 +317,18 @@ bash scripts/release-pypi.sh 0.6.0          # release 0.6.0
 
 The version is `X.Y.Z`, with an optional `aN`, `bN`, `rcN`, `.postN` and `.devN` (`0.6.0`, `0.6.0rc1`), and nothing else.
 It is written nowhere: the version of the package comes from the tag (hatch-vcs), and every build of the release pins it
-with `SETUPTOOLS_SCM_PRETEND_VERSION`. The wheel and the sdist are `axmem-0.6.0-py3-none-any.whl` and `axmem-0.6.0.tar.gz`;
+with `SETUPTOOLS_SCM_PRETEND_VERSION`. The wheel and the sdist are `aximem-0.6.0-py3-none-any.whl` and `aximem-0.6.0.tar.gz`;
 the script stops if the build makes anything else.
 
 The steps, in order:
 
-1. no argument: print the last version of `axmem` on PyPI that is not yanked, in PEP 440 order, and stop; a project that PyPI
+1. no argument: print the last version of `aximem` on PyPI that is not yanked, in PEP 440 order, and stop; a project that PyPI
    does not know yet has none. Otherwise the argument must be a version as above;
 2. check the tools, the numeric waits, that `SKIP` and `ONLY` are unset, that no other release holds the lock
    (`release-pypi.lock` in the git directory), and that the remote is on github.com; then run `publish-ready`, which reads
    the settings of the repository and refuses a release that the settings would not protect. It changes nothing and runs
    every time;
-3. fetch the remote, read the JSON of the project from `https://pypi.org/pypi/axmem/json`, and look in the history of HEAD for
+3. fetch the remote, read the JSON of the project from `https://pypi.org/pypi/aximem/json`, and look in the history of HEAD for
    the release commit of this version (the manifest names the version and the tag `v<version>`). Found: a re-run (step 4).
    None: a new release (step 5). The state is read, never stored;
 4. a re-run: the release commit must be merged into the remote's `main` already, or be the only commit ahead of it, and the
@@ -346,7 +346,7 @@ The steps, in order:
    HEAD) and the version; build once with `uv build`; check that the sdist holds only tracked files; run
    `scripts/check-package.sh` (the package gate, then `python -m scripts.quality wheel-check dist`: `twine check`,
    `check-wheel-contents`, and an install of the wheel on top of the locked dependencies into a clean environment, where
-   `axmem --help` runs); write `release-digests.json`: the version,
+   `aximem --help` runs); write `release-digests.json`: the version,
    tag, epoch, tool versions and the sha256 of each file. Nothing is committed yet, so a re-run does it again: a failure
    anywhere between the stamp and the commit (a gate, the build, Ctrl-C) puts `CHANGELOG.md` and the manifest back to HEAD;
 7. the release commit (changelog and manifest; the hooks run, and the integration tests among them refuse a stamped section that
@@ -362,9 +362,9 @@ The steps, in order:
    2. push it to the branch `release/<version>` (the pre-push gate runs on this push). A branch of that name at the release
       commit is done; at another commit it is an error, because the script never moves or deletes a branch;
    3. open a pull request from that branch into `main`, with a title and a body the script writes (`chore(release): release
-      axmem <version> to PyPI`, what the commit changes and what follows; no attribution line). An open or merged pull
+      aximem <version> to PyPI`, what the commit changes and what follows; no attribution line). An open or merged pull
       request for the release commit is done;
-   4. wait for the checks that the rules for `main` require, read from `repos/Axiumine/axmem/rules/branches/main`, to be
+   4. wait for the checks that the rules for `main` require, read from `repos/Axiumine/aximem/rules/branches/main`, to be
       green on the head of the pull request, on two polls in a row; a red one, a pull request closed or moved, no required
       check at all, and the deadline stop;
    5. merge it with a merge commit: `gh pr merge --merge --match-head-commit <release commit>`. There is no `--admin` and no
@@ -446,8 +446,8 @@ named in `release-superseded.json` at the root of the repository, a JSON list th
   {
     "version": "0.6.0",
     "files": [
-      {"name": "axmem-0.6.0-py3-none-any.whl", "sha256": "<64 lowercase hex characters>"},
-      {"name": "axmem-0.6.0.tar.gz", "sha256": "<64 lowercase hex characters>"}
+      {"name": "aximem-0.6.0-py3-none-any.whl", "sha256": "<64 lowercase hex characters>"},
+      {"name": "aximem-0.6.0.tar.gz", "sha256": "<64 lowercase hex characters>"}
     ],
     "published": "2026-10-23",
     "reason": "PyPI refused a file name the failed run had used",
@@ -464,22 +464,22 @@ The list that counts is the one on the remote's `main`, so a local edit does not
 
 Two signatures cover a release, made by two workflows, and each is checked where it lives.
 
-GitHub carries the files `release.yml` signed: the wheel, the sdist, the SBOM (`axmem-<version>.cdx.json`, see
+GitHub carries the files `release.yml` signed: the wheel, the sdist, the SBOM (`aximem-<version>.cdx.json`, see
 [The SBOM](#the-sbom)), one `.sigstore.json` bundle for each of the three, and the provenance file
-`axmem-artefacts.intoto.jsonl`, which lists the sha256 of the three files. A release made before the SBOM was added
+`aximem-artefacts.intoto.jsonl`, which lists the sha256 of the three files. A release made before the SBOM was added
 (`v0.6.0rc1`) has the wheel, the sdist, their two bundles and the provenance, and no SBOM. To verify them:
 
 ```bash
-gh release download v0.6.0 --repo Axiumine/axmem --pattern 'axmem-0.6.0*'
-cosign verify-blob axmem-0.6.0-py3-none-any.whl \
-  --bundle axmem-0.6.0-py3-none-any.whl.sigstore.json \
-  --certificate-identity "https://github.com/Axiumine/axmem/.github/workflows/release.yml@refs/tags/v0.6.0" \
+gh release download v0.6.0 --repo Axiumine/aximem --pattern 'aximem-0.6.0*'
+cosign verify-blob aximem-0.6.0-py3-none-any.whl \
+  --bundle aximem-0.6.0-py3-none-any.whl.sigstore.json \
+  --certificate-identity "https://github.com/Axiumine/aximem/.github/workflows/release.yml@refs/tags/v0.6.0" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
 PyPI carries the files that `publish.yml` uploaded, with their PEP 740 attestation, whose identity is `publish.yml` at the
 tag. The files are the same bytes as the signed ones: compare the sha256 that PyPI serves (the `digests` of
-`https://pypi.org/pypi/axmem/json`, or the page of the file) with the `release-digests.json` committed in the release commit,
+`https://pypi.org/pypi/aximem/json`, or the page of the file) with the `release-digests.json` committed in the release commit,
 or run the script again, which does it and prints `Release complete`:
 
 ```bash
@@ -494,15 +494,15 @@ bytes an index serves with the manifest of the tag and installs and uses them, a
 
 ## The SBOM
 
-Every release carries a software bill of materials: `axmem-<version>.cdx.json`, CycloneDX 1.5, signed by `release.yml` with
-cosign like the wheel and the sdist (`axmem-<version>.cdx.json.sigstore.json`, the same identity) and listed among the
+Every release carries a software bill of materials: `aximem-<version>.cdx.json`, CycloneDX 1.5, signed by `release.yml` with
+cosign like the wheel and the sdist (`aximem-<version>.cdx.json.sigstore.json`, the same identity) and listed among the
 subjects of the SLSA provenance. It is attached to the GitHub release only; it is not uploaded to PyPI, it is in no part of
 `release-digests.json` and it is not inside the wheel.
 
 **What it lists.** What `pip install` of the wheel brings: the packages that `uv.lock` locks for the `dependencies` of
 `pyproject.toml` and, for the extras the wheel declares (there are none today), for those, and what each of them needs in
 turn. The `dev` and `harness` groups are not in it, because a user of the wheel never installs one. It holds one component for
-each package, with name, version, purl and the file URLs and SHA-256 that the lock records, and Axmem itself as the root
+each package, with name, version, purl and the file URLs and SHA-256 that the lock records, and Aximem itself as the root
 component with the version of the release (`pyproject.toml` leaves the version dynamic, so `release.yml` takes it from the
 manifest). It lists the packages for every platform the lock covers (`pywin32` is in it), not those of one machine, and it
 lists the NVIDIA packages that the wheel names (`tensorrt-cu13` and the others): the wheel does not contain them, the user
@@ -530,13 +530,13 @@ a release whose `release.yml` run did not make, check and sign the SBOM has a re
 To check one by hand:
 
 ```bash
-gh release download v0.6.1 --repo Axiumine/axmem --pattern '*.cdx.json*'
-cosign verify-blob axmem-0.6.1.cdx.json \
-  --bundle axmem-0.6.1.cdx.json.sigstore.json \
-  --certificate-identity "https://github.com/Axiumine/axmem/.github/workflows/release.yml@refs/tags/v0.6.1" \
+gh release download v0.6.1 --repo Axiumine/aximem --pattern '*.cdx.json*'
+cosign verify-blob aximem-0.6.1.cdx.json \
+  --bundle aximem-0.6.1.cdx.json.sigstore.json \
+  --certificate-identity "https://github.com/Axiumine/aximem/.github/workflows/release.yml@refs/tags/v0.6.1" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # in a checkout of the tag, which holds the uv.lock the SBOM was made from
-python3 -m scripts.release.sbom verify axmem-0.6.1.cdx.json --version 0.6.1
+python3 -m scripts.release.sbom verify aximem-0.6.1.cdx.json --version 0.6.1
 ```
 
 ## Known gap

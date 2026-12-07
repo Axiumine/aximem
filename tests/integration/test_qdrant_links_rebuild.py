@@ -173,7 +173,7 @@ async def test_the_staged_copy_is_kept_when_the_new_links_collection_ends_up_sho
 # ---- a stop half way must not let anything run on links that are not there ---------------------------------------------
 
 
-UNFINISHED = r"_links_relayout holds the links of .*_links: an `axmem re-embed` .* stopped .* Run `axmem re-embed` again"
+UNFINISHED = r"_links_relayout holds the links of .*_links: an `aximem re-embed` .* stopped .* Run `aximem re-embed` again"
 
 
 async def test_the_server_refuses_to_start_on_an_empty_links_collection_whose_links_wait_in_staging(world, monkeypatch):

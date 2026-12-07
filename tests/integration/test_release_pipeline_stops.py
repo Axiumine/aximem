@@ -127,7 +127,7 @@ class TestPypiNotAnsweringWithTheProjectsJson:
         [
             (503, "failed to read"),
             ("<html><body><h1>Maintenance</h1></body></html>", "is not the JSON of a project"),
-            ('{"info": {"name": "another"}, "releases": {}}', "is not the JSON of axmem"),
+            ('{"info": {"name": "another"}, "releases": {}}', "is not the JSON of aximem"),
         ],
         ids=["a 503", "a maintenance page", "another project"],
     )

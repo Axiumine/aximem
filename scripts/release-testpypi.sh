@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 #
-# release-testpypi.sh — rehearse the upload of a release of the Axmem package on TestPyPI.
+# release-testpypi.sh — rehearse the upload of a release of the Aximem package on TestPyPI.
 #
 # Usage:
 #   ./scripts/release-testpypi.sh <version>

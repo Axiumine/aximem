@@ -42,7 +42,7 @@ async def test_reranking_orders_by_score(mcp_client):
     # but different focuses that the cross-encoder can distinguish
 
     # Memory 1: PostgreSQL - relational, ACID, complex queries
-    result1 = await mcp_client.call_tool("execute_axmem_tool", {
+    result1 = await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": "create_memory", "arguments": {
             "title": "PostgreSQL Database",
             "content": (
@@ -58,7 +58,7 @@ async def test_reranking_orders_by_score(mcp_client):
     postgres_id = result1.data["id"]
 
     # Memory 2: MongoDB - document store, flexible schema
-    result2 = await mcp_client.call_tool("execute_axmem_tool", {
+    result2 = await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": "create_memory", "arguments": {
             "title": "MongoDB Database",
             "content": (
@@ -74,7 +74,7 @@ async def test_reranking_orders_by_score(mcp_client):
     mongodb_id = result2.data["id"]
 
     # Memory 3: Redis - in-memory, caching, speed
-    result3 = await mcp_client.call_tool("execute_axmem_tool", {
+    result3 = await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": "create_memory", "arguments": {
             "title": "Redis Database",
             "content": (
@@ -91,7 +91,7 @@ async def test_reranking_orders_by_score(mcp_client):
 
     # Query with context that strongly favors Redis
     # The cross-encoder should recognize "caching" and "sub-millisecond latency"
-    query_result = await mcp_client.call_tool("execute_axmem_tool", {
+    query_result = await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": "query_memory", "arguments": {
             "query": "database for application",
             "query_context": (
@@ -117,7 +117,7 @@ async def test_reranking_with_different_contexts(mcp_client):
     the cross-encoder actually influences ranking.
     """
     # Create memories about programming languages
-    result1 = await mcp_client.call_tool("execute_axmem_tool", {
+    result1 = await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": "create_memory", "arguments": {
             "title": "Python Programming",
             "content": (
@@ -132,7 +132,7 @@ async def test_reranking_with_different_contexts(mcp_client):
     })
     python_id = result1.data["id"]
 
-    result2 = await mcp_client.call_tool("execute_axmem_tool", {
+    result2 = await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": "create_memory", "arguments": {
             "title": "JavaScript Programming",
             "content": (
@@ -147,7 +147,7 @@ async def test_reranking_with_different_contexts(mcp_client):
     })
     js_id = result2.data["id"]
 
-    result3 = await mcp_client.call_tool("execute_axmem_tool", {
+    result3 = await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": "create_memory", "arguments": {
             "title": "Rust Programming",
             "content": (
@@ -163,7 +163,7 @@ async def test_reranking_with_different_contexts(mcp_client):
     rust_id = result3.data["id"]
 
     # Query 1: Context favoring data science
-    query1 = await mcp_client.call_tool("execute_axmem_tool", {
+    query1 = await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": "query_memory", "arguments": {
             "query": "programming language",
             "query_context": "I want to build machine learning models and analyze datasets",
@@ -176,7 +176,7 @@ async def test_reranking_with_different_contexts(mcp_client):
     _assert_reranked(query1)
 
     # Query 2: Context favoring web development
-    query2 = await mcp_client.call_tool("execute_axmem_tool", {
+    query2 = await mcp_client.call_tool("execute_aximem_tool", {
         "tool_name": "query_memory", "arguments": {
             "query": "programming language",
             "query_context": "I need to build an interactive web application with React",

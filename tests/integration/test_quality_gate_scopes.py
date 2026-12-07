@@ -105,7 +105,7 @@ def test_the_fast_tests_leave_the_architecture_tests_to_their_own_gate(monkeypat
 
 @pytest.mark.parametrize("config", [
     "pyproject.toml", "uv.lock", "ruff.toml", "radon.cfg", "pytest.ini", "vulture_whitelist.py", "trivy.yaml",
-    ".trivyignore", ".semgrepignore", ".semgrep/axmem.yml", ".shellcheckrc",
+    ".trivyignore", ".semgrepignore", ".semgrep/aximem.yml", ".shellcheckrc",
 ])
 def test_a_staged_gate_configuration_makes_pre_commit_check_the_whole_project(monkeypatch, config):
     monkeypatch.delenv("QUALITY_FULL", raising=False)

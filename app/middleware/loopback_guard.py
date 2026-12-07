@@ -13,7 +13,7 @@ protection. A browser on the same machine can still reach that address, so two k
 
 Both are stopped by looking at the request. A browser always sends the real ``Host`` of the URL it fetches,
 and sends ``Origin`` on every cross-origin request and every ``POST``. A request whose ``Host`` is not a
-loopback name (``localhost`` or a loopback address) or one the operator named in ``AXMEM_ALLOWED_HOSTS`` is
+loopback name (``localhost`` or a loopback address) or one the operator named in ``AXIMEM_ALLOWED_HOSTS`` is
 answered 421, and a request that carries an ``Origin`` that is neither a loopback origin nor one the operator named
 in ``CORS_ORIGINS`` (which counts only with ``CORS_ENABLED``) is answered 403, for the REST routes and for the MCP
 endpoint alike (the check runs before routing, so no route can forget it). Clients that are not browsers send
