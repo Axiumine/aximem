@@ -13,6 +13,42 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ## [Unreleased]
 
+### Added
+
+- **The MCP server sends instructions with its `initialize` answer** (FastMCP `instructions`; item 2.2 of the owner's plan).
+  The text is short and names the real tool names: before work on a topic, run `query_memory` with the topic, why you ask and the
+  project; to save, run `create_memory` with one concept per memory, a project and the content within
+  `MEMORY_CONTENT_MAX_LENGTH`; to change, `update_memory` or `mark_memory_obsolete` with `superseded_by`; never save a secret. It is
+  `SERVER_INSTRUCTIONS` in `app/routes/mcp/instructions.py`, and a test checks that every tool and argument it names exists in the
+  registry or on the meta-tools. A client that does not show server instructions sees no difference.
+
+- **Keyed "living notes"** (decision D7, item 2.3 of the owner's plan). `create_memory` takes an optional `key` (trimmed, 1 to
+  200 characters). Saving again with the same tenant, project and key stores the new memory as the live one and marks the earlier
+  live memory obsolete, with `superseded_by` naming the new one and the reason "Replaced by a newer version saved under the same
+  key": the obsolete chain is the edit history, built on the existing `mark_obsolete`, and nothing is deleted. `query_memory`,
+  `get_recent_memories` and the automatic links see only the live version; `get_memory` (the tool and `GET /api/v1/memories/{id}`)
+  gains `history`, the versions of the key oldest first (the 50 newest at most), and `history_total`; the `create_memory` answer
+  gains `key` and `superseded_by`. The key is a payload field with a keyword index, which `ensure` adds to a collection
+  that has none when the server starts; export, import and re-embed carry it, and a point stored before keys existed reads as
+  having none.
+  - Qdrant has no unique constraint, so the rule is kept by every keyed save after it inserts its memory (`_settle_key`): it reads
+    all the live memories of the key completely (`quorum`), puts them in id order (UUIDv7, time-ordered) and marks each one but the
+    last obsolete, superseded by the next one, with conditional writes and the claim-token read-back; a memory that another save
+    marked first is skipped, and the saved memory is in the list, so a save that a concurrent save with a later id overtook retires
+    itself and comes back with `superseded_by`. When every save has settled, one memory of the key is live and no text is lost.
+    There is no pointer point and no new collection, so backup, restore, export, import and re-embed needed no change beyond
+    carrying the field.
+  - Stated limits: for the time of the settle a query can return both the old and the new version (the other order, retiring
+    first, could leave a key with no live memory when the writer dies); a writer that dies before it settles, or a settle that ends
+    in `409` (the message names the stored memory), leaves more than one live until the next save under the key; the order is by id,
+    so servers whose clocks differ can order two near-simultaneous saves the other way round (still one live); `unobsolete_memory` of an
+    old version, an `update_memory` that moves a memory into another keyed note's project, and an import of two files that both hold a live
+    memory of one key can leave two live until the next save; links of the previous version are not copied to the new one.
+  - `update_memory` cannot change a key (its adapter refuses the argument, `PUT` ignores it). A save does not warn that the version it replaced
+    is an obsolete match of its own content, and a save that was already replaced is not linked into the graph.
+  - The tool descriptions, the meta-tool catalogue, the server instructions, `skills/aximem-remember` and the tool and API references say
+    how to use it.
+
 ### Changed
 
 - **Breaking: the product is renamed from Axmem to Aximem** (owner decision 2026-12-05, with the GitHub repository, now

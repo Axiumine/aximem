@@ -158,14 +158,11 @@ def register(mcp: AximemMCP) -> None:  # noqa: C901, PLR0915 - route closures, e
         memory_id = path_id(request, "memory_id")
 
         try:
-            memory = await mcp.memory_service.get_memory(
+            memory = await mcp.memory_service.get_memory_detail(
                 user_id=tenant.id,
                 memory_id=memory_id,
             )
         except NotFoundError:
-            return JSONResponse({"error": "Memory not found"}, status_code=404)
-
-        if not memory:
             return JSONResponse({"error": "Memory not found"}, status_code=404)
 
         return JSONResponse(memory.model_dump(mode="json"))
@@ -195,6 +192,8 @@ def register(mcp: AximemMCP) -> None:  # noqa: C901, PLR0915 - route closures, e
             title=memory.title,
             linked_memory_ids=memory.linked_memory_ids,
             project=memory.project,
+            key=memory.key,
+            superseded_by=memory.superseded_by,
             similar_memories=similar_memories,
             obsolete_matches=obsolete_matches,
         )

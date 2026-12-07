@@ -40,6 +40,7 @@ CREATE_FIELDS = {
     "tags": ["storage", "decision"],
     "importance": 8,
     "project": "atlas",
+    "key": "storage-review",
     "source_repo": "acme/atlas",
     "source_files": ["src/store.py", "docs/store.md"],
     "source_url": "https://example.test/adr/7",
@@ -110,6 +111,8 @@ async def test_create_memory_answers_with_the_new_record(adapters):
     assert isinstance(created, MemoryCreateResponse)
     assert created.title == "Qdrant payload indexes"
     assert created.project == "atlas"
+    assert created.key == "storage-review"
+    assert created.superseded_by is None
     assert created.linked_memory_ids == []
     assert created.similar_memories == []
     assert created.obsolete_matches == []
@@ -150,9 +153,10 @@ async def test_create_memory_without_optional_arguments_leaves_the_provenance_em
 
     stored = await test_memory_service.get_memory(user_id=tenant_id, memory_id=created.id)
     assert created.project is None
+    assert (created.key, stored.key) == (None, None)
     assert stored.project is None
     assert {name: getattr(stored, name) for name in CREATE_FIELDS if name not in ("title", "content", "context")} == {
-        "keywords": ["bare"], "tags": ["bare"], "importance": 4, "project": None, "source_repo": None,
+        "keywords": ["bare"], "tags": ["bare"], "importance": 4, "project": None, "key": None, "source_repo": None,
         "source_files": None, "source_url": None, "confidence": None, "encoding_agent": None,
         "encoding_version": None, "agent_id": None, "agent_version": None, "agent_model": None,
     }

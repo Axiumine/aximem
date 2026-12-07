@@ -12,7 +12,7 @@ Alembic are gone; memory ids are UUIDs; tenants have no stored record), and for 
 and environment variables to Axmem, and for the rename of Axmem to Aximem (2026-12-05; names only, no structure changed), and for the documentation that positions Aximem as a standalone memory server (no
 code changed), and for the review of authentication and the REST routes (token verifiers, scope checks on the REST routes,
 the loopback guard, the refusal of an old `FORGETFUL_SCOPES`, an incomplete auth mode that refuses only `serve`), and for the review of the TensorRT and
-provider errors (an unparsable tokenizer, the engine cache, an unavailable engine, the GPU probe, the width check of the remote providers, `BACKUP_DIR`), and for the review of the documentation (line anchors re-derived from the code, the link id with its tenant, the tiktoken pre-load), and for CI that runs only the static checks on hosted runners while the pre-push hook runs the GPU suites, and for the teardown of the TensorRT engines after a failure, and for the review of cluster-scale behaviour (complete scans, snapshot clean-up, the write-time embedder check, four nodes and a restore into another cluster), and for the security headers and the TLS option of the HTTP server, on the local branch that was then called `axmem` and is now `main`.
+provider errors (an unparsable tokenizer, the engine cache, an unavailable engine, the GPU probe, the width check of the remote providers, `BACKUP_DIR`), and for the review of the documentation (line anchors re-derived from the code, the link id with its tenant, the tiktoken pre-load), and for CI that runs only the static checks on hosted runners while the pre-push hook runs the GPU suites, and for the teardown of the TensorRT engines after a failure, and for the review of cluster-scale behaviour (complete scans, snapshot clean-up, the write-time embedder check, four nodes and a restore into another cluster), and for the security headers and the TLS option of the HTTP server, and for the server instructions of the MCP initialize answer, and for keyed living notes (both 2026-12-05), on the local branch that was then called `axmem` and is now `main`.
 This is a selective interpretation, not an exhaustive dependency inventory.
 The component groupings below are inferred for readability; the described execution paths
 and wiring were verified against source. Line numbers are inspection starting points and may drift.
@@ -98,13 +98,18 @@ Both conform to [ToolExecutor:14](app/protocols/executor.py#L14).
 
 ## MCP, HTTP, and identity
 
-The active MCP surface is registered by [meta_tools.py:335](app/routes/mcp/meta_tools.py#L335):
+The active MCP surface is registered by [meta_tools.py:355](app/routes/mcp/meta_tools.py#L355):
 
 1. `discover_aximem_tools` lists permitted tool metadata, optionally by category.
 2. `how_to_use_aximem_tool` returns detailed metadata for a permitted tool.
 3. `execute_aximem_tool` rejects argument names that are not identifiers
-   ([line 295](app/routes/mcp/meta_tools.py#L295)), checks the name/permissions
-   ([line 313](app/routes/mcp/meta_tools.py#L313)), injects context, and dispatches it.
+   ([line 313](app/routes/mcp/meta_tools.py#L313)), checks the name/permissions
+   ([line 322](app/routes/mcp/meta_tools.py#L322)), injects context, and dispatches it.
+
+The server also sends `SERVER_INSTRUCTIONS` ([instructions.py](app/routes/mcp/instructions.py)) with its MCP `initialize` answer:
+`main.py` passes it to `AximemMCP` as FastMCP's `instructions`, and it tells a client's model when to query (before work on a
+topic, with the project) and how to save, in the names of the meta-tools and of the memory tools behind them. A test
+([test_server_instructions.py](tests/integration/test_server_instructions.py)) checks that every name in it is registered.
 
 Failures leave the meta-tools through [tool_errors.py:34](app/routes/mcp/tool_errors.py#L34): domain and
 argument errors keep their authored message, while Qdrant and other unexpected errors are logged
@@ -126,7 +131,7 @@ adapters are gone), with argument coercion shared in
 [arguments.py](app/routes/mcp/adapters/arguments.py);
 [tool_adapters.py](app/routes/mcp/tool_adapters.py) only re-exports them so the metadata registry
 and the tests keep one import path.
-[MemoryToolAdapters.create_memory:57](app/routes/mcp/adapters/memory.py#L57) illustrates identity
+[MemoryToolAdapters.create_memory:64](app/routes/mcp/adapters/memory.py#L64) illustrates identity
 resolution, argument conversion, model construction, service delegation, and response formatting.
 `main.py` mounts only `meta_tools` ([line 156](main.py#L156)); there are no per-category MCP tool
 modules (the seven unmounted `*_tools.py` modules were removed), so every operation is reachable
@@ -152,7 +157,7 @@ renders pydantic errors as a safe 400). Every memory route is registered through
 | Surface | Source and path |
 |---|---|
 | Health / auth discovery | [health.py:24](app/routes/api/health.py#L24) `/health` (`503` while the services are not attached and again once a TensorRT engine is unusable after a CUDA error, so that a probe restarts the server); [auth.py:27](app/routes/api/auth.py#L27) `/api/v1/auth/info` reports whether a credential is required and which mode. |
-| Memory operations | [memories.py:161](app/routes/api/memories.py#L161) validates a create request and calls `MemoryService` directly with the tenant that `rest_route` resolved; the other memory routes follow this broad shape. |
+| Memory operations | [memories.py:171](app/routes/api/memories.py#L171) validates a create request and calls `MemoryService` directly with the tenant that `rest_route` resolved; the other memory routes follow this broad shape. |
 | Route to tool | [ROUTE_TOOLS](app/routes/api/access.py#L36) maps each (method, path) to the registry tool it stands for (`POST /api/v1/memories` is `create_memory`, `POST /api/v1/memories/search` is `query_memory`); `rest_route` looks the tool up when the route is registered, so a route without an entry fails at start-up. |
 
 **Authentication fails closed.** `AUTH_MODE` has no default and names the credential mode
@@ -229,6 +234,19 @@ its embedding and the payload holds every other field; a link is a point of its 
 of the tenant id and the two memory ids, the two sorted so that either order gives the same id (`link_id`, [payloads.py](app/repositories/qdrant/payloads.py)); the same two memories linked by two tenants are two points.
 Memory creation and subsequent automatic linking are separate repository calls, not one service-wide transaction.
 
+**Keyed living notes.** `create_memory` takes an optional `key` (a payload field with a keyword index; the scope of a key is the
+tenant, the project and the key). Qdrant has no unique constraint, so the rule "one live memory per key" is kept after the insert
+by `_settle_key` ([memory_writes.py](app/repositories/qdrant/memory_writes.py)), which every keyed save runs: it reads all the
+live memories of the key completely (`QdrantStore.iterate` with `quorum`), puts them in id order (UUIDv7 ids, time-ordered), and
+marks each one but the last obsolete, superseded by the next one, with the ordinary `mark_obsolete` (a conditional write with
+claim-token read-back; a memory another settler marked first is skipped). The saved memory is in the list, so a save that a
+concurrent save with a greater id overtook retires itself and comes back obsolete. When all saves have settled one memory of the
+key is live and none is lost; the failure windows (a writer that dies before it settles, a settle that ends in `ConflictError`,
+`unobsolete_memory` of an old version) are listed in [tool_reference.md](docs/tool_reference.md#living-notes-key).
+No pointer point and no collection are involved, so backup, export, import and re-embed carry a key as a field of the memory
+(`payload_of`). `MemoryService.get_memory_detail` adds the versions of the key (`QdrantMemoryReadMixin.key_history`, the 50 newest)
+to `get_memory`, and the service leaves a save that was already replaced out of the automatic linking.
+
 **Edits are conditional writes.** Qdrant has no transactions, so an update, an obsolete mark or a restore carries the version the
 writer read: `upsert` with `update_mode=update_only` and an `update_filter` on the version, or `set_payload` with a filter selector
 (`HasId`, version, `is_obsolete`). Every write waits (`wait=True`) and uses strong ordering, in the one method `QdrantStore._write`
@@ -262,17 +280,17 @@ Automatic linking uses the configured neighbor limit and similarity threshold, e
 memories and the source memory ([memory_search.py](app/repositories/qdrant/memory_search.py)). A search by a stored memory
 first reads that memory's vector with the tenant filter and queries by the vector, because Qdrant looks up a point named by id
 without applying the query filter. Explicit linking is a separate
-service operation ([memory_service.py:461](app/services/memory_service.py#L461)); repository link
+service operation ([memory_service.py:474](app/services/memory_service.py#L474)); repository link
 methods maintain the bidirectional memory relation and only link memories owned by the calling tenant. Obsolescence is a soft state with reason and
 optional replacement; create responses can additionally warn about similar obsolete memories
-([memory_service.py:374](app/services/memory_service.py#L374)).
+([memory_service.py:386](app/services/memory_service.py#L386)).
 
-**Query:** [memory_service.py:73](app/services/memory_service.py#L73) asks the repository for
+**Query:** [memory_service.py:74](app/services/memory_service.py#L74) asks the repository for
 scored primary results, optionally expands one-hop links, deduplicates, and applies token/count
 budgets. A `project` scope restricts primaries; linked memories use the same scope only
 when `strict_project_filter` is enabled. Budget allocation prioritizes primary results before links
-([memory_service.py:577](app/services/memory_service.py#L577)). Within each tier, the budget helper
-sorts by importance ([memory_service.py:652](app/services/memory_service.py#L652)); the final response
+([memory_service.py:588](app/services/memory_service.py#L588)). Within each tier, the budget helper
+sorts by importance ([memory_service.py:663](app/services/memory_service.py#L663)); the final response
 is not an untouched vector-ranking list. Scores are returned for retained primaries.
 Primaries and already-linked memories are excluded before each primary's link cap is applied, a request's
 `token_context_threshold` can only lower `MEMORY_TOKEN_BUDGET`, and `truncated` reports drops by either the

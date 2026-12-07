@@ -199,7 +199,9 @@ List memories with pagination, sorting, and filtering.
 
 Get a single memory by ID.
 
-**Response:** Memory object (see above)
+**Response:** Memory object (see above), with `key` and two more fields for a living note: `history`, the versions saved under
+the memory's project and key (each with `id`, `title`, `created_at`, `is_obsolete` and `superseded_by`; oldest first, the 50 newest
+at most), and `history_total`, how many versions the key has in all. Both are empty (`[]` and `0`) for a memory without a key.
 
 **Errors:** `404` when the memory does not exist or belongs to another tenant. `409` when the replicas of a cluster kept holding different versions of the memory (it is being rewritten at that moment); repeat the request.
 
@@ -217,6 +219,7 @@ Create a new memory.
   "tags": ["tag1"],
   "importance": 7,
   "project": "billing",
+  "key": "billing-runbook",
   "source_repo": "owner/repo",
   "source_files": ["path/to/file.py"],
   "source_url": "https://example.com/source",
@@ -225,6 +228,14 @@ Create a new memory.
   "encoding_version": "1.0.0"
 }
 ```
+
+**Living note key (optional):** `key` names a note that is rewritten over time (trimmed, 1 to 200 characters; a blank or longer
+key returns `400`). Saving again with the same project and key stores the new memory as the live one and marks the earlier one
+obsolete (`superseded_by` names the new one); `GET /api/v1/memories/{id}` lists the versions. The key is kept apart per tenant and
+per project, a memory without a project has keys of its own, and `PUT` cannot change a key. Saves that arrive at the same moment
+never leave two live memories: the one with the later id is live and the other comes back with `superseded_by` set. If the
+step that retires the earlier versions cannot finish, the answer is `409` and names the memory that was stored; the next save under
+the key finishes it. See [tool_reference.md](tool_reference.md#living-notes-key).
 
 **Project scope (optional):** `project` is a free-form label, trimmed, 1 to 500 characters. The scope is
 created the first time it is used, and each tenant has its own scopes. A blank or longer label returns `400`.
@@ -254,10 +265,15 @@ blank `context`.
   "title": "Memory title",
   "linked_memory_ids": [],
   "project": "billing",
+  "key": "billing-runbook",
+  "superseded_by": null,
   "similar_memories": [],
   "obsolete_matches": []
 }
 ```
+
+`key` echoes the key (`null` without one). `superseded_by` is `null` unless a concurrent save under the same project and key with a
+later id replaced this memory at once.
 
 `linked_memory_ids` are the memories the new one was linked to automatically, and `similar_memories` summarises
 each of them (`id`, `title`, `keywords`, `tags`, `importance`, the two timestamps and `similarity`).

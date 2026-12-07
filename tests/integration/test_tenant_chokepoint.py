@@ -192,10 +192,14 @@ class World:
     vector: list[float]
 
 
-def _create(title: str, project: str | None = None) -> MemoryCreate:
+# The key of the other tenant's note in project "p": the scenarios save under it too, and must not touch that note
+SHARED_KEY = "shared-note"
+
+
+def _create(title: str, project: str | None = None, key: str | None = None) -> MemoryCreate:
     return MemoryCreate(
         title=title, content=f"Content of {title}", context="chokepoint test", keywords=["k"], tags=["t"],
-        importance=6, project=project,
+        importance=6, project=project, key=key,
     )
 
 
@@ -219,10 +223,22 @@ async def tenant_scenarios(world: World) -> dict[str, Any]:
     repo, me = world.repo, world.me
     first, second, third = (memory.id for memory in world.mine)
     foreign = world.theirs[0].id
+
+    async def create_memories() -> None:
+        """A plain memory, then two saves under the key and project of the other tenant's note: the second settles the first."""
+        await repo.create_memory(me, _create("Fresh", "p"))
+        await repo.create_memory(me, _create("Noted", "p", key=SHARED_KEY))
+        await repo.create_memory(me, _create("Noted again", "p", key=SHARED_KEY))
+
+    async def read_history() -> None:
+        noted = await repo.create_memory(me, _create("History", "p", key="my-own-key"))
+        await repo.key_history(me, noted)
+
     return {
         "search": lambda: repo.search(me, "alpha", "ctx", 5, None, "p", None),
         "search_scored": lambda: repo.search_scored(me, "alpha", "ctx", 5, 3, None, [foreign]),
-        "create_memory": lambda: repo.create_memory(me, _create("Fresh", "p")),
+        "create_memory": create_memories,
+        "key_history": read_history,
         "create_links_batch": lambda: repo.create_links_batch(me, first, [third, foreign]),
         "get_memory_by_id": each_of(
             lambda: repo.get_memory_by_id(me, foreign), lambda: repo.get_memory_by_id(me, first),
@@ -320,7 +336,10 @@ async def world(isolated_stack, tensorrt_embedder, monkeypatch):
     repo = isolated_stack.memory_repository(tensorrt_embedder)
     me, other = uuid4(), uuid4()
     mine = [await repo.create_memory(me, _create(f"Alpha {name}", "p")) for name in ("one", "two", "three")]
-    theirs = [await repo.create_memory(other, _create(f"Alpha theirs {n}", "p")) for n in range(2)]
+    theirs = [
+        await repo.create_memory(other, _create(f"Alpha theirs {n}", "p", key=SHARED_KEY if n == 0 else None))
+        for n in range(2)
+    ]
     await repo.create_links_batch(me, mine[0].id, [mine[1].id])
     await repo.create_links_batch(other, theirs[0].id, [theirs[1].id])
     await repo.mark_obsolete(me, mine[2].id, "superseded", mine[0].id)

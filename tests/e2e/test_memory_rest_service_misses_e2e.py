@@ -21,10 +21,14 @@ async def _returns_false(*_args, **_kwargs):
     return False
 
 
+async def _raises_not_found(*_args, **_kwargs):
+    raise NotFoundError("Memory not found")
+
+
 async def test_get_memory_returns_404_when_service_finds_nothing(
     http_client, qdrant_app, monkeypatch,
 ):
-    monkeypatch.setattr(qdrant_app.memory_service, "get_memory", _returns_none)
+    monkeypatch.setattr(qdrant_app.memory_service, "get_memory_detail", _raises_not_found)
 
     response = await http_client.get(f"/api/v1/memories/{MISSING_ID}")
 

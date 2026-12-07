@@ -24,6 +24,7 @@ from app.models.memory_models import (
     LinkedMemory,
     Memory,
     MemoryCreate,
+    MemoryDetail,
     MemoryQueryRequest,
     MemoryQueryResult,
     MemorySummary,
@@ -183,7 +184,8 @@ class MemoryService:
         )
 
         similar_memories: list[MemorySummary] = []
-        if settings.MEMORY_NUM_AUTO_LINK > 0:
+        # A version of a living note that a concurrent save already replaced is history: it is not linked into the graph
+        if settings.MEMORY_NUM_AUTO_LINK > 0 and not memory.is_obsolete:
             similar_memories = await self._auto_link(user_id, memory)
 
         return memory, similar_memories
@@ -367,6 +369,20 @@ class MemoryService:
             user_id=user_id,
         )
 
+    async def get_memory_detail(
+            self,
+            user_id: UUID,
+            memory_id: UUID,
+    ) -> MemoryDetail:
+        """Retrieve a memory with the versions of its key (none for a memory without a key).
+
+        Raises:
+            NotFoundError: If the memory does not exist for this tenant
+        """
+        memory = await self.memory_repo.get_memory_by_id(memory_id=memory_id, user_id=user_id)
+        history, total = await self.memory_repo.key_history(user_id=user_id, memory=memory)
+        return MemoryDetail(**dict(memory), history=history, history_total=total)
+
     async def find_obsolete_matches(
             self,
             user_id: UUID,
@@ -401,6 +417,7 @@ class MemoryService:
                 project=m.project,
             )
             for m, sim in matches
+            if m.superseded_by != memory_id  # the version this very save replaced is not a warning
         ]
 
     async def list_memories(

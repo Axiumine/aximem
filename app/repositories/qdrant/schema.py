@@ -36,6 +36,7 @@ TENANT_INDEX = qm.KeywordIndexParams(type=qm.KeywordIndexType.KEYWORD, is_tenant
 MEMORY_INDEXES: dict[str, qm.KeywordIndexParams | qm.PayloadSchemaType] = {
     "tenant_id": TENANT_INDEX,
     "project": qm.PayloadSchemaType.KEYWORD,
+    "key": qm.PayloadSchemaType.KEYWORD,
     "tags": qm.PayloadSchemaType.KEYWORD,
     "is_obsolete": qm.PayloadSchemaType.BOOL,
     "version": qm.PayloadSchemaType.INTEGER,

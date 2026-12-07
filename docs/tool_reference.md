@@ -92,6 +92,24 @@ execute_aximem_tool(
 )
 ```
 
+### Server instructions
+
+Besides the three meta-tools, the server sends a short text with its MCP `initialize` answer (the `instructions` field of
+the protocol). Clients that show it put it in front of the model next to the tool list, so a model that has read nothing
+else already knows when to look something up and how to save:
+
+- **Before work on a topic**, run `query_memory` with a query that names the topic, a `query_context` that says why, and the
+  `project` (the repository or project folder name).
+- **To save**, run `create_memory`: one concept per memory, always with a `project`, the content within
+  `MEMORY_CONTENT_MAX_LENGTH` characters (2,000 by default), a context, keywords, tags and an importance.
+- **To change a memory**, `update_memory` edits it by id and `mark_memory_obsolete` retires it, with `superseded_by` naming
+  its replacement.
+- No secrets, passwords or tokens.
+
+The text is `SERVER_INSTRUCTIONS` in [instructions.py](../app/routes/mcp/instructions.py); a test checks that every tool and
+argument it names exists. A client that does not show server instructions loses nothing but this reminder: the same
+guidance is in the descriptions of the meta-tools.
+
 ---
 
 ## Tool Categories Overview
@@ -134,6 +152,7 @@ Create an atomic memory with automatic linking to related memories.
 - `keywords` (required): Search keywords (max 10, each max 100 chars)
 - `tags` (required): Categorization tags (max 10, each max 100 chars)
 - `project` (optional): Project scope, a free-form label (trimmed, 1 to 500 chars). Created on first use
+- `key` (optional): The name of a [living note](#living-notes-key) (trimmed, 1 to 200 chars). Saving again with the same project and key stores the new memory as the live one and marks the earlier one obsolete
 
 **Provenance Tracking (optional):**
 - `source_repo` (optional): Repository source (e.g., 'owner/repo', max 200 chars)
@@ -153,6 +172,8 @@ encoded as UTF-8 (for example a lone surrogate).
 - `id`: Created memory ID
 - `title`: Created memory title
 - `project`: The memory's project scope, or `null`
+- `key`: The key the memory was saved under, or `null`
+- `superseded_by`: `null`, except when a concurrent save under the same project and key with a later id replaced this memory at once (it is then an obsolete version, nothing is lost; see [Living notes](#living-notes-key))
 - `linked_memory_ids`: Automatically linked memory IDs
 - `similar_memories`: Summaries of the automatic-link candidates; each entry includes `similarity` (cosine similarity to the new memory). If the linking fails after the memory was stored (a Qdrant timeout, for example), the call still succeeds with both empty and logs a warning that names the memory; do not create it again, run `rebuild_embeddings` for its id to link it
 - `obsolete_matches`: Up to 3 obsolete memories similar to the new content (on by default via `OBSOLETE_WARNING_ENABLED`); each match includes `id`, `title`, `similarity`, `obsolete_reason`, `superseded_by`, `obsoleted_at`, `project`. Warning-only; never blocks creation. Empty when the feature is disabled.
@@ -173,6 +194,33 @@ memory = execute_aximem_tool(
 )
 # Returns: {"id": "3f2b8c1e-5d4a-4e7b-9c6a-1b2d3e4f5a6b", "linked_memory_ids": ["0e9d8c7b-6a5f-4e3d-9c2b-1a0f9e8d7c6b", "5c4b3a29-1807-4f6e-a5d4-c3b2a1908f7e", "e8f7a6b5-c4d3-4e2f-b1a0-9988776655aa"], ...}
 ```
+
+#### Living notes (`key`)
+
+A note that you rewrite over time is saved under a `key`. The scope of a key is your tenant, the `project` and the key: the same
+key in another project, without a project, or in another tenant is a different note.
+
+```python
+# First save, and a rewrite later: the second save becomes the live memory, the first is kept as history
+execute_aximem_tool("create_memory", {"title": "Deploy runbook", "content": "Steps, as of today", "context": "Rewritten on every change",
+                                      "keywords": ["deploy"], "tags": ["runbook"], "importance": 8, "project": "aximem", "key": "deploy-runbook"})
+execute_aximem_tool("create_memory", {"title": "Deploy runbook", "content": "Steps, after the change", "context": "Rewritten on every change",
+                                      "keywords": ["deploy"], "tags": ["runbook"], "importance": 8, "project": "aximem", "key": "deploy-runbook"})
+```
+
+- The earlier live memory of the key is marked obsolete with `superseded_by` naming the new one and the reason "Replaced by a
+  newer version saved under the same key". Nothing is deleted. `query_memory`, `get_recent_memories` and the automatic links
+  return or use only the live version, and `get_memory` of any version lists all of them (`history`).
+- Two saves under one key at the same moment never leave two live memories and never lose a text: when both have finished, the one
+  with the later id (ids are time-ordered) is live and the other is the previous version, immediately superseded; its
+  `create_memory` answer says so in `superseded_by`. The rule is kept by every save after it stores its memory, so for the time
+  of that step a query can still return both. A save that cannot finish that step (a conflict that kept a mark from being
+  applied, or replicas that never agree) answers `409` with the id of the memory it stored; the next save under the key
+  retires the versions that stayed live.
+- `update_memory` edits one memory in place and cannot change its key. `unobsolete_memory` of an old version, an `update_memory`
+  that moves a memory into the project of another keyed note, and an `import` of two files that both hold a live memory of one key,
+  can leave two live memories until the next save under the key. The links of the previous version are not copied to the new one:
+  the new memory is linked by the automatic linking.
 
 **Example with provenance:**
 ```python
@@ -241,7 +289,10 @@ Retrieve complete memory details by ID.
 - `memory_id` (required): Memory ID
 
 **Returns:**
-- Complete memory object with all fields and relationships
+- Complete memory object with all fields and relationships, including `key`
+- `history`: the versions saved under the memory's project and key, oldest first, each with `id`, `title`, `created_at`,
+  `is_obsolete` and `superseded_by` (the 50 newest when there are more); `[]` for a memory without a key
+- `history_total`: how many versions the key has in all (0 without a key)
 
 **Example:**
 ```python

@@ -91,6 +91,17 @@ async def test_ensure_restores_an_index_that_is_missing(schema, pool):
     assert (await fields_indexed(pool, live))["importance"] == "integer"
 
 
+async def test_ensure_adds_the_index_of_the_key_to_a_collection_made_before_notes_had_keys(schema, pool):
+    await schema.ensure()
+    live = await schema.live_generation()
+    await pool.clients[0].delete_payload_index(live, "key", wait=True)
+    assert "key" not in await fields_indexed(pool, live)
+
+    await schema.ensure()
+
+    assert (await fields_indexed(pool, live))["key"] == "keyword"
+
+
 async def test_a_live_alias_without_a_collection_behind_it_is_not_there(schema):
     with pytest.raises(QdrantStartupError, match="does not exist yet; start the server once"):
         await schema.live_generation()

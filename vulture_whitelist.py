@@ -16,6 +16,7 @@ from app.config.settings import Settings
 from app.middleware.auth import TokenCache
 from app.models.memory_models import (
     LinkedMemory,
+    MemoryDetail,
     MemoryScore,
     MemorySummary,
     ObsoleteMatch,
@@ -43,6 +44,7 @@ Settings.settings_customise_sources
 # --- pydantic model fields, serialised in REST / MCP responses and report files -------
 # The test_harness report models are validated from the agent-written report.json.
 LinkedMemory.link_source_id
+MemoryDetail.history_total
 MemorySummary.similarity
 MemoryScore.similarity
 MemoryScore.rerank_score

@@ -88,7 +88,11 @@ def register_memory_tools_metadata(
         {
             "name": "create_memory",
             "mutates": True,
-            "description": "Create atomic memory with auto-linking and lifecycle management. Stores single concepts (<400 words).",
+            "description": (
+                "Create atomic memory with auto-linking and lifecycle management. Stores single concepts (<400 words). "
+                "With a key it is a living note: saving again with the same project and key makes the new memory the live "
+                "one and marks the previous one obsolete, which keeps the history."
+            ),
             "parameters": [
                 {
                     "name": "title",
@@ -149,6 +153,18 @@ def register_memory_tools_metadata(
                     "required": False,
                     "default": None,
                     "example": "aximem",
+                },
+                {
+                    "name": "key",
+                    "type": "Optional[str]",
+                    "description": (
+                        "Optional name of a living note (max 200 characters), kept apart per project. Saving again "
+                        "with the same project and key stores the new memory as the live one and marks the earlier one "
+                        "obsolete (superseded_by), so query_memory returns only the latest and get_memory lists the versions"
+                    ),
+                    "required": False,
+                    "default": None,
+                    "example": "deploy-runbook",
                 },
                 {
                     "name": "source_repo",
@@ -223,11 +239,19 @@ def register_memory_tools_metadata(
                     "example": "claude-sonnet-4-6",
                 },
             ],
-            "returns": "MemoryCreateResponse with id, title, linked_memory_ids, similar_memories, obsolete_matches",
+            "returns": (
+                "MemoryCreateResponse with id, title, linked_memory_ids, project, key, superseded_by (set only when a concurrent "
+                "save under the same key replaced this one at once), similar_memories, obsolete_matches"
+            ),
             "examples": [
                 (
                     'execute_aximem_tool("create_memory", {"title": "FastAPI auth pattern", "content": "Use JWT with httponly cookies...", '
                     '"context": "Security decision", "keywords": ["auth", "jwt"], "tags": ["security"], "importance": 9})'
+                ),
+                (
+                    'execute_aximem_tool("create_memory", {"title": "Deploy runbook", "content": "Steps as of today...", '
+                    '"context": "Living note, rewritten on every change", "keywords": ["deploy"], "tags": ["runbook"], '
+                    '"importance": 8, "project": "aximem", "key": "deploy-runbook"})'
                 ),
             ],
             "tags": ["memory", "create", "linking"],
@@ -577,7 +601,10 @@ def register_memory_tools_metadata(
         },
         {
             "name": "get_memory",
-            "description": "Retrieve complete memory details by ID",
+            "description": (
+                "Retrieve complete memory details by ID. A memory saved under a key also lists the versions of that key "
+                "(history), oldest first."
+            ),
             "parameters": [
                 {
                     "name": "memory_id",
@@ -593,7 +620,11 @@ def register_memory_tools_metadata(
                     "required": True,
                 },
             ],
-            "returns": "Complete Memory object with all fields",
+            "returns": (
+                "Complete Memory object with all fields, plus history (the versions saved under its project and key: id, title, "
+                "created_at, is_obsolete, superseded_by; oldest first, the newest 50 at most) and history_total; both empty for a "
+                "memory without a key"
+            ),
             "examples": [
                 'execute_aximem_tool("get_memory", {"memory_id": "018f2c3e-0000-7000-8000-000000000042"})',
             ],
