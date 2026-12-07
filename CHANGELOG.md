@@ -13,7 +13,115 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ## [Unreleased]
 
+### Added
+
+- **The MCP server sends instructions with its `initialize` answer** (FastMCP `instructions`; item 2.2 of the owner's plan).
+  The text is short and names the real tool names: before work on a topic, run `query_memory` with a short phrase (under ~50
+  words) that names the topic, the reason in `query_context` and the project, and ask again with a shorter query when the answer
+  has `query_cut`; to save, run `create_memory` with one concept per memory and a project, within the models' token limit (445
+  tokens, about 1,200 characters of technical text; a longer memory is refused, never cut, so split it and tie the parts together
+  with `link_memories`); to change, `update_memory` or `mark_memory_obsolete` with `superseded_by`; never save a secret. It is
+  `SERVER_INSTRUCTIONS` in `app/routes/mcp/instructions.py`, and tests check that every tool, argument and answer field it names
+  exists in the registry or on the meta-tools, and that its size and query advice are the ones the tool descriptions give. A client
+  that does not show server instructions sees no difference.
+
+- **Keyed "living notes"** (decision D7, item 2.3 of the owner's plan). `create_memory` takes an optional `key` (trimmed, 1 to
+  200 characters). Saving again with the same tenant, project and key stores the new memory as the live one and marks the earlier
+  live memory obsolete, with `superseded_by` naming the new one and the reason "Replaced by a newer version saved under the same
+  key": the obsolete chain is the edit history, built on the existing `mark_obsolete`, and nothing is deleted. `query_memory`,
+  `get_recent_memories` and the automatic links see only the live version; `get_memory` (the tool and `GET /api/v1/memories/{id}`)
+  gains `history`, the versions of the key oldest first (the 50 newest at most), and `history_total`; the `create_memory` answer
+  gains `key` and `superseded_by`. The key is a payload field with a keyword index, which `ensure` adds to a collection
+  that has none when the server starts; export, import and re-embed carry it, and a point stored before keys existed reads as
+  having none.
+  - Qdrant has no unique constraint, so the rule is kept by every keyed save after it inserts its memory (`_settle_key`): it reads
+    all the live memories of the key completely (`quorum`), puts them in id order (UUIDv7, time-ordered) and marks each one but the
+    last obsolete, superseded by the next one, with conditional writes and the claim-token read-back; a memory that another save
+    marked first is skipped, and the saved memory is in the list, so a save that a concurrent save with a later id overtook retires
+    itself and comes back with `superseded_by`. When every save has settled, one memory of the key is live and no text is lost.
+    There is no pointer point and no new collection, so backup, restore, export, import and re-embed needed no change beyond
+    carrying the field.
+  - Stated limits: for the time of the settle a query can return both the old and the new version (the other order, retiring
+    first, could leave a key with no live memory when the writer dies); a writer that dies before it settles, or a settle that ends
+    in `409` (the message names the stored memory), leaves more than one live until the next save under the key; the order is by id,
+    so servers whose clocks differ can order two near-simultaneous saves the other way round (still one live); `unobsolete_memory` of an
+    old version, an `update_memory` that moves a memory into another keyed note's project, and an import of two files that both hold a live
+    memory of one key can leave two live until the next save; links of the previous version are not copied to the new one.
+  - `update_memory` cannot change a key (its adapter refuses the argument, `PUT` ignores it). A save does not warn that the version it replaced
+    is an obsolete match of its own content, and a save that was already replaced is not linked into the graph.
+  - The tool descriptions, the meta-tool catalogue, the server instructions, `skills/aximem-remember` and the tool and API references say
+    how to use it.
+  - With the size limit and hybrid search of this release: a save under a key is refused over the models' 445 tokens like any
+    create, before the key is read, so the live version stays live (every version may be as long as the limit); the keyword leg
+    never returns an obsolete version; and an export and an import, or a re-embedding copy, carry the key and rebuild the
+    full-text index (`tests/integration/test_keyed_notes_hybrid_search.py`, `tests/e2e/test_memory_model_validation_e2e.py`).
+
+- **Hybrid search: a keyword leg beside the dense leg.** Dense embeddings blur exact tokens, so a note that names `#2335`, `db2`
+  or `ADR-0042` in the middle of a long text was not found by that token. `query_memory` now runs, in one Qdrant request, the
+  dense leg and a keyword leg per field of the new setting `LEXICAL_SEARCH_FIELDS` (default `content`; `title`, `context` and
+  `keywords` can be added): a Qdrant full-text index with BM25 scoring and the `word` tokenizer (so `#2335` is found by `2335`, and
+  `db2` stays one term). Qdrant fuses the legs by reciprocal rank fusion, the dense leg weighing twice a keyword leg
+  (`LEXICAL_SEARCH_DENSE_WEIGHT`, Qdrant's own `weights`), and the cross-encoder reranks the result, as before. Every leg
+  and the fusion carry the one filter (tenant, active, importance, project, excluded ids), and the keyword legs weigh terms with
+  the statistics of the tenant's own memories (`idf.corpus`). Each leg returns `DENSE_SEARCH_CANDIDATES` memories (at least `k`);
+  with reranking the fusion returns the same number, so the work of the reranker is unchanged. `similarity` of a result stays the
+  cosine similarity to the query (the fusion score has no fixed range); only the order before the reranker is the fused one, so
+  with the keyword leg on the similarities no longer fall from the first result to the last (they did by the vector alone).
+  Automatic linking and the obsolete-memory warning stay dense-only. `LEXICAL_SEARCH_ENABLED=false` goes back to the dense leg and the
+  reranker without touching any data (the setting is `true` by default).
+  - The full-text indexes are added to the live collection at start (`QdrantSchema`), built from the stored payload: no new
+    collection generation, no re-embedding, no change to any write path, and servers of the old and new versions can run together
+    while the indexes are made. A start refuses a text index that has no BM25 scoring or another tokenizer (a Qdrant older than
+    1.20.0 accepts the parameter and drops it, then refuses the first text query), naming the index to drop.
+  - `query_cut` gets `keyword_read` (the words keyword search read: all of them, it has no window; `null` when the leg is off), and the
+    warning names it. Nothing about keyword search can make a query count as cut.
+  - On the real embedder, on 40 short notes about issues and one long note that names `#2335` and `db77` once, the dense top twenty
+    holds none of the long note and the hybrid top five does (`tests/integration/test_qdrant_hybrid_search.py`).
+  - Evaluation (60 queries on 684 real agent notes, final ranking of the repository search with the reranker; the notes and the
+    queries are private and stay outside the repository): against dense plus reranker, the default (one keyword leg on the content,
+    dense weight 2) raises recall@5 / MRR@10 from 0.26 / 0.17 to 0.79 / 0.54 on 30 identifier queries (issue numbers, hosts,
+    branches, ports, ADR ids, hashes), from 0.48 / 0.48 to 0.48 / 0.65 on 10 queries that mix an identifier with intent words, and from
+    0.43 / 0.62 to 0.45 / 0.69 on 20 paraphrase queries (unchanged within noise); the candidates the reranker sees hold 87% of the
+    relevant notes against 48%. The Qdrant call takes about 1.4 ms longer, and no hit belongs to another tenant. Equal weights and a
+    keyword leg on the title or the keywords gained more on identifiers but lost a few paraphrase queries, more than the decision
+    record's rule allows (recall@5 down by more than 0.03), so the default was chosen on 20 of the queries and the other 40 report it.
+- **`query_memory` tells the agent when its query was cut.** The embedder reads at most 510 tokens of a query, and the
+  reranker reads the query beside each memory inside 512 tokens, so a long query was cut without a word. The response now has
+  `query_cut` (a new field, `null` when nothing was cut, unrelated to `truncated`, which still means results dropped by the
+  token budget): `query_tokens`, `embedder_read`, `reranker_read` (the fewest tokens of the query that the reranker read in any of
+  its pairs, 64 beside a memory at the 445-token limit; `null` when nothing was reranked or the reranker is a remote service) and a
+  plain `warning` ("Your query is 700 tokens: vector search read the first 510 and the reranker at least the first 64. Use a short
+  query (under ~50 words) and put the reason in query_context."). The query is accepted and answered, not refused: a cut query
+  still finds useful memories, and the agent decides whether to ask again. The reason `query_context` is cut before the query
+  and is not reported. Counts are taken with the embedder's tokenizer, so a remote embeddings provider reports none. The tool
+  descriptions say that `query` is a short phrase under ~50 words and `query_context` one sentence on why.
+  - `MemoryRepository.search_scored` returns a `ScoredSearch` (the scored memories and a `QueryReading`) instead of a bare
+    list, and the local reranker has `tokens_read` (how many tokens of the query a pair keeps).
+
 ### Changed
+
+- **Breaking: Aximem needs Qdrant 1.20.0 or newer** (was 1.19.0): the BM25 scoring of a full-text index, which the keyword leg
+  needs, arrived in 1.20.0. The start refuses an older node as before (`Qdrant 1.19.2 at <url> is too old: version 1.20.0 or later
+  is required`), the test suites run `qdrant/qdrant:v1.20.3`, and `scripts/smoke-release.sh` uses the same image. A shared cluster
+  moves one minor version at a time (1.18, 1.19, then 1.20), one node at a time, with a snapshot first.
+- **A memory that does not fit the models' window is refused instead of being cut.** The embedder and the reranker read at most
+  512 tokens and dropped the rest without a word, so the end of a long note could never be found by meaning (on a real corpus of
+  294 agent notes, which run at about 3 characters per token, 168 went past the window). `create_memory` and `update_memory` now
+  count the memory with the embedder's own tokenizer on the longer of the two texts the models read (the embedding text and the
+  reranker's labelled text) and refuse one over **445 tokens** (512, minus `MEMORY_QUERY_RESERVED_TOKENS` = 64 kept for the
+  reranker's query, minus the 3 special tokens of a pair) with `This memory is N tokens, the limit is M: ... Split it into linked
+  memories` (a `MemoryTooLongError`, a `ValueError` that MCP clients are shown as written, and a 400 on REST). Nothing is embedded
+  or stored. The 2,000-character limit stays as a first, cheap check, and the tool descriptions say about 1,200 characters of
+  technical text instead of "max ~400 words". What does not change: an edit that leaves the text alone (importance, project) is not
+  refused, so a memory stored before the limit stays editable; `aximem import` and `re-embed` do not check the size; with a remote
+  embeddings provider (the server holds no tokenizer for it) only the character limits apply. New setting
+  `MEMORY_QUERY_RESERVED_TOKENS` (default 64, 0 to 508).
+  - **The reranker shortens the query, never the memory.** The pair is truncated on the query side only (the tokenizer's
+    `only_first` strategy, which cut the longer side, usually the memory, until now). A memory of more than 508 tokens, which can
+    only be one stored before the limit, leaves no room for a query token: such a pair is cut the way it always was, so a search
+    never fails on it.
+  - `TensorRTEmbeddingsAdapter.count_tokens` counts with a copy of the model's tokenizer that does not truncate (the `TokenCounting`
+    protocol); the README has a section "Every word you save can be found"; `docs/gpu-models.md` documents the limit.
 
 - **Breaking: the product is renamed from Axmem to Aximem** (owner decision 2026-12-05, with the GitHub repository, now
   `Axiumine/aximem`). The rename is hard: there are no aliases, no deprecation period and no fallback for names, and the old
@@ -62,6 +170,23 @@ without the mark, with the commit that landed it, in the commit that lands it.
   `release-digests.json`, `release-superseded.json` and the sections of this changelog for `v0.6.0rc1` and `v0.6.0rc2` keep the
   name they were published under. The change was made by a rename script that is kept outside the repository, so that a branch
   cut before it can run it again and have its conflicts resolved.
+- The largest batch of each TensorRT engine is a setting, and the defaults are smaller: `EMBEDDING_MAX_BATCH` (default 8, was
+  64) and `RERANKING_MAX_BATCH` (unset, which follows `DENSE_SEARCH_CANDIDATES`, 20; was 64; a blank value counts as unset). An
+  execution context reserves GPU memory for the largest shape in the profile of its engine, so this is the lever on the GPU memory
+  of the server: the embedder and the reranker together hold 1.26 GiB with the defaults, against 4.09 GiB (measured on an RTX PRO
+  4000 Blackwell, driver 620.70.10, TensorRT 11.4.0.106), and each further reranker worker 0.56 GiB more, against 1.79 GiB.
+  Search and saving are not affected: a search is one query and 20 candidates, one pass each, and a save is one text. Longer lists
+  were already split into chunks of the largest batch, so `aximem import` and `aximem re-embed` make more embedder passes:
+  1,000 memory-sized texts (about 360 tokens) took 2.30 s at a batch of 8 and 2.92 s at 64 on a nearly idle card, and 2.76 s at 1.
+  The sequence limit stays 512 tokens, and results do not depend on the batch: the vectors of engines of batch 1 to 64 differ by at
+  most 2e-7 per component and the rerank scores of batch 10 to 64 by at most 3e-6, in the same order. The largest batch is part of
+  the engine fingerprint, so a changed value (or a changed `DENSE_SEARCH_CANDIDATES` while `RERANKING_MAX_BATCH` is unset) builds a
+  new engine once, in 6 to 8 seconds, and an engine built for another batch is never loaded; the first start after upgrading
+  builds both engines again. The start-up log line of each model now says `batches of up to N`. The README ("Choosing the batch
+  sizes") and [docs/gpu-models.md](docs/gpu-models.md#choosing-the-batch-sizes) hold the full measured matrix. Tests:
+  `test_tensorrt_batch_sizes.py` compares vectors and scores between largest batches and checks that the cache is keyed by them; the
+  session engines of the test suite are the new defaults, so the check of `test_both_engines_are_counted_in_the_gpu_memory_of_the_process`
+  now asks for more than 1 GiB (the pair holds 1.26 GiB), not 3 GiB; the preflight budget of 4.5 GiB per process is kept as a bound for larger values.
 - Dependabot pull requests #24 and #23 are merged through the local gates. `pyproject.toml` pins `openai` 3.57.0 (was 3.41.0),
   `platformdirs` 4.14.8 (was 4.14.5) and `pydantic` 2.14.4 (was 2.14.3); the `dev` group: `import-linter` 2.17 and `ruff` 0.17.6.
   `uv.lock` also moves `pydantic-core` to 2.50.5. The test harness image installs `opencode-ai` 1.19.6 (was 1.19.5).

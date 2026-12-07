@@ -1,8 +1,4 @@
 ## Feature Roadmap (in order of priority)
-- [ ] Resources 
-    - [ ] Audio
-    - [ ] Images
-    - [ ] Video 
 - [x] Search Enhancements
     - [x] Implement Cross-Encoder reranking
 - [x] Dynamic Tool Discovery 
@@ -33,3 +29,7 @@
     - [ ] Open Telemetry forwarding (no OpenTelemetry code exists)
 - [x] API Routes
 
+## Not planned
+- Resources (audio, images, video) and the ingestion and parsing of documents and media: this is the job of
+  [Semantica](https://github.com/semantica-agi/semantica), and an agent saves its conclusions as memories
+  ([roadmap](roadmap.md#not-planned))

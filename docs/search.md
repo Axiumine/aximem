@@ -31,11 +31,39 @@ cross-encoder reranking.
 
 ## Query Search Pipeline
 
-`query_memory` searches by vector similarity. When reranking is enabled and more
-than `k` candidates are returned, a cross-encoder reranks them using `query` and
-`query_context`. The query and every memory are embedded on the NVIDIA GPU with TensorRT in strict fp32
-by default (see [GPU models](gpu-models.md)), and the local reranker runs there too; `RERANKING_PROVIDER=HTTP` sends the candidates to a rerank service
-instead. There is no sparse full-text search or reciprocal rank fusion.
+`query_memory` searches in two ways at once and fuses them:
+
+1. **Dense leg.** The query is embedded and Qdrant returns the memories nearest to it by cosine similarity. This finds a
+   memory by its meaning, and it is where a paraphrase is found.
+2. **Keyword leg.** Qdrant ranks the memories by BM25 against the words of the query, on a full-text index of the
+   `content` of each memory (`LEXICAL_SEARCH_FIELDS`, one leg per field; `title`, `context` and `keywords` can be added). This finds a memory by an exact
+   token, which a dense embedding blurs: `#2335`, `db2`, `ADR-0042`, a branch name, a port, a commit hash. The `word`
+   tokenizer splits on anything that is not a letter or a digit, so `#2335` is found by `2335`, `db2` stays one term and
+   `ADR-0042` is `adr` and `0042`. A term matches whole: `db` does not find `db2`. The leg reads the whole query, with no
+   window, and a point matches when it holds any of the words (the more of them, and the rarer, the higher it ranks). The
+   statistics of the ranking (how rare a word is) are those of the tenant's own memories.
+3. **Fusion.** Qdrant fuses the legs by reciprocal rank fusion (ranks, not scores, so the two kinds of score need no
+   common scale), with the dense leg counting `LEXICAL_SEARCH_DENSE_WEIGHT` (2) against 1 for each keyword leg: with equal
+   weights the keyword legs pushed memories that the vector search had right out of the first five (see the evaluation in the
+   changelog). Each leg returns `DENSE_SEARCH_CANDIDATES` memories (at least `k`), the fusion returns the same number
+   when reranking is on and `k` when it is off.
+4. **Rerank.** When reranking is enabled and more than `k` candidates are returned, a cross-encoder reranks them using
+   `query` and `query_context`; a memory only the keyword leg found is a candidate like any other.
+
+Every leg and the fusion carry the same filter: the tenant, active memories, and the optional importance, project and
+excluded ids. `similarity` of a result stays the cosine similarity of the memory to the query (the fusion score has no fixed
+range, so it is not reported); the order before the reranker is the fused one. The query and every memory are embedded
+on the NVIDIA GPU with TensorRT in strict fp32 by default (see [GPU models](gpu-models.md)), and the local reranker runs
+there too; `RERANKING_PROVIDER=HTTP` sends the candidates to a rerank service instead. The keyword leg is plain text
+processing inside Qdrant (no model, no GPU). `LEXICAL_SEARCH_ENABLED=false` goes back to the dense leg and the reranker alone,
+without touching any data.
+
+Automatic linking and the obsolete-memory warning use the dense leg alone: they compare a stored memory with others, which
+is what the vector is for.
+
+The full-text indexes are made at start on the live collection (they are built from the memories that are stored, with no
+re-embedding), and a start refuses an index that has no BM25 scoring or another tokenizer, which is what a Qdrant older
+than 1.20.0 leaves (it accepts the parameter and drops it). Aximem therefore needs Qdrant 1.20.0 or newer.
 
 ---
 
@@ -43,6 +71,10 @@ instead. There is no sparse full-text search or reciprocal rank fusion.
 
 ### TensorRT (default)
 `EMBEDDING_PROVIDER=TensorRT` embeds in the server process on the NVIDIA GPU with `BAAI/bge-small-en-v1.5` (CLS pooling, L2 normalised, 384 dimensions, texts truncated to 512 tokens), in strict fp32. There is no CPU path: a host without a usable GPU refuses to start and says why. See [GPU models](gpu-models.md).
+
+The model reads at most 512 tokens, so the server counts every new or edited memory with the model's own tokenizer and
+refuses one over 445 tokens (512, minus `MEMORY_QUERY_RESERVED_TOKENS` for the reranker's query, minus 3 special tokens):
+every word that is stored can be found. See [the size of a memory](gpu-models.md#the-size-of-a-memory).
 
 ### [Google](https://ai.google.dev/gemini-api/docs/embeddings)
 Google embedding models available via the Gemini API (`EMBEDDING_PROVIDER=Google`, `GOOGLE_AI_API_KEY`). The requested vector width is `EMBEDDING_DIMENSIONS`.
@@ -69,9 +101,10 @@ The settings below drive search; [Search Configuration](configuration.md#search-
 |---|---|---|
 | `EMBEDDING_PROVIDER` | `TensorRT` | Which embedder runs: `TensorRT`, `Azure`, `Google`, `OpenAI`, `Ollama` or `gateway` |
 | `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | `BAAI/bge-small-en-v1.5`, `384` | The model and the width of its vectors |
+| `MEMORY_QUERY_RESERVED_TOKENS` | `64` | Room kept for the reranker's query in the 512-token window; a memory may have 512 minus this minus 3 tokens (445), or `create_memory` and `update_memory` refuse it. `TensorRT` embedder only |
 | `MEMORY_NUM_AUTO_LINK` | `3` | How many similar memories a new memory is linked to (`0` turns auto-linking off) |
 | `MEMORY_SIMILARITY_THRESHOLD` | `0.7` | Minimum cosine similarity for an automatic link |
-| `DENSE_SEARCH_CANDIDATES` | `20` | Candidates fetched by vector search before reranking (at least `k` are always fetched) |
+| `DENSE_SEARCH_CANDIDATES` | `20` | Candidates fetched by vector search before reranking (at least `k` are always fetched). Also the default largest batch of the local reranker engine, so one search is one pass (`RERANKING_MAX_BATCH`) |
 | `RERANKING_ENABLED`, `RERANKING_PROVIDER` | `true`, `TensorRT` | Whether and where candidates are reranked: `TensorRT` on the local GPU or `HTTP` |
 | `MEMORY_TOKEN_BUDGET`, `MEMORY_MAX_MEMORIES` | `8000`, `20` | Token and count budgets of a query result |
 | `OBSOLETE_WARNING_ENABLED`, `OBSOLETE_WARNING_THRESHOLD` | `true`, `0.89` | The obsolete-memory warning on `create_memory` |

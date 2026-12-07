@@ -41,9 +41,11 @@ SNAPSHOT_TIMEOUT_SECONDS = 3600.0
 SNAPSHOT_CLEANUP_SECONDS = 300.0
 SNAPSHOT_CLEANUP_POLL_SECONDS = 2.0
 
-# The oldest server this service supports: submit-time resolution of conditional writes and the
-# WAL replay fix arrived in 1.19.0, and update_mode in 1.17.0 (docs/configuration.md).
-MINIMUM_SERVER_VERSION = (1, 19, 0)
+# The oldest server this service supports: the keyword leg of a search needs the BM25 scoring of a
+# full-text index, which arrived in 1.20.0 (a 1.19 server accepts the ``scoring`` parameter of the
+# index, drops it and fails the first text query); submit-time resolution of conditional writes and
+# the WAL replay fix arrived in 1.19.0, and update_mode in 1.17.0 (docs/configuration.md).
+MINIMUM_SERVER_VERSION = (1, 20, 0)
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 # The first HTTP status of a server-side failure: the request may have been applied before it failed
@@ -90,7 +92,7 @@ def describe_failure(exc: BaseException) -> str | None:
 
 
 def parse_version(text: str) -> tuple[int, ...]:
-    """The leading numeric components of a server version such as ``1.19.2``."""
+    """The leading numeric components of a server version such as ``1.20.3``."""
     parts: list[int] = []
     for piece in text.split("."):
         digits = "".join(itertools.takewhile(str.isdigit, piece))

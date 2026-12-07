@@ -68,9 +68,10 @@ def local_tenant_mode(monkeypatch):
 def tensorrt_reranker():
     """The real TensorRT reranker, built (or loaded from the engine cache) once per test process.
 
-    It is the production adapter with production defaults: strict fp32, one worker, the default
-    model and cache directories. ``get_reranker_adapter`` returns this same engine to every runtime
-    built under these settings, so suites share one copy of it in GPU memory.
+    It is the production adapter with production defaults: strict fp32, one worker, a largest batch of
+    20 (the candidates of a search), the default model and cache directories. ``get_reranker_adapter``
+    returns this same engine to every runtime built under these settings, so suites share one copy of it
+    in GPU memory.
     """
     from app.bootstrap import get_reranker_adapter
 
@@ -79,6 +80,8 @@ def tensorrt_reranker():
     settings_before.setattr(settings, "RERANKING_PROVIDER", "TensorRT")
     settings_before.setattr(settings, "RERANKING_WORKERS", 1)
     settings_before.setattr(settings, "RERANKING_TF32", False)
+    settings_before.setattr(settings, "RERANKING_MAX_BATCH", None)  # follows the candidates: one pass over a search
+    settings_before.setattr(settings, "DENSE_SEARCH_CANDIDATES", 20)
     try:
         yield get_reranker_adapter()
     finally:
@@ -89,8 +92,8 @@ def tensorrt_reranker():
 def tensorrt_embedder():
     """The real TensorRT embedder, built (or loaded from the engine cache) once per test process.
 
-    It is the production adapter with production defaults: strict fp32, the default model and
-    cache directories, 384 dimensions. ``get_embedding_adapter`` returns this same engine to every
+    It is the production adapter with production defaults: strict fp32, a largest batch of 8, the default
+    model and cache directories, 384 dimensions. ``get_embedding_adapter`` returns this same engine to every
     runtime built under these settings, so suites share one copy of it in GPU memory and no test
     needs an embedding stand-in to get real vectors.
     """
@@ -99,6 +102,7 @@ def tensorrt_embedder():
     settings_before = pytest.MonkeyPatch()
     settings_before.setattr(settings, "EMBEDDING_PROVIDER", "TensorRT")
     settings_before.setattr(settings, "EMBEDDING_TF32", False)
+    settings_before.setattr(settings, "EMBEDDING_MAX_BATCH", 8)
     settings_before.setattr(settings, "EMBEDDING_DIMENSIONS", 384)
     try:
         yield get_embedding_adapter()

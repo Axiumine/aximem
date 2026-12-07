@@ -18,6 +18,7 @@
     "encoding_version": "NoneType",
     "importance": "int",
     "is_obsolete": "bool",
+    "key": "NoneType",
     "keywords": "list",
     "obsolete_reason": "NoneType",
     "obsoleted_at": "NoneType",

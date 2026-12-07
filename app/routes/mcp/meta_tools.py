@@ -39,10 +39,10 @@ logger = logging.getLogger(__name__)
 
 _DISCOVER_CORE_SECTIONS = """\
 
-    **Memory Tools** - Atomic knowledge storage (<400 words per memory)
-    - create_memory: Store a single concept with auto-linking to similar memories (supports provenance tracking)
+    **Memory Tools** - Atomic knowledge storage (about 1,200 characters of technical text per memory)
+    - create_memory: Store a single concept with auto-linking to similar memories (supports provenance tracking and a living-note key)
     - query_memory: Semantic search across memories (use query_context for better ranking)
-    - get_memory: Retrieve memory by ID
+    - get_memory: Retrieve memory by ID (with the versions of its key, if it has one)
     - update_memory: Modify memory fields (PATCH semantics, supports provenance tracking)
     - link_memories: Manually connect related memories bidirectionally
     - unlink_memories: Remove link between memories
@@ -53,6 +53,10 @@ _DISCOVER_CORE_SECTIONS = """\
     **Project scope** (optional `project` argument of create_memory, update_memory, query_memory, get_recent_memories):
     - A free-form label that groups memories; it is created the first time it is used
     - query_memory and get_recent_memories only return memories in the scope they are given
+
+    **Living notes** (optional `key` argument of create_memory):
+    - Saving again with the same project and key stores the new memory as the live one and marks the previous one obsolete
+    - query_memory returns only the live version; get_memory lists every version of the key
 
     **Provenance Tracking** (optional fields for create_memory/update_memory):
     - source_repo, source_files, source_url: Track where knowledge came from
@@ -72,6 +76,7 @@ _EXECUTE_CORE_EXAMPLES = """\
     - Search: execute_aximem_tool("query_memory", {"query": "search terms", "query_context": "why searching"})
     - Create: execute_aximem_tool("create_memory", {"title": "Short title", "content": "Memory content (<2000 chars)", "context": "Why this matters", "keywords": ["kw1", "kw2"], "tags": ["tag1"], "importance": 7, "project": "my-project"})
     - Create with provenance: execute_aximem_tool("create_memory", {"title": "...", "content": "...", "context": "...", "keywords": [...], "tags": [...], "importance": 7, "source_repo": "owner/repo", "source_files": ["src/main.py"], "confidence": 0.85, "encoding_agent": "claude-sonnet-4"})
+    - Living note (saving again with the same project and key replaces the live version): execute_aximem_tool("create_memory", {"title": "Deploy runbook", "content": "Steps as of today", "context": "Rewritten on every change", "keywords": ["deploy"], "tags": ["runbook"], "importance": 8, "project": "my-project", "key": "deploy-runbook"})
     - Update: execute_aximem_tool("update_memory", {"memory_id": "018f2c3e-0000-7000-8000-000000000001", "content": "new content"})
     - Get: execute_aximem_tool("get_memory", {"memory_id": "018f2c3e-0000-7000-8000-000000000001"})
     - Link: execute_aximem_tool("link_memories", {"memory_id": "018f2c3e-0000-7000-8000-000000000001", "related_ids": ["018f2c3e-0000-7000-8000-000000000002", "018f2c3e-0000-7000-8000-000000000003"]})

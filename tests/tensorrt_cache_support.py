@@ -14,8 +14,8 @@ from app.repositories.embeddings.tensorrt_cache import (
     fingerprint_key,
     open_engine,
 )
-from app.repositories.embeddings.tensorrt_reranker import PROFILE
 from app.repositories.embeddings.tensorrt_runtime import GpuInfo, TensorRTEngine
+from tests.tensorrt_runtime_support import PROFILE
 
 LOGGER = "app.repositories.embeddings.tensorrt_cache"
 GPU = GpuInfo(name="NVIDIA Test GPU", compute_capability="8.6", driver_version="580.65.06", total_bytes=24 * 1024**3)

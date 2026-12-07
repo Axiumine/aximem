@@ -23,10 +23,10 @@ from app.repositories.qdrant.schema import (
     LEGACY_EMBEDDER_KEY,
     LINK_INDEXES,
     LINK_VECTOR,
-    MEMORY_INDEXES,
     CollectionNames,
     QdrantSchema,
     embedder_identity,
+    memory_indexes,
 )
 from tests.qdrant_support import drop_prefix
 from tests.schema_support import OTHER_MODEL, live_with_metadata
@@ -56,12 +56,13 @@ async def test_ensure_creates_the_live_alias_with_every_index(schema, pool, isol
     assert live.startswith(f"{schema.names.live}_")
     assert await schema.live_exists()
     assert await schema.vector_width(live) == isolated_qdrant.EMBEDDING_DIMENSIONS
-    memory_indexes = await fields_indexed(pool, live)
-    assert set(memory_indexes) == set(MEMORY_INDEXES)
-    assert memory_indexes["tenant_id"] == "keyword"
-    assert memory_indexes["version"] == "integer"
-    assert memory_indexes["is_obsolete"] == "bool"
-    assert memory_indexes["created_at"] == "datetime"
+    indexed = await fields_indexed(pool, live)
+    assert set(indexed) == set(memory_indexes())
+    assert indexed["tenant_id"] == "keyword"
+    assert indexed["version"] == "integer"
+    assert indexed["is_obsolete"] == "bool"
+    assert indexed["created_at"] == "datetime"
+    assert indexed["content"] == "text"  # the field of the keyword leg
 
 
 async def test_ensure_creates_the_links_with_their_indexes_and_a_one_number_vector(schema, pool):
@@ -89,6 +90,17 @@ async def test_ensure_restores_an_index_that_is_missing(schema, pool):
     await schema.ensure()
 
     assert (await fields_indexed(pool, live))["importance"] == "integer"
+
+
+async def test_ensure_adds_the_index_of_the_key_to_a_collection_made_before_notes_had_keys(schema, pool):
+    await schema.ensure()
+    live = await schema.live_generation()
+    await pool.clients[0].delete_payload_index(live, "key", wait=True)
+    assert "key" not in await fields_indexed(pool, live)
+
+    await schema.ensure()
+
+    assert (await fields_indexed(pool, live))["key"] == "keyword"
 
 
 async def test_a_live_alias_without_a_collection_behind_it_is_not_there(schema):
@@ -281,7 +293,7 @@ async def test_ensure_repeats_a_step_that_failed_ambiguously_and_leaves_one_gene
     failures = [UnexpectedResponse(status, "reason", b"consensus timeout", None)]
 
     async def failing_once(client, name, indexes):
-        if indexes is MEMORY_INDEXES and failures:
+        if "tenant_id" in indexes and "version" in indexes and failures:  # the memory indexes, not the links
             raise failures.pop()
         await original(client, name, indexes)
 
@@ -292,7 +304,7 @@ async def test_ensure_repeats_a_step_that_failed_ambiguously_and_leaves_one_gene
     names = [collection.name for collection in (await pool.clients[0].get_collections()).collections]
     generations = [name for name in names if name.startswith(f"{schema.names.live}_")]
     assert generations == [await schema.live_generation()]
-    assert set(await fields_indexed(pool, generations[0])) == set(MEMORY_INDEXES)
+    assert set(await fields_indexed(pool, generations[0])) == set(memory_indexes())
 
 
 # ---- which embedder made the vectors ----------------------------------------------------------------------------------

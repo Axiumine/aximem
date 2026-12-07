@@ -40,6 +40,7 @@ from app.routes.api import (
     memories,
 )
 from app.routes.mcp import meta_tools
+from app.routes.mcp.instructions import SERVER_INSTRUCTIONS
 from app.routes.server_state import AximemMCP
 from app.version import get_version
 
@@ -150,7 +151,7 @@ def _auth_provider_or_refusal() -> tuple[AuthProvider | None, AuthConfigError | 
 
 _auth_provider, _auth_refusal = _auth_provider_or_refusal()
 
-mcp = AximemMCP(settings.SERVICE_NAME, lifespan=lifespan, auth=_auth_provider)
+mcp = AximemMCP(settings.SERVICE_NAME, lifespan=lifespan, auth=_auth_provider, instructions=SERVER_INSTRUCTIONS)
 
 
 @mcp.custom_route("/", methods=["GET"])

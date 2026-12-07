@@ -123,6 +123,7 @@ def _shared_tensorrt_embedder() -> TensorRTEmbeddingsAdapter:
         settings.EMBEDDING_MODEL,
         settings.EMBEDDING_DIMENSIONS,
         settings.EMBEDDING_TF32,
+        settings.EMBEDDING_MAX_BATCH,
         settings.EMBEDDING_MODEL_DIR,
         settings.EMBEDDING_ENGINE_CACHE_DIR,
     )
@@ -141,6 +142,7 @@ def _shared_tensorrt_reranker() -> TensorRTRerankAdapter:
         settings.RERANKING_MODEL,
         settings.RERANKING_WORKERS,
         settings.RERANKING_TF32,
+        settings.reranking_max_batch,
         settings.RERANKING_MODEL_DIR,
         settings.RERANKING_ENGINE_CACHE_DIR,
     )

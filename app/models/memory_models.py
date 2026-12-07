@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only AND MIT
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID
@@ -141,6 +142,16 @@ _ScopeOrClear = Annotated[
     BeforeValidator(_reject_unencodable),
 ]
 
+# The key of a living note: a name the caller chooses, trimmed, never blank. Saving again under the
+# same project and key makes the new memory the live one and keeps the earlier ones as obsolete
+# history.
+KEY_MAX_LENGTH = 200
+_Key = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=KEY_MAX_LENGTH),
+    BeforeValidator(_reject_unencodable),
+]
+
 
 class _ScopeHolder(BaseModel):
     project: _Scope
@@ -199,7 +210,8 @@ class MemoryCreate(BaseModel):
 
     Follows atomic memory principles (Zettlekasten)
     - ONE concept per memory (easily titled, understood at first glance)
-    - for detailed analysis > 300 words, split it into several atomic memories
+    - for detailed analysis of more than about 1,200 characters of technical text, split it into
+      several atomic memories
     and link them
 
     Examples:
@@ -215,7 +227,11 @@ class MemoryCreate(BaseModel):
     )
     content: _Content = Field(
         ...,
-        description="ONE concept, self-contained (max ~400 words). If >300 words, split it into several atomic memories.",
+        description=(
+            "ONE concept, self-contained: about 1,200 characters of technical text is the most the "
+            "search models read (a longer memory is refused). Split anything longer into several "
+            "linked memories."
+        ),
     )
     context: str = Field(
         ...,
@@ -249,6 +265,14 @@ class MemoryCreate(BaseModel):
         description=(
             "Optional free-form scope label (max 500 characters), created on first use. "
             "Enables 'show memories for scope X' filtering."
+        ),
+    )
+    key: _Key | None = Field(
+        default=None,
+        description=(
+            f"Optional name of a living note (max {KEY_MAX_LENGTH} characters). Saving again with the same project and key "
+            "stores the new memory as the live one and marks the earlier one obsolete "
+            "(superseded_by), which keeps the history."
         ),
     )
 
@@ -325,7 +349,7 @@ class MemoryUpdate(BaseModel):
     )
     content: _Content | None = Field(
         None,
-        description="New content (ONE concept, max ~400 words). Unchanged if null.",
+        description="New content (ONE concept, about 1,200 characters of technical text at most). Unchanged if null.",
     )
     context: _Context | None = Field(
         None,
@@ -448,6 +472,7 @@ class Memory(MemoryCreate):
     updated_at: datetime = Field(default_factory=lambda: datetime.now(tz=UTC))
     # A plain str: stored scopes are read back as they are, whatever rule applied when written
     project: str | None = Field(default=None, description=MemoryCreate.model_fields["project"].description)
+    key: str | None = Field(default=None, description=MemoryCreate.model_fields["key"].description)
     linked_memory_ids: list[UUID] = Field(default_factory=list)
 
     # Lifecycle management fields
@@ -455,6 +480,27 @@ class Memory(MemoryCreate):
     obsolete_reason: str | None = Field(default=None, description="Reason why this memory was marked obsolete")
     superseded_by: UUID | None = Field(default=None, description="ID of memory that supersedes this one")
     obsoleted_at: datetime | None = Field(default=None, description="When this memory was marked obsolete")
+
+
+class KeyVersion(BaseModel):
+    """One version of a living note: a memory saved under its key, live or obsolete"""
+    id: UUID
+    title: str
+    created_at: datetime
+    is_obsolete: bool
+    superseded_by: UUID | None = Field(default=None, description="ID of the memory that replaced this version")
+
+
+class MemoryDetail(Memory):
+    """A memory with the versions of its key: the answer of get_memory"""
+    history: list[KeyVersion] = Field(
+        default_factory=list,
+        description=(
+            "The versions saved under this memory's project and key, oldest first (the newest ones "
+            "when there are more than the limit); empty for a memory without a key"
+        ),
+    )
+    history_total: int = Field(default=0, description="How many versions the key has in all")
 
 
 class MemorySummary(BaseModel):
@@ -501,6 +547,14 @@ class MemoryCreateResponse(BaseModel):
     title: str
     linked_memory_ids: list[UUID] = Field(default_factory=list)
     project: str | None = None
+    key: str | None = Field(default=None, description="The key the memory was saved under, if any")
+    superseded_by: UUID | None = Field(
+        default=None,
+        description=(
+            "Set only when another save under the same project and key came in at the same time with a later id: this "
+            "memory is then already an obsolete version, replaced by that one (nothing is lost, see get_memory)"
+        ),
+    )
     similar_memories: list[MemorySummary] = Field(
         default_factory=list,
         description="Summaries of similar memories that were auto-linked for review",
@@ -525,11 +579,15 @@ class MemoryQueryRequest(BaseModel):
     """Request model for querying memories"""
     query: _Query = Field(
         ...,
-        description="Natural language query for semantic search (e.g., 'Python logging best practices')",
+        description=(
+            "A short phrase, under ~50 words, e.g. 'Python logging best practices'. A longer query "
+            "is cut: the models read at most 510 tokens, the reranker often far fewer, and the "
+            "response says how much was read (query_cut)"
+        ),
     )
     query_context: _QueryContext = Field(
         ...,
-        description="Contextual reasoning behind why you are searching for this information",
+        description="One sentence on why you are searching for this information (it is cut first when the reranker has little room)",
     )
     k: int = Field(
         3,
@@ -578,6 +636,60 @@ class LinkedMemory(BaseModel):
     memory: Memory
     link_source_id: UUID = Field(..., description="ID of memory this is linked from")
 
+class QueryReading(BaseModel):
+    """How much of a query each step of the search read, in tokens of the embedder's tokenizer.
+
+    The embedder and the reranker read a fixed window of tokens and drop the rest. A count is of the
+    query itself, not of the reason (``query_context``) that is added to it for the reranker, which
+    is cut first.
+    """
+
+    query_tokens: int = Field(..., description="Tokens in the query")
+    embedder_read: int = Field(..., description="Tokens of the query that vector search read (at most 510)")
+    reranker_read: int | None = Field(
+        default=None,
+        description=(
+            "The fewest tokens of the query that the reranker read in any of its pairs (a long "
+            "memory leaves it less room); null when nothing was reranked or the reranker cannot say"
+        ),
+    )
+    keyword_read: int | None = Field(
+        default=None,
+        description=(
+            "Words of the query that keyword search read (it has no window, so all of them); null "
+            "when keyword search is off"
+        ),
+    )
+
+    @property
+    def was_cut(self) -> bool:
+        """Whether a step with a window (vector search, the reranker) read fewer tokens than the
+        query has."""
+        return self.embedder_read < self.query_tokens or (
+            self.reranker_read is not None and self.reranker_read < self.query_tokens
+        )
+
+
+class QueryCut(QueryReading):
+    """A query that was longer than the models read: the counts and a plain warning (``query_cut``
+    of a query result)."""
+
+    warning: str = Field(..., description="What was cut and what to do instead")
+
+
+@dataclass(frozen=True)
+class ScoredSearch:
+    """What a repository search finds: the scored memories, best first, and what was read of the
+    query.
+
+    ``reading`` is None when the embedder cannot count tokens (a remote provider), so nothing can be
+    said about the query.
+    """
+
+    results: list[tuple[Memory, MemoryScore]]
+    reading: QueryReading | None = None
+
+
 class MemoryQueryResult(BaseModel):
     """Response Model for memory query"""
     query: str
@@ -592,6 +704,14 @@ class MemoryQueryResult(BaseModel):
     truncated: bool = Field(
         False,
         description="Whether results were dropped due to the token budget or the maximum memory count",
+    )
+    query_cut: QueryCut | None = Field(
+        default=None,
+        description=(
+            "Set only when the query was longer than the models read: how many of its tokens each "
+            "step read, and a warning. Null otherwise. Unrelated to truncated, which is about "
+            "results"
+        ),
     )
 
 class MemoryLinkRequest(BaseModel):

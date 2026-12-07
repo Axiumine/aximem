@@ -270,7 +270,7 @@ files host of that index (`test-files.pythonhosted.org` or `files.pythonhosted.o
 sha256; downloads them and compares the bytes. It installs the wheel by its path into a new Python 3.14 environment with
 `https://pypi.nvidia.com` as the only extra index (TestPyPI is never an index of an install, and the shell's six index
 variables of uv and pip, such as `UV_INDEX_URL` and `PIP_INDEX_URL`, are cleared), checks `uv pip check`, the version and
-`aximem --help`. It starts a Qdrant container for the run (`qdrant/qdrant:v1.19.2`, a loopback port, a random key,
+`aximem --help`. It starts a Qdrant container for the run (`qdrant/qdrant:v1.20.3`, a loopback port, a random key,
 memory-backed storage, the label `aximem-wheelsmoke=1`) and `aximem serve --transport http` from the new environment, on a
 loopback port with static bearer-token authentication and a clean environment (none of the shell's `AXIMEM_*`, `QDRANT_*` or
 proxy variables, no `.env`), and waits for `/health`. The installed command, as a client with the token, lists the tools, is

@@ -97,14 +97,15 @@ A name in `SKIP` or `ONLY` that is no gate, and an `ONLY` that selects no gate o
 
 **GPU requirement.** Every gate that runs `tests/integration`, `tests/e2e` or `tests/cluster` (`snapshots`,
 `tests-fast`, `tests`, `e2e-qdrant`, `memray`, `mutation`) needs an NVIDIA GPU with driver R580 or newer
-and about 4.1 GiB of free GPU memory per pytest process (embedder and reranker, plus the same again for the
-standalone test's server process). The embedder and reranker tests run the real TensorRT engines;
+and about 1.3 GiB of free GPU memory per pytest process with the default largest batches (embedder and reranker, plus the
+same again for the standalone test's server process; 4.1 GiB before the largest batch of each engine was a setting, see
+[GPU models](gpu-models.md#gpu-memory)). The embedder and reranker tests run the real TensorRT engines;
 there is no CPU path, no stub and no skip. Each of these suites starts with a preflight that ends the pytest
 run with exit code 2 and the cause when no GPU is visible, TensorRT cannot be imported, or `-n` (pytest-xdist, if
 installed) asks for more pytest workers than the GPU memory holds.
 
 **Qdrant requirement.** The integration and end-to-end suites run on a real Qdrant node and the cluster suite on three
-nodes, all started through Docker from `qdrant/qdrant:v1.19.2` (`tests/qdrant_support.py` does the starting and removes
+nodes, all started through Docker from `qdrant/qdrant:v1.20.3` (`tests/qdrant_support.py` does the starting and removes
 the containers). The preflight pulls the image when it is not local, so a clean or pruned runner needs no manual step
 but needs the registry (a pull may take up to half an hour). A run that cannot start Qdrant, because Docker is missing or
 unreachable or the pull fails, ends with exit code 2 and the cause, it never skips.

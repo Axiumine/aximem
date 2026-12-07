@@ -12,9 +12,11 @@
   "links collection": "aximem_links",
   "live alias": "aximem_memories",
   "memory indexes": {
+    "content": "text (word tokenizer, bm25 scoring)",
     "created_at": "datetime",
     "importance": "integer",
     "is_obsolete": "bool",
+    "key": "keyword",
     "project": "keyword",
     "tags": "keyword",
     "tenant_id": "keyword (tenant index)",

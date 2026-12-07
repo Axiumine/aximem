@@ -8,9 +8,16 @@ the engine for the current fingerprint, scores one pair, logs how long that took
 engine was built or reused, and raises ``TensorRTStartupError`` when any step fails. Nothing
 falls back to another device or provider.
 
-The engine is built for batches of 1 to 64 pairs and sequences of 2 to 512 tokens. Larger
-requests are split into chunks of 64; a batch is padded to its longest pair, and never to fewer
-than two tokens, so no call falls outside that profile.
+The engine is built for batches of 1 to ``RERANKING_MAX_BATCH`` pairs, which follows
+``DENSE_SEARCH_CANDIDATES`` (default 20) unless it is set, and sequences of 2 to 512 tokens. Larger
+requests are split into chunks of the largest batch; a batch is padded to its longest pair, and
+never to fewer than two tokens, so no call falls outside that profile. The largest batch sets the
+GPU memory the engine reserves, and it is part of the engine's cache fingerprint.
+
+A pair that does not fit in 512 tokens is shortened on the query side only: the query is cut at its
+end and the memory is read whole. A memory of more than 508 tokens (one stored before the size limit
+existed) leaves no room for even one query token, so such a pair is cut the way it always was, the
+longer side first; the server refuses to store a new one.
 """
 from __future__ import annotations
 
@@ -21,11 +28,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+from tokenizers import Encoding
 
 from app.config.settings import settings
 from app.repositories.embeddings.tensorrt_cache import open_engine
 from app.repositories.embeddings.tensorrt_common import (
+    MIN_SEQUENCE,
     StartupReport,
+    engine_profile,
     ensure_finite,
     pad_batch,
 )
@@ -35,7 +45,6 @@ from app.repositories.embeddings.tensorrt_model import (
     model_slug,
 )
 from app.repositories.embeddings.tensorrt_runtime import (
-    OptimizationProfile,
     cuda_context_handle,
     gpu_memory,
     probe_gpu,
@@ -43,9 +52,15 @@ from app.repositories.embeddings.tensorrt_runtime import (
 
 logger = logging.getLogger(__name__)
 
-PROFILE = OptimizationProfile(min_shape=(1, 2), opt_shape=(20, 336), max_shape=(64, 512))
-MAX_BATCH = PROFILE.max_shape[0]
-MIN_SEQUENCE = PROFILE.min_shape[1]
+TYPICAL_SHAPE = (20, 336)  # pairs by tokens the engine is tuned for (the batch is capped at the largest batch)
+
+
+# How the tokenizers library begins the bare ``Exception`` it raises when the query of a pair cannot
+# be cut enough because the memory alone fills the window ("Truncation error: Sequence to truncate
+# too short to respect the provided max_length"). It is the one failure the fallback below is for:
+# anything else (a document that is not a string raises a ``TypeError``) is a bug of the caller and
+# is never answered with a score.
+_TRUNCATION_REFUSAL = "Truncation error"
 
 
 class TensorRTRerankAdapter:
@@ -58,16 +73,19 @@ class TensorRTRerankAdapter:
         tf32: bool | None = None,
         model_dir: str | None = None,
         cache_dir: str | None = None,
+        max_batch: int | None = None,
     ) -> None:
         started = time.perf_counter()
         model = model or settings.RERANKING_MODEL
         self.workers = workers or settings.RERANKING_WORKERS
         self.tf32 = settings.RERANKING_TF32 if tf32 is None else tf32
+        self.max_batch = max_batch or settings.reranking_max_batch
         # Made before the engine, so that nothing which can fail stands between the engine and the ``try`` below.
         self._executor = ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix="tensorrt-rerank")
         gpu = probe_gpu()
         files = fetch_model(model, model_dir or settings.RERANKING_MODEL_DIR, "RERANKING_MODEL")
-        self._tokenizer, self._pad_id = load_tokenizer(files.tokenizer)
+        self._tokenizer, self._pad_id = load_tokenizer(files.tokenizer, truncation_strategy="only_first")
+        self._whole_pair_tokenizer, _ = load_tokenizer(files.tokenizer)  # cuts the longer side: for a memory over the window
         opened = open_engine(
             onnx_path=files.onnx,
             model_sha256=files.onnx_sha256,
@@ -75,7 +93,7 @@ class TensorRTRerankAdapter:
             cache_dir=Path(cache_dir or settings.RERANKING_ENGINE_CACHE_DIR),
             gpu=gpu,
             tf32=self.tf32,
-            profile=PROFILE,
+            profile=engine_profile(self.max_batch, typical=TYPICAL_SHAPE),
             contexts=self.workers,
         )
         self._engine = opened.engine
@@ -90,6 +108,7 @@ class TensorRTRerankAdapter:
                 gpu=gpu,
                 tf32=self.tf32,
                 workers=self.workers,
+                max_batch=self.max_batch,
                 cuda_context=cuda_context_handle(),
                 memory=gpu_memory(),
             )
@@ -98,6 +117,11 @@ class TensorRTRerankAdapter:
             # A refused start must not keep the engine and its device buffers in GPU memory; the error that refused it surfaces.
             self.close()
             raise
+
+    def tokens_read(self, query: str, documents: list[str]) -> list[int]:
+        """How many tokens of ``query`` each pair keeps: the window less the memory, since the
+        query side gives way."""
+        return [encoding.sequence_ids.count(0) for encoding in self._encode([(query, document) for document in documents])]
 
     async def rerank(self, query: str, documents: list[str]) -> list[tuple[int, float]]:
         """Score documents by relevance to query, best first."""
@@ -113,8 +137,8 @@ class TensorRTRerankAdapter:
     def score(self, query: str, documents: list[str]) -> list[float]:
         """The raw relevance logit of each document, in input order."""
         chunks = [
-            self._score_chunk(query, documents[start:start + MAX_BATCH])
-            for start in range(0, len(documents), MAX_BATCH)
+            self._score_chunk(query, documents[start:start + self.max_batch])
+            for start in range(0, len(documents), self.max_batch)
         ]
         scores = np.concatenate(chunks) if chunks else np.empty(0, dtype=np.float32)
         self._engine.verify()
@@ -122,10 +146,25 @@ class TensorRTRerankAdapter:
         return scores.tolist()
 
     def _score_chunk(self, query: str, documents: list[str]) -> np.ndarray:
-        encodings = self._tokenizer.encode_batch([(query, document) for document in documents])
+        encodings = self._encode([(query, document) for document in documents])
         features = pad_batch(encodings, self._pad_id, MIN_SEQUENCE)
         logits = self._engine.infer({name: features[name] for name in self._engine.input_names if name in features})
         return logits.reshape(len(encodings), -1)[:, 0].astype(np.float32)
+
+    def _encode(self, pairs: list[tuple[str, str]]) -> list[Encoding]:
+        """Each pair as token ids, the query side cut to fit and the memory side whole."""
+        try:
+            return self._tokenizer.encode_batch(pairs)
+        except Exception as exc:  # tokenizers raises a bare Exception, told apart by its text
+            if not str(exc).startswith(_TRUNCATION_REFUSAL):
+                raise
+            return [self._encode_pair(query, document) for query, document in pairs]
+
+    def _encode_pair(self, query: str, document: str) -> Encoding:
+        try:
+            return self._tokenizer.encode(query, document)
+        except Exception:  # noqa: BLE001 - only called once the batch was refused for truncation: the pairs are strings
+            return self._whole_pair_tokenizer.encode(query, document)  # a memory over the window: the old cut
 
     def unusable_reason(self) -> str:
         """Why this reranker can serve no more (an engine that met a sticky CUDA error), or an empty string."""

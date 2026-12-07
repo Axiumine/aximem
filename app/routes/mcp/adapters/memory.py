@@ -17,6 +17,7 @@ from app.models.memory_models import (
     Memory,
     MemoryCreate,
     MemoryCreateResponse,
+    MemoryDetail,
     MemoryQueryRequest,
     MemoryQueryResult,
     MemoryUpdate,
@@ -70,6 +71,7 @@ class MemoryToolAdapters:
         importance: int,
         ctx: Context,
         project: str | None = None,
+        key: str | None = None,
         # Provenance tracking fields
         source_repo: str | None = None,
         source_files: list[str] | None = None,
@@ -94,6 +96,7 @@ class MemoryToolAdapters:
             tags=tags,
             importance=importance,
             project=project,
+            key=key,
             source_repo=source_repo,
             source_files=source_files,
             source_url=source_url,
@@ -128,6 +131,8 @@ class MemoryToolAdapters:
             title=memory.title,
             linked_memory_ids=memory.linked_memory_ids,
             project=memory.project,
+            key=memory.key,
+            superseded_by=memory.superseded_by,
             similar_memories=similar_memories,
             obsolete_matches=obsolete_matches,
         )
@@ -385,7 +390,7 @@ class MemoryToolAdapters:
         memory_id: str | None = None,
         id: str | None = None,  # noqa: A002 - alias that tool callers send by name
         **kwargs: Any,
-    ) -> Memory:
+    ) -> MemoryDetail:
         """Adapter for get_memory tool"""
         reject_unknown_args("get_memory", kwargs)
         mid = resolve_memory_id("get_memory", memory_id, id)
@@ -393,8 +398,7 @@ class MemoryToolAdapters:
 
         tenant = await get_tenant_from_auth(ctx)
 
-        # the repository raises NotFoundError for a missing memory instead of returning None
-        memory = _as_memory(await self.memory_service.get_memory(user_id=tenant.id, memory_id=mid))
+        memory = await self.memory_service.get_memory_detail(user_id=tenant.id, memory_id=mid)
 
         logger.info(
             "MCP Tool - successfully retrieved memory",

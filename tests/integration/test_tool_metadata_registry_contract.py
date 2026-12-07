@@ -187,7 +187,7 @@ def test_registering_the_memory_tools_logs_how_many_were_registered(caplog):
 
 
 class _RecordingMemoryService:
-    async def get_memory(self, user_id, memory_id):
+    async def get_memory_detail(self, user_id, memory_id):
         return SimpleNamespace(id=memory_id, served_by="memory service")
 
 

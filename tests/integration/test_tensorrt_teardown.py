@@ -26,10 +26,10 @@ from app.config.settings import settings
 from app.exceptions import TensorRTError, TensorRTUnavailableError
 from app.repositories.embeddings import tensorrt_reranker, tensorrt_runtime
 from app.repositories.embeddings.tensorrt_cache import PLAN_NAME
-from app.repositories.embeddings.tensorrt_embedder import PROFILE as EMBEDDER_PROFILE
 from app.repositories.embeddings.tensorrt_embedder import TensorRTEmbeddingsAdapter
 from app.repositories.embeddings.tensorrt_reranker import TensorRTRerankAdapter
 from app.repositories.embeddings.tensorrt_runtime import TensorRTEngine, gpu_memory
+from tests.tensorrt_runtime_support import EMBEDDER_PROFILE
 
 # The memory the device and the process may differ by between two readings for reasons that are not ours (the desktop,
 # another process, allocator rounding). A slot of the embedder holds 50 MiB of output buffer and an engine hundreds, so
@@ -38,6 +38,7 @@ from app.repositories.embeddings.tensorrt_runtime import TensorRTEngine, gpu_mem
 TOLERANCE = 64 * 1024**2
 BUFFERS_PER_SLOT = 4  # input_ids, attention_mask, token_type_ids and the output
 OUT_OF_MEMORY = cudart.cudaError_t.cudaErrorMemoryAllocation
+EMBEDDER_BATCH = EMBEDDER_PROFILE.max_shape[0]  # the largest batch of the session embedder, whose plan these tests load
 ILLEGAL_ADDRESS = cudart.cudaError_t.cudaErrorIllegalAddress
 UNKNOWN = cudart.cudaError_t.cudaErrorUnknown
 
@@ -259,7 +260,7 @@ def test_a_release_that_fails_while_a_slot_is_made_does_not_replace_the_error_th
 def test_a_slot_whose_shape_is_refused_releases_nothing_it_never_made(embedder_plan, faulty):
     """The failure comes before any CUDA call of the slot: there is nothing to release and nothing is attempted."""
     cuda = faulty(error=OUT_OF_MEMORY)
-    oversized = tensorrt_runtime.OptimizationProfile(min_shape=(1, 2), opt_shape=(1, 2), max_shape=(65, 512))
+    oversized = tensorrt_runtime.OptimizationProfile(min_shape=(1, 2), opt_shape=(1, 2), max_shape=(EMBEDDER_BATCH + 1, 512))
 
     error = failure_of(lambda: TensorRTEngine(embedder_plan, oversized, contexts=2))
 

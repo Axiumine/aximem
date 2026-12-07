@@ -56,10 +56,10 @@ async def assert_stored_memories_unchanged(repo, user_id, originals):
 
 async def assert_search_finds_each_memory_by_its_own_text(repo, user_id, originals):
     for original in originals[:2]:
-        found = await repo.search_scored(
+        found = (await repo.search_scored(
             user_id=user_id, query=build_embedding_text(original), query_context="backup test", k=10,
             importance_threshold=None, project=None, exclude_ids=None,
-        )
+        )).results
         assert {item.id for item, _ in found} == {originals[0].id, originals[1].id}  # not the obsolete one
         best, score = found[0]
         assert best.id == original.id

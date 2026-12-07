@@ -218,10 +218,10 @@ async def test_an_import_embeds_each_memory_with_the_configured_provider(donor, 
     await empty(stack)
     await adapter.import_memories(write(tmp_path / "all.jsonl", lines))
 
-    found = await repo.search_scored(
+    found = (await repo.search_scored(
         user_id=user_id, query="Original content 1", query_context="archive test", k=3,
         importance_threshold=None, project=None, exclude_ids=None,
-    )
+    )).results
 
     assert originals[1].id in {memory.id for memory, _score in found}
 

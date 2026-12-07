@@ -29,6 +29,7 @@ from pydantic_settings import (
 )
 from pydantic_settings.exceptions import SettingsError
 
+from app.utils.token_window import MAX_QUERY_RESERVE
 from app.version import get_version
 
 # NOTE: We deliberately do NOT call dotenv.load_dotenv() here. It promotes a
@@ -59,6 +60,10 @@ LOG_FORMATS = ("console", "json")
 LOG_LEVELS = ("INFO", "DEBUG", "WARNING", "ERROR", "CRITICAL")
 # AUTH_MODE has no default choice: a blank value stays blank and the server refuses to start
 AUTH_MODES = ("none", "jwt", "introspection", "static")
+# The memory text fields a keyword leg can search. ``tags`` is left out: it already carries the
+# keyword index that filters need, and a payload field has one index. A choice is lower case, in
+# this order
+LEXICAL_SEARCH_FIELD_CHOICES = ("title", "content", "context", "keywords")
 _CHOICES = {
     "EMBEDDING_PROVIDER": EMBEDDING_PROVIDERS,
     "RERANKING_PROVIDER": RERANKING_PROVIDERS,
@@ -216,7 +221,7 @@ class Settings(BaseSettings):
 
     # Memory Configuration
     MEMORY_TITLE_MAX_LENGTH: int = 200      # Must be "easily titled" - scannable
-    MEMORY_CONTENT_MAX_LENGTH: int = 2000   # ~300-400 words - single concept
+    MEMORY_CONTENT_MAX_LENGTH: int = 2000   # first, cheap check; the token limit (MEMORY_QUERY_RESERVED_TOKENS) is the real one
     MEMORY_CONTEXT_MAX_LENGTH: int = 500    # Brief contextual description
     MEMORY_KEYWORDS_MAX_COUNT: int = 10     # For semantic clustering
     MEMORY_TAGS_MAX_COUNT: int = 10         # For categorization
@@ -228,6 +233,9 @@ class Settings(BaseSettings):
     MEMORY_QUERY_CONTEXT_MAX_LENGTH: int = Field(default=2000, ge=1)   # Characters of the reason given with a search
     MEMORY_OBSOLETE_REASON_MAX_LENGTH: int = Field(default=500, ge=1)  # Characters of the reason for marking obsolete
     MEMORY_LINKS_MAX_PER_REQUEST: int = Field(default=50, ge=1)        # Memories one link request may name
+    # Tokens of the 512-token window kept for the reranker's query when a memory is checked for
+    # size: a memory may have 512 - this - 3 tokens (445 by default), see app/utils/token_window.py
+    MEMORY_QUERY_RESERVED_TOKENS: int = Field(default=64, ge=0, le=MAX_QUERY_RESERVE)
     MEMORY_TOKEN_BUDGET: int = 8000         # token budget for retrieved memories (to protect context window)
     MEMORY_MAX_MEMORIES: int = 20           # maximum number of memories that can be retrieved from a query
     # Seconds the start-up waits for the tiktoken encoding of the token counter (its data is fetched on first use unless
@@ -253,6 +261,9 @@ class Settings(BaseSettings):
     EMBEDDING_DIMENSIONS: int = 384              # TensorRT checks it against the width the model returns at startup
     # Local TensorRT embeddings only.
     EMBEDDING_TF32: bool = False                 # True lets the engine use TF32 tensor cores (faster, not exact fp32)
+    # Largest batch the engine is built for, which sets the GPU memory it reserves; a longer list is
+    # embedded in chunks.
+    EMBEDDING_MAX_BATCH: int = Field(default=8, ge=1)
     EMBEDDING_MODEL_DIR: str = str(_default_data_dir / "models" / "embedder")  # model.onnx and tokenizer.json, fetched once
     EMBEDDING_ENGINE_CACHE_DIR: str = str(_default_data_dir / "models" / "tensorrt")  # built engines, one directory per fingerprint
     # Per-request timeout (seconds) for the remote providers (Azure | Google | OpenAI | Ollama | gateway).
@@ -300,9 +311,22 @@ class Settings(BaseSettings):
     # Local TensorRT only; HTTP concurrency is controlled by the remote server.
     RERANKING_WORKERS: int = Field(default=1, ge=1)  # Concurrent reranking jobs (one execution context each)
     RERANKING_TF32: bool = False                 # True lets the engine use TF32 tensor cores (faster, not exact fp32)
+    # Largest batch the engine is built for, which sets the GPU memory it reserves; None follows
+    # DENSE_SEARCH_CANDIDATES (see reranking_max_batch). More pairs than that are scored in chunks.
+    RERANKING_MAX_BATCH: int | None = Field(default=None, ge=1)
     RERANKING_MODEL_DIR: str = str(_default_data_dir / "models" / "reranker")  # model.onnx and tokenizer.json, fetched once
     RERANKING_ENGINE_CACHE_DIR: str = str(_default_data_dir / "models" / "tensorrt")  # built engines, one directory per fingerprint
-    DENSE_SEARCH_CANDIDATES: int = 20 # number of candidates to retrieve from the dense search
+    DENSE_SEARCH_CANDIDATES: int = 20 # number of candidates each leg of a search (dense, and each keyword field) retrieves
+    # Keyword leg: a full-text index with BM25 scoring (Qdrant 1.20) beside the dense leg, fused by
+    # reciprocal rank fusion. It finds exact tokens (#2335, db2, ADR-0042) that a dense embedding
+    # blurs. Off, search is dense plus the reranker.
+    LEXICAL_SEARCH_ENABLED: bool = True
+    # The memory fields that get a full-text index and a keyword leg: any of title, content,
+    # context, keywords
+    LEXICAL_SEARCH_FIELDS: list[str] = ["content"]
+    # How much the dense leg counts against each keyword leg in the fusion (Qdrant's RRF weights: a
+    # keyword leg counts 1)
+    LEXICAL_SEARCH_DENSE_WEIGHT: float = Field(default=2.0, gt=0, allow_inf_nan=False)
 
     @field_validator("QDRANT_URL")
     @classmethod
@@ -358,6 +382,18 @@ class Settings(BaseSettings):
         """The Qdrant node URLs, in the order configured."""
         return self.QDRANT_URL.split(",")
 
+    @property
+    def reranking_max_batch(self) -> int:
+        """The largest batch of the reranker engine: ``RERANKING_MAX_BATCH``, else one pass over
+        the dense candidates."""
+        return self.RERANKING_MAX_BATCH or max(1, self.DENSE_SEARCH_CANDIDATES)
+
+    @field_validator("RERANKING_MAX_BATCH", mode="before")
+    @classmethod
+    def _blank_reranking_max_batch_follows_the_candidates(cls, value: object) -> object:
+        # A blank line in a settings file means "not set", like the blank provider settings
+        return None if isinstance(value, str) and not value.strip() else value
+
     @field_validator("OBSOLETE_WARNING_THRESHOLD")
     @classmethod
     def _validate_obsolete_warning_threshold(cls, value: float) -> float:
@@ -370,6 +406,19 @@ class Settings(BaseSettings):
     def _validate_choice_setting(cls, value: str, info: ValidationInfo) -> str:
         field_name = _field_name(info)
         return canonical_choice(field_name, value, _CHOICES[field_name])
+
+    @field_validator("LEXICAL_SEARCH_FIELDS")
+    @classmethod
+    def _validate_lexical_search_fields(cls, value: list[str]) -> list[str]:
+        """The fields in lower case, each once, in the order given; at least one, all of them
+        fields a keyword leg can search."""
+        fields = list(dict.fromkeys(name.strip().lower() for name in value))
+        if not fields or any(name not in LEXICAL_SEARCH_FIELD_CHOICES for name in fields):
+            # Like canonical_choice, the message never repeats a configured value
+            raise ValueError(
+                "LEXICAL_SEARCH_FIELDS must name at least one of " + ", ".join(LEXICAL_SEARCH_FIELD_CHOICES) + " and nothing else",
+            )
+        return fields
 
     @field_validator("AUTH_MODE")
     @classmethod

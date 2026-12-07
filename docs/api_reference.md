@@ -199,7 +199,9 @@ List memories with pagination, sorting, and filtering.
 
 Get a single memory by ID.
 
-**Response:** Memory object (see above)
+**Response:** Memory object (see above), with `key` and two more fields for a living note: `history`, the versions saved under
+the memory's project and key (each with `id`, `title`, `created_at`, `is_obsolete` and `superseded_by`; oldest first, the 50 newest
+at most), and `history_total`, how many versions the key has in all. Both are empty (`[]` and `0`) for a memory without a key.
 
 **Errors:** `404` when the memory does not exist or belongs to another tenant. `409` when the replicas of a cluster kept holding different versions of the memory (it is being rewritten at that moment); repeat the request.
 
@@ -217,6 +219,7 @@ Create a new memory.
   "tags": ["tag1"],
   "importance": 7,
   "project": "billing",
+  "key": "billing-runbook",
   "source_repo": "owner/repo",
   "source_files": ["path/to/file.py"],
   "source_url": "https://example.com/source",
@@ -225,6 +228,14 @@ Create a new memory.
   "encoding_version": "1.0.0"
 }
 ```
+
+**Living note key (optional):** `key` names a note that is rewritten over time (trimmed, 1 to 200 characters; a blank or longer
+key returns `400`). Saving again with the same project and key stores the new memory as the live one and marks the earlier one
+obsolete (`superseded_by` names the new one); `GET /api/v1/memories/{id}` lists the versions. The key is kept apart per tenant and
+per project, a memory without a project has keys of its own, and `PUT` cannot change a key. Saves that arrive at the same moment
+never leave two live memories: the one with the later id is live and the other comes back with `superseded_by` set. If the
+step that retires the earlier versions cannot finish, the answer is `409` and names the memory that was stored; the next save under
+the key finishes it. See [tool_reference.md](tool_reference.md#living-notes-key).
 
 **Project scope (optional):** `project` is a free-form label, trimmed, 1 to 500 characters. The scope is
 created the first time it is used, and each tenant has its own scopes. A blank or longer label returns `400`.
@@ -254,10 +265,15 @@ blank `context`.
   "title": "Memory title",
   "linked_memory_ids": [],
   "project": "billing",
+  "key": "billing-runbook",
+  "superseded_by": null,
   "similar_memories": [],
   "obsolete_matches": []
 }
 ```
+
+`key` echoes the key (`null` without one). `superseded_by` is `null` unless a concurrent save under the same project and key with a
+later id replaced this memory at once.
 
 `linked_memory_ids` are the memories the new one was linked to automatically, and `similar_memories` summarises
 each of them (`id`, `title`, `keywords`, `tags`, `importance`, the two timestamps and `similarity`).
@@ -351,7 +367,8 @@ never exceed the server's `MEMORY_TOKEN_BUDGET`, which applies when the field is
   "scores": [{"memory_id": "3f2b8c1e-5d4a-4e7b-9c6a-1b2d3e4f5a6b", "similarity": 0.83, "rerank_score": 0.97}],
   "total_count": 10,
   "token_count": 1520,
-  "truncated": false
+  "truncated": false,
+  "query_cut": null
 }
 ```
 
@@ -360,6 +377,8 @@ entry per primary memory in the same order (`rerank_score` is `null` unless rera
 entry of `linked_memories` names the primary it hangs from in `link_source_id`. `total_count` counts the primary and the linked
 memories returned and `token_count` the tokens they use. `truncated` is `true` when memories were dropped because of the token
 budget or `MEMORY_MAX_MEMORIES`.
+
+`query_cut` is `null` unless the query was longer than the models read, so a short query carries none. It is not an error: the query is answered, and the object says how much of it each step read, counted in tokens of the embedder's tokenizer: `query_tokens` (the query itself), `embedder_read` (vector search reads at most 510), `reranker_read` (the fewest tokens of the query that the reranker read in any of its pairs: it keeps what each memory leaves of 512 tokens, at least 64 beside a memory at the 445-token limit, and cuts the reason `query_context` before it cuts the query; `null` when nothing was reranked or the reranker is a remote service), `keyword_read` (the words keyword search read: all of them, it has no window; `null` when it is off) and a plain `warning`, for example "Your query is 700 tokens: vector search read the first 510, the reranker at least the first 64 and keyword search all 700 words. Use a short query (under ~50 words) and put the reason in query_context." It has nothing to do with `truncated`, which is about results. A query is counted only when the embedder is the local TensorRT model.
 
 ### POST /api/v1/memories/{id}/links
 

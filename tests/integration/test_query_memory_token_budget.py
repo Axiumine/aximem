@@ -304,8 +304,11 @@ class TestLinkQuotaNotSpentOnPrimaries:
 
     @pytest.mark.asyncio
     async def test_linked_memory_claimed_by_earlier_primary_does_not_consume_next_quota(
-        self, test_memory_service, memory_repository,
+        self, test_memory_service, memory_repository, monkeypatch,
     ):
+        # The quotas are claimed in the order the search returns the primaries, and the two primaries are as good as equal
+        # for a keyword search (the same word once each), which would tie them in the fusion: the vector order decides here
+        monkeypatch.setattr(settings, "LEXICAL_SEARCH_ENABLED", False)
         user_id = uuid4()
         first = await memory_repository.create_memory(user_id, _memory("primary first", importance=9))
         second = await memory_repository.create_memory(user_id, _memory("primary second", importance=8))

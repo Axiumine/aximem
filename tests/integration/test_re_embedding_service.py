@@ -493,10 +493,7 @@ async def test_rebuild_targeted_stops_at_the_call_that_meets_a_cuda_error(shared
     import numpy as np
     from cuda.bindings import runtime as cudart
 
-    from app.repositories.embeddings.tensorrt_embedder import (
-        MAX_BATCH,
-        TensorRTEmbeddingsAdapter,
-    )
+    from app.repositories.embeddings.tensorrt_embedder import TensorRTEmbeddingsAdapter
     from tests.embedding_doubles import spy_on
 
     user_id, memories = await _seed(shared_repo, 3)
@@ -507,7 +504,7 @@ async def test_rebuild_targeted_stops_at_the_call_that_meets_a_cuda_error(shared
 
         def meets_a_cuda_error(arrays):
             cudart.cudaMemcpy(0, 0, 4, cudart.cudaMemcpyKind.cudaMemcpyHostToDevice)  # fails on the thread of the call
-            ids = np.ones((MAX_BATCH + 1, 16), dtype=np.int64)  # then the call itself fails, outside the profile
+            ids = np.ones((embedder.max_batch + 1, 16), dtype=np.int64)  # then the call itself fails, outside the profile
             return real_infer(dict.fromkeys(engine.input_names, ids))
 
         monkeypatch.setattr(engine, "infer", meets_a_cuda_error)

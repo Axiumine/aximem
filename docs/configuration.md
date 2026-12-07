@@ -149,8 +149,8 @@ A client must verify the certificate. The `aximem` CLI does (`--server https://a
 
 ## Qdrant Configuration
 
-Qdrant is the only datastore. It holds the memories, their links and their vectors. Aximem needs Qdrant 1.19.0 or
-newer (the tests pin `qdrant/qdrant:v1.19.2`) and checks the version of every node that answers at start. There is no SQL database
+Qdrant is the only datastore. It holds the memories, their links and their vectors. Aximem needs Qdrant 1.20.0 or
+newer (the tests pin `qdrant/qdrant:v1.20.3`) and checks the version of every node that answers at start. There is no SQL database
 and no migration: the collections are created at start, and a change of the stored layout is a re-embed or an
 export and import.
 
@@ -577,10 +577,22 @@ one later does not make memories that were stored under the old limit unreadable
 
 ### `MEMORY_CONTENT_MAX_LENGTH`
 - **Default**: `2000`
-- **Description**: Maximum characters for memory content (~300-400 words)
+- **Description**: Maximum characters for memory content, a first and cheap check
 - **Rationale**: Enforces single-concept atomic memories (Zettelkasten principle)
-- **Note**: For longer content, split it into several atomic memories and link them
+- **Note**: The real limit is in tokens (see `MEMORY_QUERY_RESERVED_TOKENS`): about 1,200 characters of technical text.
+  For longer content, split it into several atomic memories and link them
 - **Example**: `MEMORY_CONTENT_MAX_LENGTH=2000`
+
+### `MEMORY_QUERY_RESERVED_TOKENS`
+- **Default**: `64` (0 to 508)
+- **Description**: Tokens of the 512-token window of the embedder and the reranker that are kept for the reranker's query
+  when a memory is checked for size. A memory may have 512 minus this value minus 3 special tokens: 445 tokens by default
+- **Effect**: `create_memory` and `update_memory` refuse a memory over that count (the longer of the embedding text and the
+  reranker's text, counted with the embedder's tokenizer), naming the count and the limit. Raising the value shrinks the
+  memories that are accepted and keeps more of a long query in the reranker; it never makes the reranker cut a memory
+- **Applies to**: `EMBEDDING_PROVIDER=TensorRT` only (the server holds no tokenizer for a remote provider); see
+  [GPU models](gpu-models.md#the-size-of-a-memory)
+- **Example**: `MEMORY_QUERY_RESERVED_TOKENS=64`
 
 ### `MEMORY_CONTEXT_MAX_LENGTH`
 - **Default**: `500`
@@ -790,6 +802,13 @@ ENFORCE_ENV_OVERWRITE=true
 - **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. The default builds a strict fp32 engine (the TensorRT TF32 flag is cleared explicitly). fp16 and bf16 are not supported at all. Changing the value changes the engine fingerprint and rebuilds the engine on the next start
 - **Example**: `EMBEDDING_TF32=true`
 
+### `EMBEDDING_MAX_BATCH`
+- **Default**: `8`
+- **Values**: Positive integers
+- **Description**: The largest batch of texts the embedder engine is built for. An execution context reserves GPU memory for the largest shape in the engine, so this is the main lever on the GPU memory of the embedder
+- **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. A search or a save embeds one text per call and is not affected; `aximem import` and `aximem re-embed` embed longer lists in chunks of this size, so a lower value means more passes and a slower run, and a higher value the reverse at the cost of GPU memory. The sequence length stays at 512 tokens. The value is part of the engine fingerprint: changing it builds a new engine once (about 6 to 8 seconds) and never loads one built for another batch. See [Choosing the batch sizes](../README.md#choosing-the-batch-sizes)
+- **Example**: `EMBEDDING_MAX_BATCH=16`
+
 ### `EMBEDDING_MODEL_DIR`
 - **Default**: `models/embedder` in the platform user data directory (e.g., `~/.local/share/aximem/models/embedder`)
 - **Description**: Where the TensorRT embedder keeps the model files (`onnx/model.onnx`, `tokenizer.json`) and a `manifest.json` with their SHA-256, under a directory named after the repository (`BAAI--bge-small-en-v1.5`)
@@ -799,7 +818,7 @@ ENFORCE_ENV_OVERWRITE=true
 ### `EMBEDDING_ENGINE_CACHE_DIR`
 - **Default**: `models/tensorrt` in the platform user data directory (e.g., `~/.local/share/aximem/models/tensorrt`), the same default as `RERANKING_ENGINE_CACHE_DIR`
 - **Description**: Where the built embeddings engine is cached, one directory per fingerprint, inside a directory named after the model
-- **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. The fingerprint covers the model SHA-256, TensorRT version, GPU name, compute capability, driver major version, `EMBEDDING_TF32` and the optimization profile (batch 1 to 64, sequence 2 to 512); a change in any of them rebuilds the engine. The embedder and the reranker may share one cache directory because each engine has a directory of its own. See [GPU models](gpu-models.md#engine-cache)
+- **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. The fingerprint covers the model SHA-256, TensorRT version, GPU name, compute capability, driver major version, `EMBEDDING_TF32` and the optimization profile (batch 1 to `EMBEDDING_MAX_BATCH`, sequence 2 to 512); a change in any of them rebuilds the engine. The embedder and the reranker may share one cache directory because each engine has a directory of its own. See [GPU models](gpu-models.md#engine-cache)
 - **Example**: `EMBEDDING_ENGINE_CACHE_DIR=/var/lib/aximem/models/tensorrt`
 
 ### `EMBEDDING_REQUEST_TIMEOUT_SECONDS`
@@ -811,10 +830,31 @@ ENFORCE_ENV_OVERWRITE=true
 
 ### `DENSE_SEARCH_CANDIDATES`
 - **Default**: `20`
-- **Description**: Number of candidates to retrieve from dense (embedding) search before re-ranking
+- **Description**: Number of candidates each leg of a search (the dense leg, and each field of the keyword leg) retrieves before the fusion and the reranker
 - **Performance**: Higher values = better recall, slower queries
 - **Note**: A search for `k` results always fetches at least `k` candidates, so values below `k` never reduce the number of results. Reranking only reorders candidates when there are more of them than `k`
+- **GPU memory**: With the `TensorRT` reranker and no `RERANKING_MAX_BATCH`, this is also the largest batch the reranker engine is built for, so a higher value makes the engine reserve more GPU memory (and builds a new engine once)
 - **Example**: `DENSE_SEARCH_CANDIDATES=100`
+
+### `LEXICAL_SEARCH_ENABLED`
+- **Default**: `true`
+- **Description**: Whether `query_memory` runs a keyword leg beside the dense leg and fuses the two by reciprocal rank fusion before reranking
+- **Effect**: The keyword leg finds the exact tokens (`#2335`, `db2`, `ADR-0042`) that a dense embedding blurs. `false` goes back to the dense leg alone, with no change to the stored data (the full-text indexes are then no longer made at start, and existing ones are left as they are). Needs Qdrant 1.20.0 or newer, which is the minimum for every setting
+- **Note**: Automatic linking and the obsolete-memory warning always use the dense leg. See [Search](search.md)
+- **Example**: `LEXICAL_SEARCH_ENABLED=false`
+
+### `LEXICAL_SEARCH_FIELDS`
+- **Default**: `["content"]`
+- **Description**: The memory fields that get a full-text index (the `word` tokenizer, BM25 scoring) and a keyword leg; a JSON list of `title`, `content`, `context` and `keywords`. `tags` cannot be named: its payload index serves the filters, and a field has one index
+- **Note**: On a corpus of 684 agent notes the content alone did best; a leg on the title, or on the keywords, added noise (see the evaluation in the changelog)
+- **Effect**: Each field is one more leg in the fusion, with one more index that Qdrant keeps up to date on every write. A field added to the list gets its index on the live collection at the next start, built from the stored memories; a field taken off leaves its index in place. A start refuses an index that has no BM25 scoring or another tokenizer
+- **Example**: `LEXICAL_SEARCH_FIELDS=["content","title"]`
+
+### `LEXICAL_SEARCH_DENSE_WEIGHT`
+- **Default**: `2.0` (a number above 0)
+- **Description**: How much the dense leg counts against each keyword leg when Qdrant fuses them by reciprocal rank fusion (its `weights`; a keyword leg counts 1)
+- **Effect**: Higher keeps the memories the vector search ranks first nearer the top; lower lets an exact token outweigh them. Qdrant's weighted fusion saturates, so a large weight does not silence a keyword match
+- **Example**: `LEXICAL_SEARCH_DENSE_WEIGHT=1.0`
 
 ### Azure Embedding Provider Configuration
 
@@ -993,7 +1033,7 @@ A reply is checked before anything is stored: the number of vectors must equal t
 - **Default**: `1`
 - **Values**: Positive integers
 - **Description**: Maximum reranking jobs running concurrently on one local adapter. Each worker owns one TensorRT execution context and CUDA stream on the shared engine
-- **Note**: Only used when `RERANKING_PROVIDER=TensorRT`; does not limit HTTP requests. The embedder and one reranker worker together cost about 4.1 GiB of GPU memory per server process (one shared CUDA context) and every further worker about 1.8 GiB more, because an execution context reserves memory for the largest shape in the engine profile
+- **Note**: Only used when `RERANKING_PROVIDER=TensorRT`; does not limit HTTP requests. The embedder and one reranker worker together cost about 1.3 GiB of GPU memory per server process with the default largest batches (one shared CUDA context) and every further worker about 0.56 GiB more, because an execution context reserves memory for the largest shape in the engine profile, which `RERANKING_MAX_BATCH` sets (see [GPU models](gpu-models.md#gpu-memory))
 - **Example**: `RERANKING_WORKERS=2`
 
 The worker limit bounds active jobs, not the waiting queue. Cancelling a request cannot stop
@@ -1002,6 +1042,13 @@ Restart the service after changing it. Each server process has its own adapter, 
 so several server processes on one GPU multiply the memory use. HTTP reranking already uses
 asynchronous requests. Its processing capacity and rate limits are controlled by the remote
 service, not this local setting.
+
+#### `RERANKING_MAX_BATCH`
+- **Default**: not set, which follows [`DENSE_SEARCH_CANDIDATES`](#dense_search_candidates) (`20`)
+- **Values**: Positive integers; a blank value means not set
+- **Description**: The largest batch of (query, memory) pairs the reranker engine is built for. An execution context reserves GPU memory for the largest shape in the engine, so this is the main lever on the GPU memory of the reranker
+- **Note**: Only used when `RERANKING_PROVIDER=TensorRT`. Unset, it equals the candidate count, so a search is scored in one pass and raising `DENSE_SEARCH_CANDIDATES` never splits it into several. Below the candidate count every search takes several passes and gets slower; above it nothing is gained and GPU memory is spent. More pairs than the largest batch are scored in chunks of this size. The sequence length stays at 512 tokens. The value is part of the engine fingerprint: changing it (or the candidate count, when it follows it) builds a new engine once (about 6 to 8 seconds). See [Choosing the batch sizes](../README.md#choosing-the-batch-sizes)
+- **Example**: `RERANKING_MAX_BATCH=32`
 
 #### `RERANKING_TF32`
 - **Default**: `false`
@@ -1019,7 +1066,7 @@ service, not this local setting.
 #### `RERANKING_ENGINE_CACHE_DIR`
 - **Default**: `models/tensorrt` in the platform user data directory (e.g., `~/.local/share/aximem/models/tensorrt`)
 - **Description**: Where built TensorRT engines are cached, one directory per fingerprint
-- **Note**: Only used when `RERANKING_PROVIDER=TensorRT`. The fingerprint covers the model SHA-256, TensorRT version, GPU name, compute capability, driver major version, `RERANKING_TF32` and the optimization profile; a change in any of them rebuilds the engine, and directories of other fingerprints are removed and logged. See [GPU models](gpu-models.md#engine-cache)
+- **Note**: Only used when `RERANKING_PROVIDER=TensorRT`. The fingerprint covers the model SHA-256, TensorRT version, GPU name, compute capability, driver major version, `RERANKING_TF32` and the optimization profile (batch 1 to the largest batch, `RERANKING_MAX_BATCH`, sequence 2 to 512); a change in any of them rebuilds the engine, and directories of other fingerprints are removed and logged. See [GPU models](gpu-models.md#engine-cache)
 - **Example**: `RERANKING_ENGINE_CACHE_DIR=/var/lib/aximem/models/tensorrt`
 
 #### `RERANKING_URL`
@@ -1128,10 +1175,10 @@ DENSE_SEARCH_CANDIDATES=100
 ## Troubleshooting
 
 ### Qdrant Connection Issues
-- The server refuses to start with `Error: Qdrant at <url> cannot be reached or did not report its version` when no node answers: check `QDRANT_URL` and that the node runs. Qdrant answers its version request without a key, so a wrong or missing API key is found by the first real request and ends the start (and `re-embed`, `backup`, `export` and the other operator commands) with `Error: Qdrant refused the request (HTTP 401): check QDRANT_API_KEY` (HTTP 403 the same). The checks `serve` makes before it binds anything (the scope ceiling parses, the embedder and the reranker build, Qdrant answers and holds the layout the settings describe) all end as one `Error: <cause>` line with exit code 1, never as a traceback. A node that does not answer while another one does is logged (`A Qdrant node did not answer; going on with the others`) and skipped, so a cluster that lost a node still starts; every node that answers must still be version 1.19.0 or later
+- The server refuses to start with `Error: Qdrant at <url> cannot be reached or did not report its version` when no node answers: check `QDRANT_URL` and that the node runs. Qdrant answers its version request without a key, so a wrong or missing API key is found by the first real request and ends the start (and `re-embed`, `backup`, `export` and the other operator commands) with `Error: Qdrant refused the request (HTTP 401): check QDRANT_API_KEY` (HTTP 403 the same). The checks `serve` makes before it binds anything (the scope ceiling parses, the embedder and the reranker build, Qdrant answers and holds the layout the settings describe) all end as one `Error: <cause>` line with exit code 1, never as a traceback. A node that does not answer while another one does is logged (`A Qdrant node did not answer; going on with the others`) and skipped, so a cluster that lost a node still starts; every node that answers must still be version 1.20.0 or later
 - `The settings file <path> of an earlier version is not read any more, so its N setting(s) do not apply (...)` at start: `~/.config/forgetful/.env` or `docker/.env` exists and is no longer read; move the settings you still need into `~/.config/aximem/.env` (or the settings file of the working directory), under the names this version uses
 - `Settings of an earlier version are ignored (...)` at start: the environment or a dotenv file still names a setting of the SQL store, the OAuth providers, `DEFAULT_USER_*`, the FastEmbed and ONNX providers, a removed feature, or `FORGETFUL_SCOPES`, `FORGETFUL_SERVER` or `FORGETFUL_TOKEN`. Aximem reads none of them; the warning names each one and what replaces it (an old `FORGETFUL_SCOPES` without `AXIMEM_SCOPES` stops the start instead, see above). Data held in a SQL database is not read or migrated
-- `Qdrant <version> at <url> is too old: version 1.19.0 or later is required`: upgrade the node
+- `Qdrant <version> at <url> is too old: version 1.20.0 or later is required`: upgrade the node
 - `Qdrant collection <name> does not match the settings`: the shard, replica or vector layout of the existing collection differs from `QDRANT_*` or `EMBEDDING_DIMENSIONS`; see above
 - A `409` on an update means another writer changed the memory in the same moment, or that the replicas of a cluster kept holding different versions of it; read it again and repeat the change (a `409` that says the outcome cannot be told means the change may have been applied: read the memory before repeating it)
 

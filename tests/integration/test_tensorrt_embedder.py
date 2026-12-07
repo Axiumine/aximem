@@ -22,13 +22,13 @@ from app.config.settings import Settings, settings
 from app.exceptions import TensorRTError, TensorRTStartupError
 from app.repositories.embeddings import tensorrt_embedder as tensorrt_embedder_module
 from app.repositories.embeddings import tensorrt_model
-from app.repositories.embeddings.tensorrt_common import ensure_finite
+from app.repositories.embeddings.tensorrt_common import engine_profile, ensure_finite
 from app.repositories.embeddings.tensorrt_embedder import (
-    MAX_BATCH,
-    PROFILE,
+    TYPICAL_SHAPE,
     TensorRTEmbeddingsAdapter,
 )
 from app.repositories.embeddings.tensorrt_runtime import (
+    OptimizationProfile,
     cuda_context_handle,
     gpu_memory,
     process_gpu_bytes,
@@ -36,6 +36,7 @@ from app.repositories.embeddings.tensorrt_runtime import (
 
 WIDTH = 384
 TOLERANCE = 1e-5
+MAX_BATCH = 8  # the default largest batch of the engine, which is the one of the session embedder
 
 # The first six components of the vector of each text.
 GOLDEN = [
@@ -156,6 +157,16 @@ def test_a_text_longer_than_512_tokens_is_truncated(tensorrt_embedder):
     assert also_truncated == pytest.approx(truncated, abs=1e-6)  # everything past 512 tokens is ignored
 
 
+def test_the_tokens_of_a_text_are_counted_in_full_without_the_special_tokens(tensorrt_embedder):
+    long_text = "database caching " * 600
+
+    counts = tensorrt_embedder.count_tokens([long_text, "", "db", "#2335 on db2"])
+
+    assert counts == [1800, 0, 1, 6]  # more than the 512 the model reads; "#2335 on db2" is "#", "233", "##5", "on", "db", "##2"
+    assert tensorrt_embedder.count_tokens([]) == []
+    assert len(tensorrt_embedder._tokenizer.encode(long_text).ids) == 512  # the engine's own tokenizer still cuts
+
+
 def test_the_shortest_possible_text_is_padded_into_the_profile(tensorrt_embedder):
     [vector] = tensorrt_embedder.embed(["."])
 
@@ -214,7 +225,7 @@ async def test_concurrent_calls_keep_their_results_apart(tensorrt_embedder):
 
 @pytest.mark.parametrize("cancel_index", [0, 3], ids=["running", "queued"])
 async def test_a_cancelled_call_does_not_block_later_jobs(tensorrt_embedder, cancel_index):
-    texts = [f"memory {index} about the topic {index % 5}" for index in range(MAX_BATCH)]
+    texts = [f"memory {index} about the topic {index % 5}" for index in range(4 * MAX_BATCH)]  # four passes a job
     expected = await tensorrt_embedder.generate_embeddings(texts)
     tasks = [asyncio.create_task(tensorrt_embedder.generate_embeddings(texts)) for _ in range(5)]
     await asyncio.sleep(0)
@@ -254,11 +265,19 @@ async def test_embedding_works_on_a_fresh_loop_in_a_plain_thread(tensorrt_embedd
     assert len(vector) == WIDTH
 
 
-def test_the_engine_is_built_for_batches_of_64_and_sequences_to_512():
-    assert PROFILE.min_shape == (1, 2)
-    assert PROFILE.opt_shape[0] == 16
-    assert PROFILE.max_shape == (64, 512)
-    assert MAX_BATCH == 64
+def test_the_session_embedder_is_built_for_batches_of_8_by_default(tensorrt_embedder):
+    assert tensorrt_embedder.max_batch == MAX_BATCH == Settings(_env_file=None).EMBEDDING_MAX_BATCH
+    assert tensorrt_embedder.startup.max_batch == MAX_BATCH
+
+
+@pytest.mark.parametrize(("max_batch", "profile"), [
+    (8, OptimizationProfile((1, 2), (8, 128), (8, 512))),
+    (1, OptimizationProfile((1, 2), (1, 128), (1, 512))),
+    (16, OptimizationProfile((1, 2), (16, 128), (16, 512))),
+    (64, OptimizationProfile((1, 2), (16, 128), (64, 512))),  # the profile before the batch was a setting
+], ids=["default", "one", "sixteen", "sixty-four"])
+def test_the_engine_is_built_for_batches_up_to_the_setting_and_sequences_to_512(max_batch, profile):
+    assert engine_profile(max_batch, typical=TYPICAL_SHAPE) == profile
 
 
 def test_non_finite_embeddings_are_refused():
@@ -309,7 +328,9 @@ def test_both_engines_are_counted_in_the_gpu_memory_of_the_process(tensorrt_embe
     memory = gpu_memory()
 
     assert memory.process_bytes is not None
-    assert memory.process_bytes > 3 * 1024**3  # two engines with a full execution context each
+    # The CUDA context is 0.22 GiB and the embedder alone brings the process to 0.58 GiB (largest batch 8), so more than
+    # 1 GiB takes the engine of the reranker as well (the pair holds 1.26 GiB with the default largest batches).
+    assert memory.process_bytes > 1024**3
     assert memory.process_bytes <= memory.used_bytes <= memory.total_bytes
     assert f"this process holds {memory.process_bytes / 1024**3:.2f} GiB" in memory.describe()
 
@@ -435,6 +456,22 @@ def test_tf32_and_directories_are_read_from_the_environment(monkeypatch, tmp_pat
     assert str(tmp_path / "models") == configured.EMBEDDING_MODEL_DIR
     assert str(tmp_path / "engines") == configured.EMBEDDING_ENGINE_CACHE_DIR
     assert configured.EMBEDDING_MODEL == "Xenova/bge-small-en-v1.5"
+
+
+def test_the_largest_batch_defaults_to_8_and_is_read_from_the_environment(monkeypatch):
+    monkeypatch.delenv("EMBEDDING_MAX_BATCH", raising=False)
+    assert Settings(_env_file=None).EMBEDDING_MAX_BATCH == 8
+
+    monkeypatch.setenv("EMBEDDING_MAX_BATCH", "32")
+    assert Settings(_env_file=None).EMBEDDING_MAX_BATCH == 32
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "1.5", "many", ""])
+def test_the_largest_embedding_batch_must_be_a_positive_integer(monkeypatch, value):
+    monkeypatch.setenv("EMBEDDING_MAX_BATCH", value)
+
+    with pytest.raises(ValidationError, match="EMBEDDING_MAX_BATCH"):
+        Settings(_env_file=None)
 
 
 def test_an_unknown_provider_still_fails_startup(monkeypatch):

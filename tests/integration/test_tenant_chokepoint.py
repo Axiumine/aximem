@@ -107,11 +107,29 @@ def _count_violations(call: Call, tenant: UUID) -> list[str]:
     return [] if carries_tenant(call.kwargs.get("count_filter"), tenant) else ["count without the tenant condition"]
 
 
+def _leg_violations(legs: list[qm.Prefetch], tenant: UUID) -> list[str]:
+    """What, among the legs of a fused search, lets the tenant read a point it does not own or weigh a term by another's text."""
+    found = [] if legs else ["fused query_points without legs"]
+    for leg in legs:
+        if not carries_tenant(leg.filter, tenant):
+            found.append("prefetch without the tenant condition")
+        if not isinstance(leg.query, list | qm.TextQuery):
+            found.append("prefetch by point id instead of by vector or by text")
+        if isinstance(leg.query, qm.TextQuery):
+            idf = leg.params.idf if leg.params is not None else None
+            if not (isinstance(idf, qm.IdfCorpusParams) and carries_tenant(idf.corpus, tenant)):
+                found.append("text prefetch whose term statistics are not the tenant's")
+    return found
+
+
 def _query_violations(call: Call, tenant: UUID) -> list[str]:
     found = []
     if not carries_tenant(call.kwargs.get("query_filter"), tenant):
         found.append("query_points without the tenant condition")
-    if not isinstance(call.kwargs.get("query"), list):
+    query = call.kwargs.get("query")
+    if isinstance(query, qm.RrfQuery):  # a search fused from legs, each of which must carry the tenant
+        found += _leg_violations(list(call.kwargs.get("prefetch") or []), tenant)
+    elif not isinstance(query, list):
         found.append("query_points by point id instead of by vector")
     return found
 
@@ -192,10 +210,14 @@ class World:
     vector: list[float]
 
 
-def _create(title: str, project: str | None = None) -> MemoryCreate:
+# The key of the other tenant's note in project "p": the scenarios save under it too, and must not touch that note
+SHARED_KEY = "shared-note"
+
+
+def _create(title: str, project: str | None = None, key: str | None = None) -> MemoryCreate:
     return MemoryCreate(
         title=title, content=f"Content of {title}", context="chokepoint test", keywords=["k"], tags=["t"],
-        importance=6, project=project,
+        importance=6, project=project, key=key,
     )
 
 
@@ -219,10 +241,22 @@ async def tenant_scenarios(world: World) -> dict[str, Any]:
     repo, me = world.repo, world.me
     first, second, third = (memory.id for memory in world.mine)
     foreign = world.theirs[0].id
+
+    async def create_memories() -> None:
+        """A plain memory, then two saves under the key and project of the other tenant's note: the second settles the first."""
+        await repo.create_memory(me, _create("Fresh", "p"))
+        await repo.create_memory(me, _create("Noted", "p", key=SHARED_KEY))
+        await repo.create_memory(me, _create("Noted again", "p", key=SHARED_KEY))
+
+    async def read_history() -> None:
+        noted = await repo.create_memory(me, _create("History", "p", key="my-own-key"))
+        await repo.key_history(me, noted)
+
     return {
         "search": lambda: repo.search(me, "alpha", "ctx", 5, None, "p", None),
         "search_scored": lambda: repo.search_scored(me, "alpha", "ctx", 5, 3, None, [foreign]),
-        "create_memory": lambda: repo.create_memory(me, _create("Fresh", "p")),
+        "create_memory": create_memories,
+        "key_history": read_history,
         "create_links_batch": lambda: repo.create_links_batch(me, first, [third, foreign]),
         "get_memory_by_id": each_of(
             lambda: repo.get_memory_by_id(me, foreign), lambda: repo.get_memory_by_id(me, first),
@@ -320,7 +354,10 @@ async def world(isolated_stack, tensorrt_embedder, monkeypatch):
     repo = isolated_stack.memory_repository(tensorrt_embedder)
     me, other = uuid4(), uuid4()
     mine = [await repo.create_memory(me, _create(f"Alpha {name}", "p")) for name in ("one", "two", "three")]
-    theirs = [await repo.create_memory(other, _create(f"Alpha theirs {n}", "p")) for n in range(2)]
+    theirs = [
+        await repo.create_memory(other, _create(f"Alpha theirs {n}", "p", key=SHARED_KEY if n == 0 else None))
+        for n in range(2)
+    ]
     await repo.create_links_batch(me, mine[0].id, [mine[1].id])
     await repo.create_links_batch(other, theirs[0].id, [theirs[1].id])
     await repo.mark_obsolete(me, mine[2].id, "superseded", mine[0].id)
@@ -469,10 +506,48 @@ def _tenant(tenant: UUID) -> qm.Condition:
             "delete without a tenant-filtered selector",
         ),
         (Call("retrieve", ("c",), {"ids": [str(uuid4())]}), "unclassified client call retrieve"),
+        (
+            Call("query_points", ("c",), {"query": qm.RrfQuery(rrf=qm.Rrf()), "query_filter": None, "prefetch": []}),
+            "fused query_points without legs",
+        ),
+        (
+            Call("query_points", ("c",), {
+                "query": qm.RrfQuery(rrf=qm.Rrf()), "query_filter": None, "prefetch": [qm.Prefetch(query=[0.1], limit=1)],
+            }),
+            "prefetch without the tenant condition",
+        ),
+        (
+            Call("query_points", ("c",), {
+                "query": qm.RrfQuery(rrf=qm.Rrf()), "query_filter": None,
+                "prefetch": [qm.Prefetch(query=str(uuid4()), limit=1)],
+            }),
+            "prefetch by point id instead of by vector or by text",
+        ),
     ],
 )
 def test_the_detector_reports_each_way_around_the_tenant_condition(call, expected):
     assert expected in tenant_violations([call], uuid4())
+
+
+def test_the_detector_reports_a_text_leg_whose_term_statistics_are_not_the_tenants():
+    tenant = uuid4()
+    mine = _filter(_tenant(tenant))
+    without = qm.Prefetch(query=qm.TextQuery(text="x"), filter=mine, limit=1)
+    foreign = qm.Prefetch(
+        query=qm.TextQuery(text="x"), filter=mine, limit=1,
+        params=qm.SearchParams(idf=qm.IdfCorpusParams(corpus=_filter(_tenant(uuid4())))),
+    )
+    own = qm.Prefetch(
+        query=qm.TextQuery(text="x"), filter=mine, limit=1, params=qm.SearchParams(idf=qm.IdfCorpusParams(corpus=mine)),
+    )
+
+    def fused(*legs: qm.Prefetch) -> Call:
+        return Call("query_points", ("c",), {"query": qm.RrfQuery(rrf=qm.Rrf()), "query_filter": mine, "prefetch": list(legs)})
+
+    expected = "text prefetch whose term statistics are not the tenant's"
+    assert expected in tenant_violations([fused(without)], tenant)
+    assert expected in tenant_violations([fused(foreign)], tenant)
+    assert tenant_violations([fused(own, qm.Prefetch(query=[0.1], filter=mine, limit=1))], tenant) == []
 
 
 def test_a_tenant_condition_in_a_should_does_not_count():

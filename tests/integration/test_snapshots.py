@@ -111,9 +111,11 @@ def test_only_credentials_are_masked_in_the_settings_snapshot():
     }
 
 
-def _index_name(spec: qm.KeywordIndexParams | qm.PayloadSchemaType) -> str:
+def _index_name(spec: qm.KeywordIndexParams | qm.TextIndexParams | qm.PayloadSchemaType) -> str:
     if isinstance(spec, qm.KeywordIndexParams):
         return f"{spec.type.value} (tenant index)" if spec.is_tenant else spec.type.value
+    if isinstance(spec, qm.TextIndexParams):
+        return f"{spec.type.value} ({spec.tokenizer.value} tokenizer, {spec.scoring.type.value} scoring)"
     return spec.value
 
 
@@ -125,7 +127,7 @@ def test_qdrant_collection_layout(json_snapshot):
         "links collection": names.links,
         "memory vectors": {"distance": "Cosine", "size": "<EMBEDDING_DIMENSIONS>"},
         "link vectors": {"distance": "Dot", "size": len(schema.LINK_VECTOR), "hnsw m": 0},
-        "memory indexes": {field: _index_name(spec) for field, spec in sorted(schema.MEMORY_INDEXES.items())},
+        "memory indexes": {field: _index_name(spec) for field, spec in sorted(schema.memory_indexes().items())},
         "link indexes": {field: _index_name(spec) for field, spec in sorted(schema.LINK_INDEXES.items())},
     }
     assert layout == json_snapshot

@@ -15,6 +15,9 @@ The ways to run without the GPU are explicit choices: another embeddings provide
 remote rerank service) or `RERANKING_ENABLED=false` (no reranking). Nothing switches to them by
 itself.
 
+The keyword leg of a search (see [Search](search.md)) is plain text processing inside Qdrant: it has no weights, no model
+and no GPU, so the rule above, which is about the two ML models, is not touched by it.
+
 Both models run in one process on one CUDA context, so the GPU memory of the pair is the number to
 plan with (see [GPU memory](#gpu-memory)).
 
@@ -61,15 +64,19 @@ tolerances to make a bump pass.
 define it:
 
 1. The tokenizer (`tokenizer.json` of the model, run by the `tokenizers` library) adds `[CLS]` and
-   `[SEP]` and truncates to 512 tokens. Text beyond 512 tokens is cut off, not rejected.
+   `[SEP]` and truncates to 512 tokens. Text beyond 512 tokens is cut off, not rejected by the engine; the server
+   never lets a memory get that far (see "The size of a memory" below).
 2. A batch is padded to its longest text (never to fewer than 2 tokens), and the padding is masked.
 3. The hidden state at `[CLS]` is the embedding (CLS pooling).
 4. The vector is scaled to length 1 (L2 normalisation), so the dot product of two vectors is their
    cosine similarity.
 
-The engine is built for batches of 1 to 64 texts and sequences of 2 to 512 tokens (optimum 16 by
-128). `generate_embeddings` embeds a list in chunks of at most 64 texts, so a re-embedding batch of
-any size works; empty or non-string texts are refused with an error that names the position.
+The engine is built for batches of 1 to `EMBEDDING_MAX_BATCH` texts (default 8) and sequences of 2
+to 512 tokens (optimum 16 by 128, or the largest batch when that is smaller). `generate_embeddings`
+embeds a list in chunks of at most `EMBEDDING_MAX_BATCH` texts, so a re-embedding batch of any size
+works; empty or non-string texts are refused with an error that names the position. A search or a
+save embeds one text per call, so only `aximem import` and `aximem re-embed` feel the batch size (see
+[Choosing the batch sizes](#choosing-the-batch-sizes)).
 There is one execution context, so calls run one at a time on one worker thread and never block the
 event loop. Every TensorRT call is checked, and a vector with a non-finite value is an error, not a
 stored memory.
@@ -87,14 +94,46 @@ the width of the vector with the setting. A mismatch refuses to start with the c
 and releases the engine again. Memories that are already stored need `aximem --re-embed` after a
 model or width change ([embedding migration](embedding_migration.md)).
 
+### The size of a memory
+
+Both models read at most 512 tokens (`MAX_SEQUENCE` in `tensorrt_model.py`, which is `MODEL_WINDOW` in
+`app/utils/token_window.py`) and drop the rest. Technical notes run at about 3 characters per token, so the
+character limits alone do not keep a memory inside the window. `create_memory` and `update_memory` therefore count the
+memory with the embedder's own tokenizer (`TensorRTEmbeddingsAdapter.count_tokens`, a copy of the tokenizer that does not
+truncate) and refuse one that is too long:
+
+| Quantity | Value |
+|---|---|
+| Window both models read | 512 tokens |
+| Special tokens of the pair the reranker reads (`[CLS]` query `[SEP]` memory `[SEP]`) | 3 |
+| Tokens reserved for the reranker's query (`MEMORY_QUERY_RESERVED_TOKENS`) | 64 by default |
+| **Memory limit** = 512 - reserved - 3 | **445 tokens** by default |
+
+The count is the longer of two texts: the embedding text (`build_embedding_text`: title, content, context, keywords and
+tags) and the reranker's text (`build_memory_text`: the same fields with a label before each, about 11 to 20 tokens
+more). The reranker's text is nearly always the longer, so it decides. The refusal is a `MemoryTooLongError`
+("N tokens, the limit is M, split it into linked memories"): nothing is embedded or stored. An edit that leaves the text
+alone is not refused, so a memory stored before the limit existed can still be edited. A remote embeddings provider has no
+tokenizer on the server, so only the character limits apply when `EMBEDDING_PROVIDER` is not `TensorRT`.
+
+This rule is about the two ML models. The tokenizer has no weights and runs no inference, so counting tokens does not
+bring a CPU model path back.
+
 ## The reranker
 
 `RERANKING_PROVIDER=TensorRT` runs the cross-encoder `RERANKING_MODEL` the same way: the
 tokenizer encodes the query and the document as a pair, a batch is padded to its longest pair, the
-engine returns one logit per pair, and the logits are the scores. A search scores up to 64
-documents per engine call; more candidates (`DENSE_SEARCH_CANDIDATES` above 64) are scored in
-chunks. `RERANKING_WORKERS` sets how many execution contexts (and worker threads) serve
-concurrent searches.
+engine returns one logit per pair, and the logits are the scores. The engine is built for batches of
+1 to `RERANKING_MAX_BATCH` pairs, which follows `DENSE_SEARCH_CANDIDATES` (default 20) unless it is
+set, so a search is scored in one engine call; more pairs than that are scored in chunks.
+`RERANKING_WORKERS` sets how many execution contexts (and worker threads) serve concurrent
+searches.
+
+A pair that does not fit in 512 tokens is shortened on the query side only (the tokenizer's `only_first`
+truncation): the query is cut at its end, and the memory is read whole. The query keeps at least the room reserved by
+`MEMORY_QUERY_RESERVED_TOKENS` (64 tokens) beside a memory at the limit, and more beside a shorter memory. A memory of
+more than 508 tokens, which only exists when it was stored before the size limit (or with another embedder), leaves no room
+for even one query token; such a pair is cut the way it always was, the longer side first, so a search never fails on it.
 
 ## Precision
 
@@ -124,7 +163,7 @@ fingerprint. The fingerprint is made of:
 - the GPU name and its compute capability
 - the major version of the NVIDIA driver
 - the TF32 setting of the model
-- the optimization profile (batch 1 to 64, sequence length 2 to 512)
+- the optimization profile (batch 1 to the largest batch, `EMBEDDING_MAX_BATCH` or `RERANKING_MAX_BATCH`, sequence length 2 to 512)
 
 Any change rebuilds the engine at the next start. The startup log names the cause, for example
 `Building the TensorRT engine (fingerprint changed: tensorrt (11.3.0.1 -> 11.4.0.106))`,
@@ -142,8 +181,8 @@ a lock file in the cache directory, so an engine is built once.
 Every start logs one line per model with the warm-up result:
 
 ```
-TensorRT 11.4.0.106 embedder ready in 0.42s: engine cache hit; NVIDIA RTX PRO 4000 Blackwell (24 GiB), compute capability 12.0, driver 615.71.09; strict fp32; 1 worker(s); /.../models/tensorrt/3f9a...
-TensorRT 11.4.0.106 reranker ready in 0.31s: engine cache hit; NVIDIA RTX PRO 4000 Blackwell (24 GiB), compute capability 12.0, driver 615.71.09; strict fp32; 1 worker(s); /.../models/tensorrt/8c21...
+TensorRT 11.4.0.106 embedder ready in 0.42s: engine cache hit; NVIDIA RTX PRO 4000 Blackwell (24 GiB), compute capability 12.0, driver 615.71.09; strict fp32; 1 worker(s); batches of up to 8; /.../models/tensorrt/3f9a...
+TensorRT 11.4.0.106 reranker ready in 0.31s: engine cache hit; NVIDIA RTX PRO 4000 Blackwell (24 GiB), compute capability 12.0, driver 615.71.09; strict fp32; 1 worker(s); batches of up to 20; /.../models/tensorrt/8c21...
 ```
 
 The warm-up embeds one text (and scores one query and document pair), so a server that reports
@@ -151,26 +190,79 @@ ready has already run both engines on the GPU.
 
 ## GPU memory
 
+The largest batch of each engine is a setting: `EMBEDDING_MAX_BATCH` (default 8) and `RERANKING_MAX_BATCH`
+(default: the value of `DENSE_SEARCH_CANDIDATES`, 20). An execution context reserves the activation memory of
+the largest shape in the profile of its engine, so the largest batch is the main lever on GPU memory; the
+sequence length stays at 512 tokens.
+
 | Configuration | GPU memory |
 |---|---|
-| Embedder alone, in one server process | about 2.2 GiB |
-| Embedder and reranker (`RERANKING_WORKERS=1`), one CUDA context | about 4.1 GiB |
-| Each further reranker worker | about 1.8 GiB more |
-| After the adapters are closed | about 0.2 GiB (CUDA context) |
+| Embedder alone, in one server process (largest batch 8) | 0.58 GiB |
+| Embedder and reranker (defaults: largest batches 8 and 20, `RERANKING_WORKERS=1`), one CUDA context | 1.26 GiB |
+| Each further reranker worker (largest batch 20) | 0.56 GiB more |
+| After the adapters are closed | 0.22 GiB (CUDA context) |
+| Before the largest batch was a setting (both 64): embedder alone, the pair, each further reranker worker | 2.18 GiB, 4.09 GiB, 1.79 GiB more |
 
-An execution context reserves the activation memory of the largest shape in the profile, which is
-why an engine costs about 1.8 to 2 GiB. The embedder and the reranker share the CUDA context of the
-process, so the context itself is paid once. After both are loaded the server logs the figures of
-the pair:
+The embedder and the reranker share the CUDA context of the process (0.22 GiB), so the context is paid once. After
+both are loaded the server logs the figures of the pair:
 
 ```
-GPU memory with the embedder and reranker loaded: this process holds 4.09 GiB; the device has 4.30 of 24 GiB in use; one CUDA context (0x...) shared by the embedder and the reranker
+GPU memory with the embedder and reranker loaded: this process holds 1.26 GiB; the device has 1.47 of 24 GiB in use; one CUDA context (0x...) shared by the embedder and the reranker
 ```
 
 If the two adapters ever report different CUDA contexts the server logs a warning instead. Every
-server process loads its own engines, so size `RERANKING_WORKERS` and the number of processes
+server process loads its own engines, so size `RERANKING_WORKERS`, the largest batches and the number of processes
 against the free memory of the GPU. The test suite checks this before it runs (see
 [Contributors](contributors.md)).
+
+### Choosing the batch sizes
+
+The README has the short version ([Choosing the batch sizes](../README.md#choosing-the-batch-sizes)); this is the
+whole matrix. Search and saving run one query plus the 20 candidates of a search, or one new memory, per call, so they
+need a largest batch of 1 and 20. Only `aximem import` and `aximem re-embed` send larger lists (in chunks of the
+largest batch), and a changed value builds a new engine once, in 6 to 8 seconds, because the profile is part of the
+engine fingerprint (see [Engine cache](#engine-cache)).
+
+Measured on 2026-12-06 on an NVIDIA RTX PRO 4000 Blackwell (24 GiB, compute capability 12.0), driver 620.70.10 (CUDA 13.5),
+TensorRT 11.4.0.106, strict fp32, one execution context per engine. The GPU memory is what the process holds with only that
+engine loaded (NVML, the 0.22 GiB CUDA context included), each configuration in a process of its own, read after the timed
+runs. Another process used the card in short bursts, so a time is the fastest of the runs on a card that was nearly idle (under 25 % utilisation) when the run
+began (two runs of the embedder, three of the reranker), not an average.
+
+| Embedder largest batch | GPU memory | Time to embed 1,000 memories (about 360 tokens each) | One text per call |
+|---|---|---|---|
+| 1 | 0.38 GiB | 2.76 s | 2.7 ms |
+| 8 (default) | 0.58 GiB | 2.30 s | 3.2 ms |
+| 16 | 0.81 GiB | 2.46 s | 3.0 ms |
+| 32 | 1.26 GiB | 2.71 s | 2.9 ms |
+| 64 (before this change) | 2.18 GiB | 2.92 s | 3.0 ms |
+
+| Reranker largest batch | GPU memory | One search, 20 candidates (about 380 tokens a pair) |
+|---|---|---|
+| 10 | 0.63 GiB | 48.3 ms (2 passes) |
+| 20 (default) | 0.91 GiB | 54.6 ms |
+| 32 | 1.24 GiB | 53.6 ms |
+| 64 (before this change) | 2.13 GiB | 54.5 ms |
+
+| Embedder and reranker in one process | Largest batches | Reranker workers | GPU memory |
+|---|---|---|---|
+| Defaults | 8 and 20 | 1 | 1.26 GiB |
+| Defaults | 8 and 20 | 2 | 1.82 GiB |
+| Before this change | 64 and 64 | 1 | 4.09 GiB |
+| Before this change | 64 and 64 | 2 | 5.88 GiB |
+
+How to read them:
+
+- Memory grows with the batch and not with the time: from 8 to 64 the embedder holds 3.8 times the memory and embeds
+  1,000 memories 27 % slower, and a batch of 1 costs 20 % more time than 8 for 1,000 memories. Calls of one text take about
+  3 ms at every size.
+- The reranker takes 55 ms for a search of 20 candidates at 20, 32 and 64. At 10 the same search is two passes and took 48 ms,
+  so a batch below the candidate count saved memory here and no time. A batch above the candidate count only costs memory.
+- The texts are windows of the project's own documentation of about 360 tokens (the size of a memory), the query of the
+  reranker is a sentence of 14 tokens, and the time includes the tokenizer and the copies to and from the GPU.
+- Results do not depend on the batch: the vectors of engines with a largest batch of 1, 8, 16, 32 and 64 differ by at most
+  2e-7 per component, and the rerank scores of 10, 20, 32 and 64 by at most 3e-6, in the same order
+  (`tests/integration/test_tensorrt_batch_sizes.py` compares them within the tolerances of the golden tests).
 
 ## Model files and offline hosts
 

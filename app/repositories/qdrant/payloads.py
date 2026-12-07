@@ -56,6 +56,7 @@ def memory_payload(tenant_id: UUID, data: MemoryCreate, *, token: str, now: date
         {
             TENANT_KEY: str(tenant_id),
             "project": _scope_list(data.project),
+            "key": data.key,
             "is_obsolete": False,
             "obsolete_reason": None,
             "superseded_by": None,
@@ -77,6 +78,7 @@ def payload_of(stored: StoredMemory, *, token: str) -> dict[str, Any]:
         {
             TENANT_KEY: str(stored.tenant_id),
             "project": _scope_list(memory.project),
+            "key": memory.key,
             "is_obsolete": memory.is_obsolete,
             "obsolete_reason": memory.obsolete_reason,
             "superseded_by": str(memory.superseded_by) if memory.superseded_by else None,
@@ -123,6 +125,7 @@ def memory_from_point(point: Point, linked: Iterable[UUID] = ()) -> Memory:
     return Memory(
         id=point.id,
         project=scopes[0] if scopes else None,
+        key=payload.get("key"),  # a point stored before keys existed has none
         linked_memory_ids=sorted(linked),
         superseded_by=UUID(superseded_by) if superseded_by else None,
         created_at=datetime.fromisoformat(payload["created_at"]),

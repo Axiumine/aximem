@@ -41,6 +41,18 @@ def test_the_fingerprint_holds_everything_the_plan_depends_on():
     }
 
 
+def test_two_largest_batches_have_two_fingerprints_and_two_directories():
+    """An engine built for batches of 8 must never be loaded for batches of 16, or the reverse."""
+    batches = {
+        size: fingerprint(model_sha256=SHA, gpu=GPU, tf32=False, profile=OptimizationProfile((1, 2), (size, 128), (size, 512)))
+        for size in (8, 16)
+    }
+
+    assert batches[8]["profile"]["max"] == [8, 512]
+    assert batches[16]["profile"]["max"] == [16, 512]
+    assert fingerprint_key(batches[8]) != fingerprint_key(batches[16])
+
+
 def test_the_directory_of_a_fingerprint_keeps_its_name_between_versions():
     """A cache directory is named once and found again by every later start: a change of the name drops every cache."""
     values = {"b": 1, "a": [1, 2], "tf32": False}

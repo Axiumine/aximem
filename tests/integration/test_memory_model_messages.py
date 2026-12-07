@@ -12,7 +12,9 @@ from pydantic import ValidationError
 
 from app.config.settings import settings
 from app.models.memory_models import (
+    KEY_MAX_LENGTH,
     SCOPE_MAX_LENGTH,
+    Memory,
     MemoryCreate,
     MemoryQueryRequest,
     MemoryUpdate,
@@ -75,6 +77,7 @@ def test_a_text_is_kept_exactly_as_written_when_it_has_content():
         (MemoryUpdate, {"tags": [SURROGATE]}, ("tags", 0), "tags"),
         (MemoryCreate, {**MEMORY, "source_files": [SURROGATE]}, ("source_files", 0), "source_files"),
         (MemoryCreate, {**MEMORY, "project": SURROGATE}, ("project",), "project"),
+        (MemoryCreate, {**MEMORY, "key": SURROGATE}, ("key",), "key"),
         (MemoryUpdate, {"project": SURROGATE}, ("project",), "project"),
         (MemoryQueryRequest, {**QUERY, "query": SURROGATE}, ("query",), "query"),
         (MemoryQueryRequest, {**QUERY, "query_context": SURROGATE}, ("query_context",), "query_context"),
@@ -86,6 +89,47 @@ def test_a_text_that_cannot_be_encoded_as_utf8_is_refused_by_name(model, fields,
 
 def test_a_string_that_is_not_text_is_left_to_the_type_check_of_the_field():
     assert [item["type"] for item in _errors(MemoryCreate, **{**MEMORY, "title": 7})] == ["string_type"]
+
+
+# ============================================
+# the key of a living note
+# ============================================
+
+
+@pytest.mark.parametrize(
+    ("key", "kept"),
+    [(None, None), ("deploy-runbook", "deploy-runbook"), ("  padded  ", "padded"), ("k" * KEY_MAX_LENGTH, "k" * KEY_MAX_LENGTH)],
+)
+def test_a_key_is_trimmed_and_a_memory_has_none_by_default(key, kept):
+    assert MemoryCreate(**MEMORY, key=key).key == kept
+    assert MemoryCreate(**MEMORY).key is None
+
+
+@pytest.mark.parametrize(
+    ("key", "refusal"),
+    [
+        ("", {"type": "string_too_short", "msg": "String should have at least 1 character", "ctx": {"min_length": 1}}),
+        ("   ", {"type": "string_too_short", "msg": "String should have at least 1 character", "ctx": {"min_length": 1}}),
+        (
+            "k" * (KEY_MAX_LENGTH + 1),
+            {"type": "string_too_long", "msg": "String should have at most 200 characters", "ctx": {"max_length": 200}},
+        ),
+        (7, {"type": "string_type", "msg": "Input should be a valid string"}),
+    ],
+)
+def test_a_key_that_is_blank_too_long_or_not_text_is_refused_by_name(key, refusal):
+    assert _errors(MemoryCreate, **{**MEMORY, "key": key}) == [{"loc": ("key",), **refusal}]
+
+
+def test_an_update_cannot_carry_a_key_and_a_stored_memory_reads_any_key_it_holds():
+    longer = "k" * (KEY_MAX_LENGTH + 5)
+
+    assert "key" not in MemoryUpdate.model_fields
+    assert Memory(id="00000000-0000-4000-8000-000000000001", **MEMORY, key=longer).key == longer
+
+
+def test_the_limit_of_a_key_is_two_hundred_characters():
+    assert KEY_MAX_LENGTH == 200
 
 
 # ============================================

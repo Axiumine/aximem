@@ -12,7 +12,7 @@ from app.config.settings import settings
 from app.exceptions import QdrantStartupError
 from app.repositories.qdrant import client as client_module
 from app.repositories.qdrant.client import NodePool
-from app.repositories.qdrant.schema import MEMORY_INDEXES, QdrantSchema
+from app.repositories.qdrant.schema import QdrantSchema, memory_indexes
 from tests.schema_support import changes, record_requests
 
 
@@ -96,7 +96,7 @@ async def test_a_layout_and_a_width_that_differ_are_listed_together_with_what_to
     generation = await schema.live_generation()
 
     with pytest.raises(QdrantStartupError) as refused:
-        await schema._verify(pool.clients[0], generation, vector_size=8, indexes=MEMORY_INDEXES)
+        await schema._verify(pool.clients[0], generation, vector_size=8, indexes=memory_indexes())
 
     assert str(refused.value) == (
         f"Qdrant collection {generation} does not match the settings: vectors are {settings.EMBEDDING_DIMENSIONS} wide "
@@ -113,12 +113,12 @@ async def test_a_check_that_leaves_out_the_width_or_the_layout_leaves_out_only_t
     generation = await schema.live_generation()
     client = pool.clients[0]
 
-    await schema._verify(client, generation, vector_size=None, indexes=MEMORY_INDEXES, layout=False)
-    await schema._verify(client, generation, vector_size=settings.EMBEDDING_DIMENSIONS, indexes=MEMORY_INDEXES, layout=False)
+    await schema._verify(client, generation, vector_size=None, indexes=memory_indexes(), layout=False)
+    await schema._verify(client, generation, vector_size=settings.EMBEDDING_DIMENSIONS, indexes=memory_indexes(), layout=False)
     with pytest.raises(QdrantStartupError, match="shard_number is 1 but QDRANT_SHARD_NUMBER is 2"):
-        await schema._verify(client, generation, vector_size=None, indexes=MEMORY_INDEXES)
+        await schema._verify(client, generation, vector_size=None, indexes=memory_indexes())
     with pytest.raises(QdrantStartupError, match="vectors are 384 wide but 8 are configured"):
-        await schema._verify(client, generation, vector_size=8, indexes=MEMORY_INDEXES, layout=False)
+        await schema._verify(client, generation, vector_size=8, indexes=memory_indexes(), layout=False)
 
 
 async def test_an_index_of_another_type_is_named_with_the_collection_the_field_and_both_types(schema, pool):
