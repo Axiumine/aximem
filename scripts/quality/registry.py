@@ -35,7 +35,6 @@ GATES: dict[str, tuple[GateFn, str]] = {
         sbom.gate_sbom,
         "the SBOM of a release is made from uv.lock, the same twice, and is valid CycloneDX 1.5",
     ),
-    "gitnexus": (security.gate_gitnexus, "GitNexus change/impact analysis"),
     "tests": (testing.gate_tests, "architecture + integration + e2e on a Qdrant node, with coverage"),
     "e2e-qdrant": (testing.gate_e2e_qdrant, "three-node Qdrant cluster e2e (docker) with coverage"),
     "coverage": (testing.gate_coverage, "100% line+branch coverage"),
@@ -62,7 +61,6 @@ STAGES: dict[str, list[list[str]]] = {
         # malware asks api.osv.dev, so it runs here only when uv.lock or pyproject.toml is staged (SKIP=malware offline)
         ["mypy", "pylint", "architecture", "package", "malware", "vex"],
         ["snapshots", "tests-fast"],
-        ["gitnexus"],
     ],
     # The one place that runs the GPU, Docker and Qdrant gates (tests, e2e-qdrant, coverage, memray, qodana, mutation):
     # hosted CI has no GPU and no Docker. The cheap gates come first, so a failure there saves the long suites.
@@ -78,7 +76,6 @@ STAGES: dict[str, list[list[str]]] = {
         ["memray"],
         ["qodana"],
         ["mutation"],
-        ["gitnexus"],
     ],
     "ci": _HOSTED,
 }

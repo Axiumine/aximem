@@ -122,6 +122,16 @@ without the mark, with the commit that landed it, in the commit that lands it.
   changed for version 3 and the pre-push gate has run them.
 - The `mutation` gate no longer fails a push on a mutant that is stopped only because the machine is busy. mutmut stops a mutant after (the estimated time of its tests + `timeout_constant`) x `timeout_multiplier` seconds, 16.5 s with the defaults for a function whose tests take 0.1 s, and books it as a timeout, which the gate counts as a mutant that was not killed. The estimate leaves out the start of the worker (it collects the suites and starts CUDA, as `forkserver_warmup = "none"` requires), and with one worker per core that took longer than 16.5 s now and then: three pushes in a row stopped on a different mutant of `app.config.tls._load_pair`, and a run of that function alone passed. `[tool.mutmut]` in `pyproject.toml` sets `timeout_constant = 10.0` (151.5 s in that case); the tolerated survivors stay 0, and a mutant that hangs still ends as a timeout.
 
+### Removed
+
+- **GitNexus** (owner decision 2026-12-07): the `gitnexus` quality gate (`gate_gitnexus` in `scripts/quality/security.py`, its
+  entry in `scripts/quality/registry.py` and its place at the end of the `pre-commit` and `pre-push` stages), the `post-commit`
+  hook that refreshed the local GitNexus index, the `.gitnexus` entries of the exclude lists of bandit, radon, semgrep, trivy,
+  Qodana and the release upload scan, and the GitNexus rules for agents in `AGENTS.md` (impact analysis before an edit, change
+  analysis before a commit). The gate passed while the analysis reported a critical risk, and it failed on any symbol named
+  `truncated`, because it read that word in the output as a truncated answer. `.githooks/` now holds `pre-commit`, `pre-push`,
+  `commit-msg` and `denylist-check`. Nothing changes for a user of the package.
+
 ### Security
 
 - `pydantic` is pinned at 2.14.2 (was 2.12.5), which carries the fixes of three advisories of medium severity that the

@@ -25,7 +25,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 #: trees that describe or test the code and are not code
-NOT_CODE = ("docs/", "tests/", ".gitnexus/")
+NOT_CODE = ("docs/", "tests/")
 SKIPPED_SUFFIXES = {
     ".md", ".lock", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".woff", ".woff2", ".ttf",
     ".gz", ".zip", ".whl", ".pdf", ".bin", ".tgz", ".jar", ".sqlite", ".db", ".pyc",

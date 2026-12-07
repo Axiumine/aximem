@@ -13,10 +13,8 @@ check of its own (see [Nix](nix.md)): `.githooks/` is the only mechanism. The na
 services that exist only on GitHub and have no local equivalent, OpenSSF Scorecard (`scorecard.yml`) and CodeQL
 (`codeql.yml`): they publish a report, are not gates, and `tests/architecture/test_workflows.py` fixes their names.
 
-Two things are not run by every hook, on purpose, and each says so when it is left out: `gitnexus` reports `SKIP` on a
-clone without a local GitNexus index or `node`, because that index is local tooling that no clone has until it builds
-one; and the checks of a release (tag shape, digests, cosign identity,
-the release guard) need a release and its signed files, so `scripts/release-pypi.sh` and the release workflows run them,
+The checks of a release (tag shape, digests, cosign identity, the release guard) are not run by every hook, on purpose:
+they need a release and its signed files, so `scripts/release-pypi.sh` and the release workflows run them,
 with their code covered by the release tests that `tests` runs.
 
 **Where they run.** Hosted CI has no GPU, and the project has no self-hosted runner, so CI runs only the gates that
@@ -60,7 +58,6 @@ synced as above.
 | `pre-commit` | stage `pre-commit` on the staged files, and `denylist-check` | yes |
 | `pre-push` | stage `pre-push` on the whole project, and `denylist-check`: the one place that runs the GPU, Docker and Qdrant gates. It gates the pushed commit only when that is the checked-out `HEAD` (the gates read the working tree), so a push of any other commit is refused and not passed unchecked; deleting a remote ref has nothing to check and goes through | yes |
 | `commit-msg` | commit message format: `[🤖 ]<type>(<scope>): <subject>`, types feat/fix/chore/docs/refactor/test/perf/ci/build, subject <=150 chars, body <=10 lines, no AI attribution trailers; skip once with `SKIP=commit-msg` or `--no-verify`. The message goes through `denylist-check` first, which `SKIP=commit-msg` does not skip | yes |
-| `post-commit` | refreshes the local GitNexus index in the background (needs `.gitnexus/run.cjs` and `node`) | never |
 | `denylist-check` | called by `pre-commit` (staged file names and added lines), `commit-msg` (the message) and `pre-push` (every unpushed commit); refuses any match with `.git/info/denylist` | yes |
 
 `denylist-check` keeps terms that must not appear in the repository out of it. The terms live in
@@ -93,8 +90,7 @@ nor Docker, semgrep with neither `semgrep`, `uvx` nor Docker, shellcheck, action
 absent from the environment, no `uv` for the wheel gate, the cluster suite without Docker, Qodana without
 its CLI) **fails** with the cause, so a push that these gates guard cannot pass because the machine cannot run one.
 A gate reports `SKIP` only when it has nothing to look at: no staged file of its kind (no staged shell script for
-`shellcheck`, no staged workflow for `actionlint`, none that the architecture rules read for `architecture`), GitNexus without a local
-index or `node`, mutation when the push changes no `app/` module and `MUTATION_TARGETS` is not set. A gate that raises instead of returning fails, with the traceback, and the other gates of its
+`shellcheck`, no staged workflow for `actionlint`, none that the architecture rules read for `architecture`), mutation when the push changes no `app/` module and `MUTATION_TARGETS` is not set. A gate that raises instead of returning fails, with the traceback, and the other gates of its
 group still report. `SKIP=<gate>` leaves a gate out on purpose: the stage prints a `SKIP` line for every gate that `SKIP` or `ONLY`
 left out and ends `OK (N gates left out)`, so a pipeline that was emptied does not look like a passed one.
 A name in `SKIP` or `ONLY` that is no gate, and an `ONLY` that selects no gate of the stage, end the run with exit code 2.
@@ -123,13 +119,13 @@ vulture, radon, shellcheck, actionlint, reuse, mypy, pylint), `tests/architectur
 
 | Stage | Pipeline |
 |---|---|
-| `pre-commit` (staged files) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse → mypy, pylint, architecture, package, malware, vex → snapshots, tests-fast → gitnexus |
-| `pre-push` (whole project) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel → sbom → tests → e2e-qdrant → coverage → memray → qodana → mutation → gitnexus |
+| `pre-commit` (staged files) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse → mypy, pylint, architecture, package, malware, vex → snapshots, tests-fast |
+| `pre-push` (whole project) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel → sbom → tests → e2e-qdrant → coverage → memray → qodana → mutation |
 | `ci` (the gates hosted CI runs) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel |
 
 `pre-push` puts the cheap gates first (trivy needs a few seconds and the network, the suites need minutes), so a
 finding there refuses the push before the GPU suites start. `coverage` comes after `tests` and `e2e-qdrant`, whose
-data it reads, and `gitnexus` last.
+data it reads.
 
 `malware` and `vex` are in `pre-commit` and report `SKIP` unless a file they read is staged: `uv.lock`, the lock file and
 `package.json` of the test harness image, `pyproject.toml` or `.trivyignore` for `malware`, the VEX document or `.trivyignore`
@@ -345,7 +341,6 @@ wheel or the sdist.
 | `vex` | `security/aximem.openvex.json` is an OpenVEX v0.2.0 document in the shape the specification gives, and every entry of `.trivyignore` still in force has a `not_affected` statement with a justification and an impact statement. Standard library only; reads two local files. See [Vulnerabilities that do not affect Aximem](#vulnerabilities-that-do-not-affect-aximem-vex) | `scripts/quality/vex.py`, `security/aximem.openvex.json`, `.trivyignore` |
 | `qodana` | Qodana Ultimate Plus (`jetbrains/qodana-python`), token from `QODANA_TOKEN`; analyses a `git archive` export of `HEAD` (uncommitted changes are not seen) with `--image`; its `bootstrap` installs the locked environment without `actionlint-py` (an sdist that downloads its binary from GitHub when built; no module imports it, trivy scans it in `uv.lock`), so the bootstrap does not need GitHub; fails when the `qodana` CLI or the token is missing | `qodana.yaml` |
 | `mutation` | mutmut on changed `app/` modules; survivors above `MUTATION_MAX_SURVIVORS` fail, and so does any targeted mutant that was never tested (whatever the tolerance) and a results listing that cannot be read or holds no mutant; the run gets a data directory of its own (a mirror of the model cache), so no mutant writes in `~/.local/share/aximem`; one run may take 24 h (`MUTATION_TIMEOUT_S`). Runs in every `pre-push`, see below | `[tool.mutmut]` |
-| `gitnexus` | `detect-changes` on the staged diff (pre-commit) or against the upstream of the branch (pre-push; `origin/main`, then `HEAD~1`, without one); a partial or truncated answer is retried once, then fails. Skipped without a local index or `node` (local tooling a push does not depend on) | `.gitnexus/` (local index) |
 
 `radon cc . -a -nc` and `radon mi . -s` work from the repository root and report the same files the
 gates check (`radon.cfg` excludes virtualenvs and generated paths).
@@ -528,7 +523,7 @@ produces roughly 33,000 mutants and is not practical, so the gate always needs a
 * the `app/` files that the push adds to the upstream of the branch (the default for `pre-push` and a plain
   `gate mutation`; without an upstream the base is `main` of the remote being pushed to (the hook names it in
   `QUALITY_PUSH_REMOTE`, so the first `git push -u <remote> <branch>` is compared with that remote), then `origin/main`,
-  and without that, `HEAD~1`; the `gitnexus` gate of `pre-push` has the same base), or the `app/` files named with `--staged` or `--files`, or
+  and without that, `HEAD~1`), or the `app/` files named with `--staged` or `--files`, or
 * an explicit `MUTATION_TARGETS`, a space-separated list of mutmut name patterns such as
   `MUTATION_TARGETS='app.utils.*'`, which wins over both.
 

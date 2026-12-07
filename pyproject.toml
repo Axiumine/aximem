@@ -355,7 +355,7 @@ disable = [
 ]
 
 [tool.bandit]
-exclude_dirs = ["tests", "test_harness/runs", ".venv", ".gitnexus", "node_modules"]
+exclude_dirs = ["tests", "test_harness/runs", ".venv", "node_modules"]
 
 [tool.vulture]
 paths = ["app", "main.py", "test_harness", "scripts", "fuzz", "vulture_whitelist.py"]
