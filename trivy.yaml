@@ -12,7 +12,6 @@ scan:
   skip-dirs:
     - .venv
     - .git
-    - .gitnexus
     - .idea
     - .coverage-data
     - node_modules

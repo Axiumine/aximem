@@ -47,7 +47,7 @@ The `commit-msg` hook enforces the commit message format (`[🤖 ]<type>(<scope>
 Hooks table in [docs/quality-gates.md](quality-gates.md#hooks).
 
 `pre-commit` checks staged files (lint, shell scripts and workflows, import boundaries, security, dead code, complexity,
-types, architecture tests, the package, snapshots, fast tests, GitNexus impact); `pre-push` runs the full pipeline: the
+types, architecture tests, the package, snapshots, fast tests); `pre-push` runs the full pipeline: the
 same static gates over the whole project, trivy, malware and vex (the malicious-package check asks api.osv.dev) and the wheel (it installs the locked dependencies, so it needs the network),
 the architecture, integration and end-to-end suites with coverage (they start a real Qdrant
 node in Docker), the three-node Qdrant cluster e2e (Docker), **100 % combined coverage**, memory budgets (memray),

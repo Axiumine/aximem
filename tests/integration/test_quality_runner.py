@@ -39,7 +39,7 @@ def test_required_tools_are_gated_before_push():
     assert {
         "ruff", "mypy", "pylint", "bandit", "vulture", "semgrep", "radon-cc", "radon-mi",
         "tests", "e2e-qdrant", "coverage", "memray", "trivy", "qodana",
-        "gitnexus", "mutation", "package", "wheel", "shellcheck", "actionlint", "reuse", "architecture",
+        "mutation", "package", "wheel", "shellcheck", "actionlint", "reuse", "architecture",
     } <= pre_push
 
 

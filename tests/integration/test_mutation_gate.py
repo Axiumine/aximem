@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from app.config import settings as settings_module
-from scripts.quality import core, security, testing
+from scripts.quality import core, testing
 
 
 @pytest.fixture(autouse=True)
@@ -194,21 +194,6 @@ def test_a_staged_commit_is_scoped_to_the_staged_app_modules_not_to_the_upstream
     ctx = core.Ctx(stage="pre-commit", files=["app/staged.py", "tests/test_staged.py"])
 
     assert testing.mutation_targets(ctx) == ["app.staged.*"]
-
-
-def test_the_gitnexus_gate_compares_a_push_with_the_base_of_the_push(tmp_path, monkeypatch):
-    _clone_of_a_branch(tmp_path, monkeypatch, upstream="axiumine/main", origin_main=True)
-    (tmp_path / ".gitnexus").mkdir()
-    (tmp_path / ".gitnexus" / "run.cjs").write_text("", encoding="utf-8")
-    seen = []
-    monkeypatch.setattr(security, "ROOT", tmp_path)
-    monkeypatch.setattr(security.shutil, "which", lambda _name: "/usr/bin/node")
-    monkeypatch.setattr(security, "run", lambda argv, **_kwargs: seen.append(argv) or (0, "no changes"))
-
-    assert security.gate_gitnexus(core.Ctx(stage="pre-push", files=None)) == (True, "no changes")
-
-    assert seen[0][seen[0].index("--base-ref") + 1] == "axiumine/main"
-    assert seen[0][seen[0].index("--scope") + 1] == "compare"
 
 
 def test_mutant_statuses_keep_only_targeted_modules():
