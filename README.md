@@ -36,6 +36,7 @@
 ## Table of Contents
 
 - [Overview](#overview)
+- [Aximem and Semantica](#aximem-and-semantica)
 - [Features](#features)
 - [Quick Start](#quick-start)
 - [CLI](#cli)
@@ -71,7 +72,7 @@ Memories belong to a **tenant**, the owner of a set of memories, and a tenant ne
 
 Aximem is complete without any other system. With its defaults it needs an NVIDIA GPU with the model files (fetched once from Hugging Face, or copied in), a Qdrant server and a value for `AUTH_MODE`. Remote embeddings (Azure, Google, OpenAI, Ollama or an HTTP gateway), a remote rerank service and JWT or introspection authentication are optional integrations: nothing contacts them unless you select them. The standalone end-to-end test runs the whole memory workflow with only the GPU, the model files and a Qdrant node, and it refuses every other network connection.
 
-Aximem does one job: store, link, rank and retrieve memories. It has no task or plan tracker, document or file store, skills, entity graph or activity stream, and it keeps no user or project registry. A tenant is a name taken from the credential and a project is a label on a memory. Keep the other kinds of information in the tools built for them, and let an agent save the conclusions it draws from them as memories.
+Aximem does one job: store, link, rank and retrieve memories. It has no task or plan tracker, document or file store, skills, entity graph or activity stream, and it keeps no user or project registry. A tenant is a name taken from the credential and a project is a label on a memory. Keep the other kinds of information in the tools built for them, such as [Semantica](https://github.com/semantica-agi/semantica) for decision records and for knowledge graphs built from documents and data (see [Aximem and Semantica](#aximem-and-semantica)), and let an agent save the conclusions it draws from them as memories.
 
 
 ```mermaid
@@ -84,6 +85,36 @@ flowchart TD
 ```
 
 [architecture.md](architecture.md) describes the layers, the Qdrant store and the optional integrations in detail.
+
+## Aximem and Semantica
+
+[Semantica](https://github.com/semantica-agi/semantica) is a separate open-source project for knowledge graphs, decision
+intelligence and reasoning. Its job is not Aximem's job, and the two fit side by side. Aximem keeps the notes and facts that
+agents save and find again. It does not record decisions, extract entities, parse documents or reason over a graph, and it
+does not plan to ([roadmap](docs/roadmap.md#not-planned)): use Semantica for those.
+
+| You need | Use | Why |
+|---|---|---|
+| Notes and facts that agents save and find again, across sessions and clients | Aximem | Atomic memories, automatic links to similar ones, cross-encoder reranking, results trimmed to a token budget |
+| Many agents or users writing to one store at once | Aximem | Conditional writes (a lost race answers 409, nothing is overwritten), a tenant per credential |
+| Everything on one GPU host, no model service on the network | Aximem | Embedder and reranker run in the server with TensorRT |
+| Decision records with reasoning, precedents and causal chains | Semantica | Decision intelligence and provenance are core features |
+| A knowledge graph built from your documents and data (ingest, parse, entities, relations) | Semantica | Ingestion pipelines, entity and relation extraction, ontologies |
+| Reasoning, graph analytics, RDF and property graphs, W3C standards | Semantica | Reasoning engines (Rete, Datalog, SPARQL), graph analytics, polyglot graph storage |
+| No NVIDIA GPU | Semantica, or Aximem with a remote embeddings provider and reranking off or remote | Aximem has no CPU path; Semantica runs on the CPU, with optional GPU support |
+| Both | Both | Agents save conclusions in Aximem and decisions in Semantica; a decision can carry memory ids in its metadata |
+
+| | Aximem | Semantica |
+|---|---|---|
+| Job | Store, link, rank and retrieve memories | Context and knowledge graphs, decision intelligence, reasoning, provenance |
+| Store | Qdrant only (one node or a cluster) | Several graph, RDF and vector backends (Neo4j, FalkorDB and others; Qdrant, pgvector and others) |
+| Retrieval | Dense vectors and cross-encoder reranking | Graph traversal, vector search and hybrid search (dense and sparse, fused by RRF) |
+| Interfaces | MCP (stdio or HTTP), REST, CLI | Python library, MCP (stdio), REST server, CLI, Explorer UI |
+| Authentication | JWT, token introspection or static bearer tokens, one tenant per credential | An API key (`X-API-Key`) on the REST API |
+| Runtime | Python 3.14, Linux, NVIDIA GPU | Python 3.11.5 to 3.13, CPU (a GPU is optional) |
+| License | AGPL-3.0 | MIT |
+
+The Semantica column follows its own README and `pyproject.toml` on its main branch (December 2026, ahead of its latest PyPI release); check them for what it does today.
 
 ## Features
 - Configure either **STDIO** or **HTTP** transport mechanism (or stand up two services to support both)

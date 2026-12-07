@@ -16,7 +16,10 @@ provenance and a token-budgeted query. It needs Qdrant, an NVIDIA GPU with the m
 other service: remote embeddings, a remote rerank service and token providers are optional integrations that nothing
 contacts unless they are selected. Forgetful features outside memory (plans and tasks, skills, files, documents,
 entities, a graph view, an activity stream, user and project registries) were removed, because each is a job for a
-tool built for it and a second copy inside a memory server would drift from the first.
+tool built for it and a second copy inside a memory server would drift from the first. Decision records and knowledge
+graphs built from documents and data are such jobs too: they belong to
+[Semantica](https://github.com/semantica-agi/semantica), a separate project, and the README says
+[when to use which](../README.md#aximem-and-semantica).
 
 An upstream-tracking fork cannot make these cuts, which is why Aximem is a separate project. Open question:
 whether to keep merging upstream or to cherry-pick selected upstream features only. A trial merge of upstream

@@ -26,7 +26,6 @@ design, a date or an owner yet unless it says so.
 | Item | What it is | Source | State |
 |---|---|---|---|
 | Stable `0.6.0` | The first version went out as a release candidate to settle the publishing route in the real service (trusted publisher, environment, rulesets); the stable `0.6.0` is the version after it | [docs/release.md](release.md#rehearsal-with-a-release-candidate) | Intended; follows the release candidate |
-| Resources: audio, images, video | Memories that carry or refer to media. First item of the feature roadmap | [features_roadmap.md](features_roadmap.md) | Not started. What it means for a server that "does one job: store, link, rank and retrieve memories" (README) has to be decided first |
 | Authorisation Code flow and Dynamic Client Registration | OAuth sign-in for MCP clients that expect it, on top of the existing token modes. The GitHub and Google OAuth providers were removed, so this is new work | [features_roadmap.md](features_roadmap.md) (Authentication) | Not started |
 | OpenRouter embeddings adapter | Another remote embeddings provider beside Azure, Google, OpenAI, Ollama and the HTTP gateway | [features_roadmap.md](features_roadmap.md) (Embedding Adapters) | Not started |
 | OpenTelemetry forwarding | Send telemetry to an OpenTelemetry collector. No OpenTelemetry code exists today | [features_roadmap.md](features_roadmap.md) (Logging and Telemetry) | Not started |
@@ -59,6 +58,8 @@ These are decisions, not omissions. A request for one of them is closed.
 | A datastore other than Qdrant: SQL, SQLite, PostgreSQL | They were removed, and Qdrant is the only store ([changes from Forgetful](changes-from-forgetful.md)) |
 | A container image or compose deployment | Aximem runs natively; Docker is only a test dependency ([AGENTS.md](../AGENTS.md), [architecture overview](../architecture.md)) |
 | Task and plan trackers, a document or file store, skills, an entity graph, an activity stream, a user or project registry | Aximem does one job: store, link, rank and retrieve memories ([README](../README.md#standalone)) |
+| Resources: audio, images, video, and the ingestion and parsing of documents and media | Ingesting and parsing media and documents is the job of [Semantica](https://github.com/semantica-agi/semantica), which has ingestors and parsers for them. An agent saves the conclusions it draws from such material as memories ([README](../README.md#aximem-and-semantica), [features_roadmap.md](features_roadmap.md)) |
+| Decision records and causal chains, entity and relation extraction, ontologies, reasoning, graph analytics | These are the job of [Semantica](https://github.com/semantica-agi/semantica), which is built for them. Aximem does one job: store, link, rank and retrieve memories ([README](../README.md#aximem-and-semantica)) |
 | Python older than 3.14 | 3.14 is the only supported version ([Quality gates](quality-gates.md)) |
 | A GPU, Docker or self-hosted job in hosted CI | Hosted CI runs only the static gates; the GPU suites run in the `pre-push` hook ([AGENTS.md](../AGENTS.md#quality-gates)) |
 | Merging the later commits of upstream Forgetful | Aximem was forked at one upstream commit and does not follow upstream ([CHANGELOG.md](../CHANGELOG.md)) |
