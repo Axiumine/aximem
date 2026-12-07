@@ -503,11 +503,48 @@ A query is not refused, since it is the agent's question and not stored data: `q
 - `RERANKING_ENABLED` – Rerank search results (default: `true`; needs an NVIDIA GPU unless `RERANKING_PROVIDER=HTTP`)
 - `RERANKING_PROVIDER` – `TensorRT` (default, local GPU) or `HTTP`
 - `LEXICAL_SEARCH_ENABLED`, `LEXICAL_SEARCH_FIELDS`, `LEXICAL_SEARCH_DENSE_WEIGHT` – The keyword leg of search, the memory fields it searches and how much the dense leg counts against it in the fusion (default: on, `["content"]`, `2.0`; a leg can also search `title`, `context` and `keywords`)
+- `EMBEDDING_MAX_BATCH`, `RERANKING_MAX_BATCH` – The largest batch of each TensorRT engine, which sets its GPU memory (defaults: `8`, and the value of `DENSE_SEARCH_CANDIDATES`, `20`); see [Choosing the batch sizes](#choosing-the-batch-sizes)
 - `MEMORY_NUM_AUTO_LINK` – Auto-link count (default: `3`, set `0` to disable)
 - `MEMORY_SIMILARITY_THRESHOLD` – Minimum cosine similarity for auto-links (default: `0.7`)
 - `SERVER_PORT` – HTTP server port (default: `8020`)
 - `SERVER_SSL_CERTFILE`, `SERVER_SSL_KEYFILE`, `SERVER_SSL_KEYFILE_PASSWORD` – PEM files that make the HTTP server serve TLS (default: empty, plain HTTP); both files or neither
 - `AUTH_MODE` – `none`, `jwt`, `introspection` or `static`; no default, the server will not start without it
+
+### Choosing the batch sizes
+
+Each engine reserves GPU memory for its largest batch, so the largest batch is the main lever on GPU memory. Search results are
+the same at every value: the golden tests check every score within their tolerance, and a test compares the vectors and scores
+of engines with different largest batches (the largest difference measured was 2e-7 in a vector component and 3e-6 in a rerank
+score, and the order of the candidates did not change).
+
+| Setting | Default | Lower it | Raise it |
+|---|---|---|---|
+| `EMBEDDING_MAX_BATCH` (embedder largest batch) | 8 | Less GPU memory. Import and re-embedding take more passes and are a little slower (1,000 memories: 2.8 s at 1, 2.3 s at 8). Search and saving are not affected (1 text per call) | No gain measured above 8 for import and re-embedding. Costs more GPU memory |
+| `RERANKING_MAX_BATCH` (reranker largest batch) | Follows `DENSE_SEARCH_CANDIDATES` (20) | Below the candidate count a search takes several passes. Measured, two passes of 10 took 48 ms against 55 ms for one pass of 20, so it saved memory and no time | No gain above the candidate count. Costs more GPU memory |
+
+| Embedder largest batch | GPU memory | Time to embed 1,000 memories |
+|---|---|---|
+| 1 | 0.38 GiB | 2.8 s |
+| 8 (default) | 0.58 GiB | 2.3 s |
+| 16 | 0.81 GiB | 2.5 s |
+| 32 | 1.26 GiB | 2.7 s |
+| 64 (before this change) | 2.18 GiB | 2.9 s |
+
+| Reranker largest batch | GPU memory | One search, 20 candidates |
+|---|---|---|
+| 10 | 0.63 GiB | 48 ms (2 passes) |
+| 20 (default) | 0.91 GiB | 55 ms |
+| 32 | 1.24 GiB | 54 ms |
+| 64 (before this change) | 2.13 GiB | 55 ms |
+
+The memory is what a server process holds with only that engine loaded, including its 0.22 GiB CUDA context; with the defaults the
+embedder and the reranker together hold 1.26 GiB (4.09 GiB before this change), because they share one context. The embedder times
+embed 1,000 memory-sized texts (about 360 tokens each) in one call; the reranker times a query against 20 memory-sized
+candidates (about 380 tokens a pair). Each time is the fastest of two or three runs on a card that was nearly idle when the run began (an embedder
+run is the median of five passes, a reranker run the median of 50 searches). Measured on an RTX PRO 4000 Blackwell (24 GiB), NVIDIA driver
+620.70.10, TensorRT 11.4.0.106, strict fp32, on 2026-12-06. The full matrix and the method are in
+[GPU models](docs/gpu-models.md#choosing-the-batch-sizes). Changing either value builds a new engine once (about 6 to 8 seconds);
+later starts load it from the cache.
 
 For all environment variables with detailed explanations, see [Configuration Guide](docs/configuration.md).
 

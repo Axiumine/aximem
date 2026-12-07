@@ -10,12 +10,12 @@ import pytest
 from app.exceptions import TensorRTStartupError
 from app.repositories.embeddings import tensorrt_cache
 from app.repositories.embeddings.tensorrt_cache import FINGERPRINT_NAME, PLAN_NAME
-from app.repositories.embeddings.tensorrt_reranker import PROFILE
 from app.repositories.embeddings.tensorrt_runtime import (
     PlanRejectedError,
     TensorRTEngine,
 )
 from tests.tensorrt_cache_support import LOGGER, OLD, current, seed
+from tests.tensorrt_runtime_support import PROFILE
 
 
 @pytest.fixture(scope="module")

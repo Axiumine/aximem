@@ -16,10 +16,11 @@ is their cosine similarity. ``count_tokens`` counts a text with the same tokeniz
 truncation, which is how the server knows that a memory does not fit the 512 tokens the model reads
 (see ``app.utils.token_window``).
 
-The engine is built for batches of 1 to 64 texts and sequences of 2 to 512 tokens. A batch is
-padded to its longest text, and never to fewer than two tokens; more than 64 texts are embedded in
-chunks of 64. The engine has one execution context, so calls run one at a time on one worker
-thread and never block the event loop.
+The engine is built for batches of 1 to ``EMBEDDING_MAX_BATCH`` texts (default 8) and sequences of 2
+to 512 tokens. A batch is padded to its longest text, and never to fewer than two tokens; more texts
+than the largest batch are embedded in chunks of that size. The largest batch sets the GPU memory
+the engine reserves, and it is part of the engine's cache fingerprint. The engine has one execution
+context, so calls run one at a time on one worker thread and never block the event loop.
 """
 from __future__ import annotations
 
@@ -36,7 +37,9 @@ from app.exceptions import TensorRTStartupError
 from app.protocols.embedding_protocol import EmbeddingsAdapter
 from app.repositories.embeddings.tensorrt_cache import open_engine
 from app.repositories.embeddings.tensorrt_common import (
+    MIN_SEQUENCE,
     StartupReport,
+    engine_profile,
     ensure_finite,
     pad_batch,
 )
@@ -47,7 +50,6 @@ from app.repositories.embeddings.tensorrt_model import (
     model_slug,
 )
 from app.repositories.embeddings.tensorrt_runtime import (
-    OptimizationProfile,
     cuda_context_handle,
     gpu_memory,
     probe_gpu,
@@ -55,9 +57,7 @@ from app.repositories.embeddings.tensorrt_runtime import (
 
 logger = logging.getLogger(__name__)
 
-PROFILE = OptimizationProfile(min_shape=(1, 2), opt_shape=(16, 128), max_shape=(64, 512))
-MAX_BATCH = PROFILE.max_shape[0]
-MIN_SEQUENCE = PROFILE.min_shape[1]
+TYPICAL_SHAPE = (16, 128)  # texts by tokens the engine is tuned for (the batch is capped at the largest batch)
 WARM_UP_TEXT = "warm-up"
 
 
@@ -71,12 +71,14 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
         model_dir: str | None = None,
         cache_dir: str | None = None,
         dimensions: int | None = None,
+        max_batch: int | None = None,
     ) -> None:
         started = time.perf_counter()
         self.model = model or settings.EMBEDDING_MODEL
         self.dimensions = dimensions or settings.EMBEDDING_DIMENSIONS
         self.tf32 = settings.EMBEDDING_TF32 if tf32 is None else tf32
         self.workers = 1
+        self.max_batch = max_batch or settings.EMBEDDING_MAX_BATCH
         # Made before the engine, so that nothing which can fail stands between the engine and the ``try`` below.
         self._executor = ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix="tensorrt-embed")
         gpu = probe_gpu()
@@ -90,7 +92,7 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
             cache_dir=Path(cache_dir or settings.EMBEDDING_ENGINE_CACHE_DIR),
             gpu=gpu,
             tf32=self.tf32,
-            profile=PROFILE,
+            profile=engine_profile(self.max_batch, typical=TYPICAL_SHAPE),
             contexts=self.workers,
         )
         self._engine = opened.engine
@@ -105,6 +107,7 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
                 gpu=gpu,
                 tf32=self.tf32,
                 workers=self.workers,
+                max_batch=self.max_batch,
                 cuda_context=cuda_context_handle(),
                 memory=gpu_memory(),
             )
@@ -150,7 +153,9 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
         if not texts:
             return []
         self._require_text(texts)
-        chunks = [self._embed_chunk(texts[start:start + MAX_BATCH]) for start in range(0, len(texts), MAX_BATCH)]
+        chunks = [
+            self._embed_chunk(texts[start:start + self.max_batch]) for start in range(0, len(texts), self.max_batch)
+        ]
         vectors = np.concatenate(chunks)
         self._engine.verify()
         ensure_finite(vectors, "embedder", "embeddings")

@@ -207,6 +207,7 @@ def test_the_embedder_is_cached_under_its_role_and_the_settings_that_shape_it(mo
                 settings.EMBEDDING_MODEL,
                 settings.EMBEDDING_DIMENSIONS,
                 settings.EMBEDDING_TF32,
+                settings.EMBEDDING_MAX_BATCH,
                 settings.EMBEDDING_MODEL_DIR,
                 settings.EMBEDDING_ENGINE_CACHE_DIR,
             ),
@@ -218,6 +219,7 @@ def test_the_embedder_is_cached_under_its_role_and_the_settings_that_shape_it(mo
         ("EMBEDDING_MODEL", "other/model"),
         ("EMBEDDING_DIMENSIONS", 128),
         ("EMBEDDING_TF32", not settings.EMBEDDING_TF32),
+        ("EMBEDDING_MAX_BATCH", settings.EMBEDDING_MAX_BATCH + 1),
         ("EMBEDDING_MODEL_DIR", "/models/other"),
         ("EMBEDDING_ENGINE_CACHE_DIR", "/engines/other"),
     ]:
@@ -226,7 +228,7 @@ def test_the_embedder_is_cached_under_its_role_and_the_settings_that_shape_it(mo
         assert all(engine is not earlier for earlier in seen), name
         assert bootstrap._shared_tensorrt_embedder() is engine
         seen.append(engine)
-    assert len(_built(engines)) == 6
+    assert len(_built(engines)) == 7
 
 
 def test_the_reranker_is_cached_under_its_role_and_the_settings_that_shape_it(monkeypatch, engines):
@@ -240,6 +242,7 @@ def test_the_reranker_is_cached_under_its_role_and_the_settings_that_shape_it(mo
                 settings.RERANKING_MODEL,
                 settings.RERANKING_WORKERS,
                 settings.RERANKING_TF32,
+                settings.reranking_max_batch,
                 settings.RERANKING_MODEL_DIR,
                 settings.RERANKING_ENGINE_CACHE_DIR,
             ),
@@ -251,6 +254,7 @@ def test_the_reranker_is_cached_under_its_role_and_the_settings_that_shape_it(mo
         ("RERANKING_MODEL", "other/model"),
         ("RERANKING_WORKERS", settings.RERANKING_WORKERS + 1),
         ("RERANKING_TF32", not settings.RERANKING_TF32),
+        ("RERANKING_MAX_BATCH", settings.reranking_max_batch + 1),
         ("RERANKING_MODEL_DIR", "/models/other"),
         ("RERANKING_ENGINE_CACHE_DIR", "/engines/other"),
     ]:
@@ -259,7 +263,25 @@ def test_the_reranker_is_cached_under_its_role_and_the_settings_that_shape_it(mo
         assert all(engine is not earlier for earlier in seen), name
         assert bootstrap._shared_tensorrt_reranker() is engine
         seen.append(engine)
-    assert len(_built(engines)) == 6
+    assert len(_built(engines)) == 7
+
+
+def test_the_reranker_that_follows_the_candidates_is_another_engine_when_the_candidates_change(monkeypatch, engines):
+    monkeypatch.setattr(settings, "RERANKING_MAX_BATCH", None)
+    monkeypatch.setattr(settings, "DENSE_SEARCH_CANDIDATES", 20)
+    first = bootstrap._shared_tensorrt_reranker()
+
+    monkeypatch.setattr(settings, "DENSE_SEARCH_CANDIDATES", 30)
+    follower = bootstrap._shared_tensorrt_reranker()
+    monkeypatch.setattr(settings, "RERANKING_MAX_BATCH", 30)  # the same batch, now set rather than followed
+    set_to_30 = bootstrap._shared_tensorrt_reranker()
+    monkeypatch.setattr(settings, "DENSE_SEARCH_CANDIDATES", 40)  # a set batch no longer follows them
+    still_30 = bootstrap._shared_tensorrt_reranker()
+
+    assert follower is not first
+    assert set_to_30 is follower
+    assert still_30 is follower
+    assert len(_built(engines)) == 2
 
 
 def test_an_embedder_and_a_reranker_of_the_same_settings_are_two_engines(monkeypatch, engines):

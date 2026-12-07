@@ -9,9 +9,8 @@ from cuda.bindings import runtime as cudart
 
 from app.exceptions import TensorRTError
 from app.repositories.embeddings import tensorrt_runtime
-from app.repositories.embeddings.tensorrt_reranker import PROFILE
 from app.repositories.embeddings.tensorrt_runtime import TensorRTEngine
-from tests.tensorrt_runtime_support import LOGGER, SUCCESS, ScriptedCuda
+from tests.tensorrt_runtime_support import LOGGER, PROFILE, SUCCESS, ScriptedCuda
 
 
 @pytest.fixture(scope="module")

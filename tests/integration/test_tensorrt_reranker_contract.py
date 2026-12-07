@@ -24,8 +24,13 @@ from app.config.settings import settings
 from app.exceptions import TensorRTError, TensorRTStartupError, TensorRTUnavailableError
 from app.repositories.embeddings import tensorrt_model
 from app.repositories.embeddings import tensorrt_reranker as reranker_module
-from app.repositories.embeddings.tensorrt_reranker import TensorRTRerankAdapter
+from app.repositories.embeddings.tensorrt_common import engine_profile
+from app.repositories.embeddings.tensorrt_reranker import (
+    TYPICAL_SHAPE,
+    TensorRTRerankAdapter,
+)
 
+MAX_BATCH = 20  # the largest batch of the session reranker: the candidates of a search
 WAIT_SECONDS = 10
 SLUG = "Xenova--ms-marco-MiniLM-L-12-v2"
 
@@ -39,7 +44,7 @@ def recorded_digest(model_root: Path) -> str:
     return manifest["sha256"][tensorrt_model.ONNX_FILE]
 
 
-def expect_engine(monkeypatch, gpu, *, model_dir, cache_dir, tf32=False, contexts=1):
+def expect_engine(monkeypatch, gpu, *, model_dir, cache_dir, tf32=False, contexts=1, max_batch=MAX_BATCH):
     """Wrap ``open_engine``: a start-up that hands it other arguments fails before an engine is built."""
     real, model_root = reranker_module.open_engine, Path(model_dir) / SLUG
     expected = {
@@ -49,7 +54,7 @@ def expect_engine(monkeypatch, gpu, *, model_dir, cache_dir, tf32=False, context
         "cache_dir": Path(cache_dir),
         "gpu": gpu,
         "tf32": tf32,
-        "profile": reranker_module.PROFILE,
+        "profile": engine_profile(max_batch, typical=TYPICAL_SHAPE),
         "contexts": contexts,
     }
 
@@ -118,14 +123,14 @@ def test_a_start_scores_one_warm_up_pair_reports_what_it_did_and_logs_the_same_l
         report = adapter.startup
 
         assert warm_ups == [("warm-up query", ["warm-up document"])]
-        assert (report.role, report.cache_hit, report.reason, report.tf32, report.workers) == (
-            "reranker", True, "cache hit", False, settings.RERANKING_WORKERS,
+        assert (report.role, report.cache_hit, report.reason, report.tf32, report.workers, report.max_batch) == (
+            "reranker", True, "cache hit", False, settings.RERANKING_WORKERS, MAX_BATCH,
         )
         assert 0 < report.seconds <= elapsed
         assert (report.engine_dir, report.gpu) == (tensorrt_reranker.startup.engine_dir, tensorrt_reranker.startup.gpu)
         assert fetched == [((settings.RERANKING_MODEL, settings.RERANKING_MODEL_DIR, "RERANKING_MODEL"), {})]
         assert slugged == [((settings.RERANKING_MODEL, "RERANKING_MODEL"), {})]
-        assert (adapter.tf32, adapter.workers) == (False, settings.RERANKING_WORKERS)
+        assert (adapter.tf32, adapter.workers, adapter.max_batch) == (False, settings.RERANKING_WORKERS, MAX_BATCH)
         assert [r.getMessage() for r in caplog.records if r.name == reranker_module.logger.name] == [report.summary()]
     finally:
         adapter.close()
@@ -140,6 +145,7 @@ def test_the_arguments_win_over_the_settings(tensorrt_reranker, tmp_path, monkey
         "RERANKING_MODEL": "not a repository",
         "RERANKING_WORKERS": 1,
         "RERANKING_TF32": True,
+        "RERANKING_MAX_BATCH": 3,
         "RERANKING_MODEL_DIR": str(tmp_path / "models-of-the-settings"),
         "RERANKING_ENGINE_CACHE_DIR": str(tmp_path / "engines-of-the-settings"),
     }.items():
@@ -151,9 +157,11 @@ def test_the_arguments_win_over_the_settings(tensorrt_reranker, tmp_path, monkey
 
     adapter = TensorRTRerankAdapter(
         model=model, workers=2, tf32=False, model_dir=models, cache_dir=str(tmp_path / "engines"),
+        max_batch=MAX_BATCH,
     )
     try:
         assert (adapter.workers, adapter.tf32, adapter.startup.workers) == (2, False, 2)
+        assert (adapter.max_batch, adapter.startup.max_batch) == (MAX_BATCH, MAX_BATCH)
         assert fetched == [((model, models, "RERANKING_MODEL"), {})]
         assert slugged == [((model, "RERANKING_MODEL"), {})]
         assert adapter.startup.engine_dir == seeded
@@ -225,7 +233,7 @@ def test_no_documents_give_an_empty_float32_array_to_the_finite_check(tensorrt_r
     assert seen == [(np.dtype("float32"), (0,), "reranker", "scores")]
 
 
-def test_more_documents_than_the_engine_takes_at_once_are_scored_in_chunks_of_64_in_order(
+def test_more_documents_than_the_engine_takes_at_once_are_scored_in_chunks_of_the_largest_batch_in_order(
     tensorrt_reranker, monkeypatch,
 ):
     documents = [f"document {index} about subject {index * 7}" for index in range(130)]
@@ -233,9 +241,9 @@ def test_more_documents_than_the_engine_takes_at_once_are_scored_in_chunks_of_64
 
     scores = tensorrt_reranker.score("a query about subject 21", documents)
 
-    assert sizes == [64, 64, 2]
+    assert sizes == [MAX_BATCH] * 6 + [10]
     assert len(scores) == len(documents)
-    for index in (0, 63, 64, 127, 128, 129):
+    for index in (0, 19, 20, 119, 120, 129):
         assert scores[index] == pytest.approx(tensorrt_reranker.score("a query about subject 21", [documents[index]])[0], abs=1e-3)
 
 

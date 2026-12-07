@@ -25,9 +25,14 @@ from app.config.settings import settings
 from app.exceptions import TensorRTError, TensorRTStartupError, TensorRTUnavailableError
 from app.repositories.embeddings import tensorrt_embedder as embedder_module
 from app.repositories.embeddings import tensorrt_model
-from app.repositories.embeddings.tensorrt_embedder import TensorRTEmbeddingsAdapter
+from app.repositories.embeddings.tensorrt_common import engine_profile
+from app.repositories.embeddings.tensorrt_embedder import (
+    TYPICAL_SHAPE,
+    TensorRTEmbeddingsAdapter,
+)
 
 WIDTH = 384
+MAX_BATCH = 8  # the largest batch of the session embedder
 WAIT_SECONDS = 10
 SLUG = "BAAI--bge-small-en-v1.5"
 
@@ -41,7 +46,7 @@ def recorded_digest(model_root: Path) -> str:
     return manifest["sha256"][tensorrt_model.ONNX_FILE]
 
 
-def expect_engine(monkeypatch, gpu, *, model_dir, cache_dir, tf32=False):
+def expect_engine(monkeypatch, gpu, *, model_dir, cache_dir, tf32=False, max_batch=MAX_BATCH):
     """Wrap ``open_engine``: a start-up that hands it other arguments fails before an engine is built."""
     real, model_root = embedder_module.open_engine, Path(model_dir) / SLUG
     expected = {
@@ -51,7 +56,7 @@ def expect_engine(monkeypatch, gpu, *, model_dir, cache_dir, tf32=False):
         "cache_dir": Path(cache_dir),
         "gpu": gpu,
         "tf32": tf32,
-        "profile": embedder_module.PROFILE,
+        "profile": engine_profile(max_batch, typical=TYPICAL_SHAPE),
         "contexts": 1,
     }
 
@@ -105,15 +110,15 @@ def test_a_start_reports_what_it_did_and_logs_the_same_line(tensorrt_embedder, m
     try:
         report = adapter.startup
 
-        assert (report.role, report.cache_hit, report.reason, report.tf32, report.workers) == (
-            "embedder", True, "cache hit", False, 1,
+        assert (report.role, report.cache_hit, report.reason, report.tf32, report.workers, report.max_batch) == (
+            "embedder", True, "cache hit", False, 1, MAX_BATCH,
         )
         assert 0 < report.seconds <= elapsed
         assert (report.engine_dir, report.gpu) == (tensorrt_embedder.startup.engine_dir, tensorrt_embedder.startup.gpu)
         assert fetched == [((settings.EMBEDDING_MODEL, settings.EMBEDDING_MODEL_DIR, "EMBEDDING_MODEL"), {})]
         assert slugged == [((settings.EMBEDDING_MODEL, "EMBEDDING_MODEL"), {})]
-        assert (adapter.model, adapter.dimensions, adapter.tf32, adapter.workers) == (
-            settings.EMBEDDING_MODEL, WIDTH, False, 1,
+        assert (adapter.model, adapter.dimensions, adapter.tf32, adapter.workers, adapter.max_batch) == (
+            settings.EMBEDDING_MODEL, WIDTH, False, 1, MAX_BATCH,
         )
         assert [r.getMessage() for r in caplog.records if r.name == embedder_module.logger.name] == [report.summary()]
     finally:
@@ -129,6 +134,7 @@ def test_the_arguments_win_over_the_settings(tensorrt_embedder, tmp_path, monkey
         "EMBEDDING_MODEL": "not a repository",
         "EMBEDDING_DIMENSIONS": 999,
         "EMBEDDING_TF32": True,
+        "EMBEDDING_MAX_BATCH": 3,
         "EMBEDDING_MODEL_DIR": str(tmp_path / "models-of-the-settings"),
         "EMBEDDING_ENGINE_CACHE_DIR": str(tmp_path / "engines-of-the-settings"),
     }.items():
@@ -140,9 +146,10 @@ def test_the_arguments_win_over_the_settings(tensorrt_embedder, tmp_path, monkey
 
     adapter = TensorRTEmbeddingsAdapter(
         model=model, tf32=False, dimensions=WIDTH, model_dir=models, cache_dir=str(tmp_path / "engines"),
+        max_batch=MAX_BATCH,
     )
     try:
-        assert (adapter.model, adapter.dimensions, adapter.tf32) == (model, WIDTH, False)
+        assert (adapter.model, adapter.dimensions, adapter.tf32, adapter.max_batch) == (model, WIDTH, False, MAX_BATCH)
         assert fetched == [((model, models, "EMBEDDING_MODEL"), {})]
         assert slugged == [((model, "EMBEDDING_MODEL"), {})]
         assert adapter.startup.engine_dir == seeded
@@ -280,15 +287,17 @@ def test_no_texts_give_no_vectors_and_no_gpu_work(tensorrt_embedder, monkeypatch
     assert sizes == []
 
 
-def test_more_texts_than_the_engine_takes_at_once_are_embedded_in_chunks_of_64_in_order(tensorrt_embedder, monkeypatch):
+def test_more_texts_than_the_engine_takes_at_once_are_embedded_in_chunks_of_the_largest_batch_in_order(
+    tensorrt_embedder, monkeypatch,
+):
     texts = [f"sentence {index} about subject {index * 7}" for index in range(130)]
     sizes = batch_sizes(tensorrt_embedder, monkeypatch)
 
     vectors = tensorrt_embedder.embed(texts)
 
-    assert sizes == [64, 64, 2]
+    assert sizes == [MAX_BATCH] * 16 + [2]
     assert len(vectors) == len(texts)
-    for index in (0, 63, 64, 127, 128, 129):
+    for index in (0, 7, 8, 127, 128, 129):
         assert vectors[index] == pytest.approx(tensorrt_embedder.embed([texts[index]])[0], abs=1e-4)
 
 

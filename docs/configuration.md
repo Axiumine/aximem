@@ -802,6 +802,13 @@ ENFORCE_ENV_OVERWRITE=true
 - **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. The default builds a strict fp32 engine (the TensorRT TF32 flag is cleared explicitly). fp16 and bf16 are not supported at all. Changing the value changes the engine fingerprint and rebuilds the engine on the next start
 - **Example**: `EMBEDDING_TF32=true`
 
+### `EMBEDDING_MAX_BATCH`
+- **Default**: `8`
+- **Values**: Positive integers
+- **Description**: The largest batch of texts the embedder engine is built for. An execution context reserves GPU memory for the largest shape in the engine, so this is the main lever on the GPU memory of the embedder
+- **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. A search or a save embeds one text per call and is not affected; `aximem import` and `aximem re-embed` embed longer lists in chunks of this size, so a lower value means more passes and a slower run, and a higher value the reverse at the cost of GPU memory. The sequence length stays at 512 tokens. The value is part of the engine fingerprint: changing it builds a new engine once (about 6 to 8 seconds) and never loads one built for another batch. See [Choosing the batch sizes](../README.md#choosing-the-batch-sizes)
+- **Example**: `EMBEDDING_MAX_BATCH=16`
+
 ### `EMBEDDING_MODEL_DIR`
 - **Default**: `models/embedder` in the platform user data directory (e.g., `~/.local/share/aximem/models/embedder`)
 - **Description**: Where the TensorRT embedder keeps the model files (`onnx/model.onnx`, `tokenizer.json`) and a `manifest.json` with their SHA-256, under a directory named after the repository (`BAAI--bge-small-en-v1.5`)
@@ -811,7 +818,7 @@ ENFORCE_ENV_OVERWRITE=true
 ### `EMBEDDING_ENGINE_CACHE_DIR`
 - **Default**: `models/tensorrt` in the platform user data directory (e.g., `~/.local/share/aximem/models/tensorrt`), the same default as `RERANKING_ENGINE_CACHE_DIR`
 - **Description**: Where the built embeddings engine is cached, one directory per fingerprint, inside a directory named after the model
-- **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. The fingerprint covers the model SHA-256, TensorRT version, GPU name, compute capability, driver major version, `EMBEDDING_TF32` and the optimization profile (batch 1 to 64, sequence 2 to 512); a change in any of them rebuilds the engine. The embedder and the reranker may share one cache directory because each engine has a directory of its own. See [GPU models](gpu-models.md#engine-cache)
+- **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. The fingerprint covers the model SHA-256, TensorRT version, GPU name, compute capability, driver major version, `EMBEDDING_TF32` and the optimization profile (batch 1 to `EMBEDDING_MAX_BATCH`, sequence 2 to 512); a change in any of them rebuilds the engine. The embedder and the reranker may share one cache directory because each engine has a directory of its own. See [GPU models](gpu-models.md#engine-cache)
 - **Example**: `EMBEDDING_ENGINE_CACHE_DIR=/var/lib/aximem/models/tensorrt`
 
 ### `EMBEDDING_REQUEST_TIMEOUT_SECONDS`
@@ -826,6 +833,7 @@ ENFORCE_ENV_OVERWRITE=true
 - **Description**: Number of candidates each leg of a search (the dense leg, and each field of the keyword leg) retrieves before the fusion and the reranker
 - **Performance**: Higher values = better recall, slower queries
 - **Note**: A search for `k` results always fetches at least `k` candidates, so values below `k` never reduce the number of results. Reranking only reorders candidates when there are more of them than `k`
+- **GPU memory**: With the `TensorRT` reranker and no `RERANKING_MAX_BATCH`, this is also the largest batch the reranker engine is built for, so a higher value makes the engine reserve more GPU memory (and builds a new engine once)
 - **Example**: `DENSE_SEARCH_CANDIDATES=100`
 
 ### `LEXICAL_SEARCH_ENABLED`
@@ -1025,7 +1033,7 @@ A reply is checked before anything is stored: the number of vectors must equal t
 - **Default**: `1`
 - **Values**: Positive integers
 - **Description**: Maximum reranking jobs running concurrently on one local adapter. Each worker owns one TensorRT execution context and CUDA stream on the shared engine
-- **Note**: Only used when `RERANKING_PROVIDER=TensorRT`; does not limit HTTP requests. The embedder and one reranker worker together cost about 4.1 GiB of GPU memory per server process (one shared CUDA context) and every further worker about 1.8 GiB more, because an execution context reserves memory for the largest shape in the engine profile
+- **Note**: Only used when `RERANKING_PROVIDER=TensorRT`; does not limit HTTP requests. The embedder and one reranker worker together cost about 1.3 GiB of GPU memory per server process with the default largest batches (one shared CUDA context) and every further worker about 0.56 GiB more, because an execution context reserves memory for the largest shape in the engine profile, which `RERANKING_MAX_BATCH` sets (see [GPU models](gpu-models.md#gpu-memory))
 - **Example**: `RERANKING_WORKERS=2`
 
 The worker limit bounds active jobs, not the waiting queue. Cancelling a request cannot stop
@@ -1034,6 +1042,13 @@ Restart the service after changing it. Each server process has its own adapter, 
 so several server processes on one GPU multiply the memory use. HTTP reranking already uses
 asynchronous requests. Its processing capacity and rate limits are controlled by the remote
 service, not this local setting.
+
+#### `RERANKING_MAX_BATCH`
+- **Default**: not set, which follows [`DENSE_SEARCH_CANDIDATES`](#dense_search_candidates) (`20`)
+- **Values**: Positive integers; a blank value means not set
+- **Description**: The largest batch of (query, memory) pairs the reranker engine is built for. An execution context reserves GPU memory for the largest shape in the engine, so this is the main lever on the GPU memory of the reranker
+- **Note**: Only used when `RERANKING_PROVIDER=TensorRT`. Unset, it equals the candidate count, so a search is scored in one pass and raising `DENSE_SEARCH_CANDIDATES` never splits it into several. Below the candidate count every search takes several passes and gets slower; above it nothing is gained and GPU memory is spent. More pairs than the largest batch are scored in chunks of this size. The sequence length stays at 512 tokens. The value is part of the engine fingerprint: changing it (or the candidate count, when it follows it) builds a new engine once (about 6 to 8 seconds). See [Choosing the batch sizes](../README.md#choosing-the-batch-sizes)
+- **Example**: `RERANKING_MAX_BATCH=32`
 
 #### `RERANKING_TF32`
 - **Default**: `false`
@@ -1051,7 +1066,7 @@ service, not this local setting.
 #### `RERANKING_ENGINE_CACHE_DIR`
 - **Default**: `models/tensorrt` in the platform user data directory (e.g., `~/.local/share/aximem/models/tensorrt`)
 - **Description**: Where built TensorRT engines are cached, one directory per fingerprint
-- **Note**: Only used when `RERANKING_PROVIDER=TensorRT`. The fingerprint covers the model SHA-256, TensorRT version, GPU name, compute capability, driver major version, `RERANKING_TF32` and the optimization profile; a change in any of them rebuilds the engine, and directories of other fingerprints are removed and logged. See [GPU models](gpu-models.md#engine-cache)
+- **Note**: Only used when `RERANKING_PROVIDER=TensorRT`. The fingerprint covers the model SHA-256, TensorRT version, GPU name, compute capability, driver major version, `RERANKING_TF32` and the optimization profile (batch 1 to the largest batch, `RERANKING_MAX_BATCH`, sequence 2 to 512); a change in any of them rebuilds the engine, and directories of other fingerprints are removed and logged. See [GPU models](gpu-models.md#engine-cache)
 - **Example**: `RERANKING_ENGINE_CACHE_DIR=/var/lib/aximem/models/tensorrt`
 
 #### `RERANKING_URL`

@@ -19,8 +19,28 @@ from app.exceptions import TensorRTError
 from app.repositories.embeddings.tensorrt_runtime import (
     GpuInfo,
     GpuMemory,
+    OptimizationProfile,
     tensorrt_version,
 )
+
+MIN_SEQUENCE = 2  # a batch is never padded to fewer tokens than this
+MAX_SEQUENCE = 512  # the window of both models; a longer text is cut (embedder) or refused (memory) before the engine
+
+
+def engine_profile(max_batch: int, *, typical: tuple[int, int]) -> OptimizationProfile:
+    """The shapes an engine is built for: 1 to ``max_batch`` rows of 2 to 512 tokens, tuned for
+    ``typical`` rows by tokens.
+
+    The largest batch is the lever on GPU memory: an execution context reserves the activations of
+    the largest shape. The tuned-for batch never exceeds it, so a small ``max_batch`` yields a valid
+    profile.
+    """
+    batch, tokens = typical
+    return OptimizationProfile(
+        min_shape=(1, MIN_SEQUENCE),
+        opt_shape=(min(batch, max_batch), tokens),
+        max_shape=(max_batch, MAX_SEQUENCE),
+    )
 
 
 @dataclass(frozen=True)
@@ -35,6 +55,7 @@ class StartupReport:
     gpu: GpuInfo
     tf32: bool
     workers: int
+    max_batch: int  # the largest batch the engine was built for
     cuda_context: int  # address of the CUDA context the warm-up ran on: one per process, shared by all engines
     memory: GpuMemory  # GPU memory right after the warm-up
 
@@ -47,7 +68,7 @@ class StartupReport:
         )
         return (
             f"TensorRT {tensorrt_version()} {self.role} ready in {self.seconds:.2f}s: engine {source}; "
-            f"{gpu}; {precision}; {self.workers} worker(s); {self.engine_dir}; "
+            f"{gpu}; {precision}; {self.workers} worker(s); batches of up to {self.max_batch}; {self.engine_dir}; "
             f"CUDA context {self.cuda_context:#x}; {self.memory.describe()}"
         )
 

@@ -10,14 +10,13 @@ from cuda.bindings import runtime as cudart
 
 from app.exceptions import TensorRTError, TensorRTStartupError, TensorRTUnavailableError
 from app.repositories.embeddings import tensorrt_runtime
-from app.repositories.embeddings.tensorrt_reranker import PROFILE
 from app.repositories.embeddings.tensorrt_runtime import (
     TRT_LOGGER,
     PlanRejectedError,
     ProfileError,
     TensorRTEngine,
 )
-from tests.tensorrt_runtime_support import ScriptedCuda
+from tests.tensorrt_runtime_support import PROFILE, ScriptedCuda
 
 # ---- the engine and its slots -----------------------------------------------------------------------
 

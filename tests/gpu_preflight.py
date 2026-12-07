@@ -12,9 +12,10 @@ import pytest
 
 from app.exceptions import TensorRTStartupError
 
-# VRAM one process needs: the embedder and the reranker, each with one execution context at the profile
-# maximum, in one CUDA context (about 4.1 GiB measured on an RTX PRO 4000 Blackwell, 2.2 GiB for the
-# embedder and 1.9 GiB more for the reranker), with some room.
+# VRAM one process needed when each engine was built for batches of 64: the embedder and the reranker, each with one
+# execution context at the profile maximum, in one CUDA context (4.09 GiB measured on an RTX PRO 4000 Blackwell, 2.18 GiB
+# for the embedder and 1.9 GiB more for the reranker), with some room. With the default largest batches (8 and 20) a
+# process holds 1.26 GiB; the budget stays at the old figure, a bound for a larger EMBEDDING_MAX_BATCH or RERANKING_MAX_BATCH.
 PER_PROCESS_BYTES = 4608 * 1024**2
 # The standalone end-to-end test starts a server process of its own beside the pytest workers.
 SERVER_PROCESSES = 1
