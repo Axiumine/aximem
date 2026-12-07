@@ -16,11 +16,14 @@ without the mark, with the commit that landed it, in the commit that lands it.
 ### Added
 
 - **The MCP server sends instructions with its `initialize` answer** (FastMCP `instructions`; item 2.2 of the owner's plan).
-  The text is short and names the real tool names: before work on a topic, run `query_memory` with the topic, why you ask and the
-  project; to save, run `create_memory` with one concept per memory, a project and the content within
-  `MEMORY_CONTENT_MAX_LENGTH`; to change, `update_memory` or `mark_memory_obsolete` with `superseded_by`; never save a secret. It is
-  `SERVER_INSTRUCTIONS` in `app/routes/mcp/instructions.py`, and a test checks that every tool and argument it names exists in the
-  registry or on the meta-tools. A client that does not show server instructions sees no difference.
+  The text is short and names the real tool names: before work on a topic, run `query_memory` with a short phrase (under ~50
+  words) that names the topic, the reason in `query_context` and the project, and ask again with a shorter query when the answer
+  has `query_cut`; to save, run `create_memory` with one concept per memory and a project, within the models' token limit (445
+  tokens, about 1,200 characters of technical text; a longer memory is refused, never cut, so split it and tie the parts together
+  with `link_memories`); to change, `update_memory` or `mark_memory_obsolete` with `superseded_by`; never save a secret. It is
+  `SERVER_INSTRUCTIONS` in `app/routes/mcp/instructions.py`, and tests check that every tool, argument and answer field it names
+  exists in the registry or on the meta-tools, and that its size and query advice are the ones the tool descriptions give. A client
+  that does not show server instructions sees no difference.
 
 - **Keyed "living notes"** (decision D7, item 2.3 of the owner's plan). `create_memory` takes an optional `key` (trimmed, 1 to
   200 characters). Saving again with the same tenant, project and key stores the new memory as the live one and marks the earlier
@@ -48,6 +51,10 @@ without the mark, with the commit that landed it, in the commit that lands it.
     is an obsolete match of its own content, and a save that was already replaced is not linked into the graph.
   - The tool descriptions, the meta-tool catalogue, the server instructions, `skills/aximem-remember` and the tool and API references say
     how to use it.
+  - With the size limit and hybrid search of this release: a save under a key is refused over the models' 445 tokens like any
+    create, before the key is read, so the live version stays live (every version may be as long as the limit); the keyword leg
+    never returns an obsolete version; and an export and an import, or a re-embedding copy, carry the key and rebuild the
+    full-text index (`tests/integration/test_keyed_notes_hybrid_search.py`, `tests/e2e/test_memory_model_validation_e2e.py`).
 
 - **Hybrid search: a keyword leg beside the dense leg.** Dense embeddings blur exact tokens, so a note that names `#2335`, `db2`
   or `ADR-0042` in the middle of a long text was not found by that token. `query_memory` now runs, in one Qdrant request, the

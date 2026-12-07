@@ -100,7 +100,8 @@ the same `project` and `key` stores the new text as the live memory and marks th
 obsolete (`superseded_by`), so `query_memory` returns only the latest and `get_memory` lists every
 version. Reuse the exact key (and project) of the note: another spelling starts a second note. The
 history is automatic and nothing is deleted, which is why a keyed save needs no confirmation. A
-key cannot be added to or changed on an existing memory with `update_memory`.
+key cannot be added to or changed on an existing memory with `update_memory`. The size limit applies to every
+version: a keyed save over it is refused and the live version stays.
 
 Long-form variant: content over about 1,200 characters of technical text (or any create the server refuses for its token count) becomes 3–7 atomic memories, one per decision,
 fact or pattern, tied together with `link_memories`. Reusable code is stored in a memory too:

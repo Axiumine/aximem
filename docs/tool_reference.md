@@ -98,17 +98,23 @@ Besides the three meta-tools, the server sends a short text with its MCP `initia
 the protocol). Clients that show it put it in front of the model next to the tool list, so a model that has read nothing
 else already knows when to look something up and how to save:
 
-- **Before work on a topic**, run `query_memory` with a query that names the topic, a `query_context` that says why, and the
-  `project` (the repository or project folder name).
-- **To save**, run `create_memory`: one concept per memory, always with a `project`, the content within
-  `MEMORY_CONTENT_MAX_LENGTH` characters (2,000 by default), a context, keywords, tags and an importance.
+- **Before work on a topic**, run `query_memory` with a short phrase (under ~50 words) that names the topic, a `query_context`
+  of one sentence that says why, and the `project` (the repository or project folder name). Exact names such as an issue number
+  or a host are found as well as paraphrases (hybrid search). A longer query is cut, and the answer then carries `query_cut`
+  with how much was read: ask again with a shorter query.
+- **To save**, run `create_memory`: one concept per memory, always with a `project`, a context, keywords, tags and an
+  importance. A memory is limited by what the search models read (445 tokens by default, about 1,200 characters of technical
+  text): a longer one is refused, never cut, so split it into several memories and tie them together with `link_memories`.
 - **To change a memory**, `update_memory` edits it by id and `mark_memory_obsolete` retires it, with `superseded_by` naming
   its replacement.
+- **For a note that is rewritten over time**, save it with a `key`: the same project and key stores the new text as the live
+  memory and keeps the earlier one as history. The size limit applies to every version.
 - No secrets, passwords or tokens.
 
 The text is `SERVER_INSTRUCTIONS` in [instructions.py](../app/routes/mcp/instructions.py); a test checks that every tool and
-argument it names exists. A client that does not show server instructions loses nothing but this reminder: the same
-guidance is in the descriptions of the meta-tools.
+argument it names exists, and that its limit, its query advice and its size advice are the ones the tool descriptions give. A
+client that does not show server instructions loses nothing but this reminder: the same guidance is in the descriptions of the
+meta-tools.
 
 ---
 
@@ -217,6 +223,10 @@ execute_aximem_tool("create_memory", {"title": "Deploy runbook", "content": "Ste
   of that step a query can still return both. A save that cannot finish that step (a conflict that kept a mark from being
   applied, or replicas that never agree) answers `409` with the id of the memory it stored; the next save under the key
   retires the versions that stayed live.
+- A save under a key is an ordinary create for the size limit: a memory over the models' 445 tokens is refused with `400` (MCP:
+  the same message) before anything is read or written, so the live version stays live. Every version may be as long as the
+  limit. The keyword leg and the vector search return only the live version (they never return an obsolete memory), and an
+  export and an import, or a re-embedding copy, keep both the key and the full-text index.
 - `update_memory` edits one memory in place and cannot change its key. `unobsolete_memory` of an old version, an `update_memory`
   that moves a memory into the project of another keyed note, and an `import` of two files that both hold a live memory of one key,
   can leave two live memories until the next save under the key. The links of the previous version are not copied to the new one:

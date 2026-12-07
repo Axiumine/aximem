@@ -107,9 +107,12 @@ The active MCP surface is registered by [meta_tools.py:355](app/routes/mcp/meta_
    ([line 322](app/routes/mcp/meta_tools.py#L322)), injects context, and dispatches it.
 
 The server also sends `SERVER_INSTRUCTIONS` ([instructions.py](app/routes/mcp/instructions.py)) with its MCP `initialize` answer:
-`main.py` passes it to `AximemMCP` as FastMCP's `instructions`, and it tells a client's model when to query (before work on a
-topic, with the project) and how to save, in the names of the meta-tools and of the memory tools behind them. A test
-([test_server_instructions.py](tests/integration/test_server_instructions.py)) checks that every name in it is registered.
+`main.py` passes it to `AximemMCP` as FastMCP's `instructions`, and it tells a client's model how to query (a short phrase, the
+reason in `query_context`, the project, `query_cut` when the query was cut) and how to save (one concept per memory, within the
+token limit of `memory_token_limit`, split and `link_memories` otherwise, a `key` for a living note), in the names of the
+meta-tools and of the memory tools behind them. A test
+([test_server_instructions.py](tests/integration/test_server_instructions.py)) checks that every name in it is registered or is a
+field of the query answer, and that its limit and its advice are the ones the tool descriptions give.
 
 Failures leave the meta-tools through [tool_errors.py:34](app/routes/mcp/tool_errors.py#L34): domain and
 argument errors keep their authored message, while Qdrant and other unexpected errors are logged
