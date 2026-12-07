@@ -99,6 +99,7 @@ does not plan to ([roadmap](docs/roadmap.md#not-planned)): use Semantica for tho
 | Notes and facts that agents save and find again, across sessions and clients | Aximem | Atomic memories, automatic links to similar ones, cross-encoder reranking, results trimmed to a token budget |
 | Many agents or users writing to one store at once | Aximem | Conditional writes (a lost race answers 409, nothing is overwritten), a tenant per credential |
 | Everything on one GPU host, no model service on the network | Aximem | Embedder and reranker run in the server with TensorRT |
+| Every saved word findable (no silent truncation) | Aximem | A memory over the models' 512-token window (445 tokens of text) is refused with its count, never cut, so search reads all of what is stored; the agent splits it into linked memories |
 | Decision records with reasoning, precedents and causal chains | Semantica | Decision intelligence and provenance are core features |
 | A knowledge graph built from your documents and data (ingest, parse, entities, relations) | Semantica | Ingestion pipelines, entity and relation extraction, ontologies |
 | Reasoning, graph analytics, RDF and property graphs, W3C standards | Semantica | Reasoning engines (Rete, Datalog, SPARQL), graph analytics, polyglot graph storage |
@@ -109,7 +110,7 @@ does not plan to ([roadmap](docs/roadmap.md#not-planned)): use Semantica for tho
 |---|---|---|
 | Job | Store, link, rank and retrieve memories | Context and knowledge graphs, decision intelligence, reasoning, provenance |
 | Store | Qdrant only (one node or a cluster) | Several graph, RDF and vector backends (Neo4j, FalkorDB and others; Qdrant, pgvector and others) |
-| Retrieval | Dense vectors and cross-encoder reranking | Graph traversal, vector search and hybrid search (dense and sparse, fused by RRF) |
+| Retrieval | Dense vectors plus a BM25 keyword index, fused by RRF, then cross-encoder reranking | Graph traversal, vector search and hybrid search (dense and sparse, fused by RRF) |
 | Interfaces | MCP (stdio or HTTP), REST, CLI | Python library, MCP (stdio), REST server, CLI, Explorer UI |
 | Authentication | JWT, token introspection or static bearer tokens, one tenant per credential | An API key (`X-API-Key`) on the REST API |
 | Runtime | Python 3.14, Linux, NVIDIA GPU | Python 3.11.5 to 3.13, CPU (a GPU is optional) |
