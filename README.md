@@ -228,8 +228,10 @@ neither; the start refuses one without the other, or a file it cannot load) to s
 address behind a TLS-terminating reverse proxy. A server that is reachable beyond one machine and speaks plain HTTP logs a warning at
 start. See [Serve TLS](docs/configuration.md#serve-tls).
 
-Run it under your service manager of choice (for example a systemd unit whose `WorkingDirectory` is the clone and whose
-`ExecStart` is `uv run main.py --transport http`). Environment variables set in the unit take precedence over the file.
+To run it as a service, follow [Run Aximem as a systemd service](docs/systemd.md): an example unit that keeps the NVIDIA GPU
+working under systemd's hardening, the template of its settings file and a daily export timer, in
+[`contrib/systemd/`](contrib/systemd/). Under another service manager, start `aximem serve --transport http` the same way.
+Environment variables set in the unit take precedence over the settings files.
 
 **Note**: If no settings file exists, the application uses defaults from `app/config/settings.py`, except
 `AUTH_MODE`, which has no default. For all configuration options, see [Configuration Guide](docs/configuration.md).
@@ -562,6 +564,7 @@ For all environment variables with detailed explanations, see [Configuration Gui
 - [Configuration Guide](docs/configuration.md) – All environment variables explained
 - [Connectivity Guide](docs/connectivity_guide.md) – Connect Claude and other MCP clients
 - [Nix Guide](docs/nix.md) – Reproducible dev shell and builds with Nix flakes
+- [systemd service](docs/systemd.md) – Run the server as a hardened systemd service: the example unit, the settings file, exports and metrics
 - [Search Documentation](docs/search.md) – Embedding pipeline and retrieval architecture
 - [Embedding Migration](docs/embedding_migration.md) – Switch embedding providers safely
 - [GPU models](docs/gpu-models.md) – NVIDIA host requirements, the embedder and the reranker, TensorRT engine cache, TF32 and GPU memory

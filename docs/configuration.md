@@ -19,6 +19,8 @@ uv run main.py --transport http
 
 [`.env.example`](../.env.example) lists every setting with its default (most of them commented out) and the provider blocks. It leaves `SERVICE_VERSION` unset on purpose: a copied value would be reported for every release.
 
+To run the HTTP server as a service, with the settings and secrets in a file that only root and the service account can read, see [Run Aximem as a systemd service](systemd.md) and its example files in [`contrib/systemd/`](../contrib/systemd/).
+
 ---
 
 ## Application Info
