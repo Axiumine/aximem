@@ -35,7 +35,7 @@ Each proof uses one production contract, isolated because the production rules o
 3. The same import fails with the contract enabled, naming the rule and dependency path.
 4. Removing the import restores a passing result.
 
-Each of the seven rules is tested with a direct import, an indirect import through a neutral
+Each of the eight rules is tested with a direct import, an indirect import through a neutral
 helper, a re-export, a `TYPE_CHECKING` import, and an import inside a function.
 The helper is outside both endpoint areas, so it proves indirect checking rather than another
 direct violation. Every command uses `--no-cache`, and unexpected checker errors fail the proof.

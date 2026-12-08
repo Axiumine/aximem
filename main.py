@@ -30,6 +30,7 @@ from app.bootstrap import (
     get_reranker_adapter,
     load_token_counter,
     operator_failure,
+    start_metrics_server,
 )
 from app.config.auth import AuthConfigError, build_auth_provider
 from app.config.settings import settings
@@ -51,6 +52,7 @@ if TYPE_CHECKING:
     from fastmcp.server.auth import AuthProvider
     from starlette.middleware import Middleware
 
+    from app.bootstrap import Runtime
     from app.protocols.embedding_protocol import EmbeddingsAdapter
     from app.repositories.qdrant.memory_repository import (
         QdrantMemoryRepository,
@@ -85,11 +87,15 @@ async def lifespan(app: FastMCP[Any]) -> AsyncIterator[None]:  # noqa: ARG001 - 
     logger.info("Starting session", extra={"service": settings.SERVICE_NAME})
 
     global _startup_refusal  # noqa: PLW0603 - set by the lifespan, read by serve
+    runtime: Runtime | None = None
     try:
         runtime = await build_runtime()
+        stop_metrics_server = start_metrics_server(runtime.metrics)
     except Exception as exc:
         # ``_serve`` checked this before it bound anything; a node that went away since is a race. Without this, the
         # web server would end the start-up with the traceback of the error
+        if runtime is not None:  # the runtime stands but the metrics address cannot be served: close what it opened
+            await dispose_runtime(runtime)
         cause = operator_failure(exc)
         if cause is None:  # a bug keeps its traceback
             raise
@@ -98,6 +104,7 @@ async def lifespan(app: FastMCP[Any]) -> AsyncIterator[None]:  # noqa: ARG001 - 
     services = runtime.services
 
     mcp.engine_failures = runtime.engine_failures
+    mcp.metrics = runtime.metrics
     mcp.memory_service = services.memory
     mcp.re_embedding_service = services.re_embedding
 
@@ -125,6 +132,7 @@ async def lifespan(app: FastMCP[Any]) -> AsyncIterator[None]:  # noqa: ARG001 - 
     yield
 
     logger.info("Shutting down session", extra={"service": settings.SERVICE_NAME})
+    stop_metrics_server()
     await dispose_runtime(runtime)
     logger.info("Qdrant connections closed")
     logger.info("Session shutdown complete")

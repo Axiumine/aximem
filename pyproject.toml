@@ -35,6 +35,7 @@ dependencies = [
     "tokenizers==0.23.3",
     "uvicorn==0.54.0",
     "qdrant-client==1.20.0",
+    "prometheus-client==0.26.0",
 ]
 
 # TensorRT 11 for CUDA 13 comes from NVIDIA's index (the PyPI project of the same name only
@@ -198,6 +199,21 @@ ignore_imports = [
     "app.repositories.qdrant.schema -> qdrant_client",
     "app.repositories.qdrant.store -> qdrant_client",
 ]
+
+# The Prometheus series are made in one adapter (app.repositories.metrics). Everything that does the work reports through
+# the Metrics contract in app.protocols, so no other module names the library.
+[[tool.importlinter.contracts]]
+id = "metrics"
+name = "Only the Prometheus adapter imports prometheus_client"
+type = "forbidden"
+source_modules = [
+    "app.models", "app.protocols", "app.services", "app.utils", "app.exceptions", "app.version",
+    "app.config", "app.middleware", "app.routes", "app.bootstrap",
+    "app.repositories.qdrant", "app.repositories.embeddings",
+]
+forbidden_modules = ["prometheus_client"]
+# The adapter is the allowed importer; cutting its own import leaves every other path to the library visible.
+ignore_imports = ["app.repositories.metrics.prometheus -> prometheus_client"]
 
 [[tool.importlinter.contracts]]
 id = "routes"

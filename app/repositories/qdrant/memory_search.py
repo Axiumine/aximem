@@ -4,12 +4,14 @@
 
 """Hybrid search, reranking and similarity lookups for the Qdrant memory repository"""
 import re
+import time
 from typing import cast
 from uuid import UUID
 
 from app.config.settings import settings
 from app.exceptions import NotFoundError
 from app.models.memory_models import Memory, MemoryScore, QueryReading, ScoredSearch
+from app.protocols.metrics_protocol import SearchStep
 from app.repositories.embeddings.reranker_adapter import PairReading, RerankAdapter
 from app.repositories.qdrant.memory_base import QdrantMemoryBase
 from app.repositories.qdrant.payloads import memory_from_point
@@ -127,7 +129,9 @@ class QdrantMemorySearchMixin(QdrantMemoryBase):
         rerank_query = build_contextual_query(query=query, context=query_context) if query_context else query
         # RERANKING_ENABLED means bootstrap supplied a rerank adapter
         reranker = cast(RerankAdapter, self.rerank_adapter)
+        started = time.perf_counter()
         ranked = await reranker.rerank(query=rerank_query, documents=documents)
+        self.metrics.search_step(SearchStep.RERANK, time.perf_counter() - started)
         pair_reads = reranker.tokens_read(rerank_query, documents) if isinstance(reranker, PairReading) else None
         chosen: list[tuple[Point, float, float | None]] = [
             (candidates[index], candidates[index].score, float(score)) for index, score in ranked[:k]
@@ -172,12 +176,18 @@ class QdrantMemorySearchMixin(QdrantMemoryBase):
             # with real-looking scores) or reject empty input
             return []
         vector = await self._generate_embeddings(query_text)
+        started = time.perf_counter()
         if not settings.LEXICAL_SEARCH_ENABLED:
-            return await self.store.search(scope, self.memories, query=vector, where=where, limit=limit)
-        return await self.store.search_hybrid(
+            points = await self.store.search(scope, self.memories, query=vector, where=where, limit=limit)
+            self.metrics.search_step(SearchStep.DENSE, time.perf_counter() - started)
+            return points
+        points = await self.store.search_hybrid(
             scope, self.memories, vector=vector, text=query_text, fields=settings.LEXICAL_SEARCH_FIELDS,
             dense_weight=settings.LEXICAL_SEARCH_DENSE_WEIGHT, where=where, limit=limit, leg_limit=leg_limit,
         )
+        # One Qdrant request holds the dense leg, the keyword legs and their fusion, so they are timed as one step
+        self.metrics.search_step(SearchStep.HYBRID, time.perf_counter() - started)
+        return points
 
     async def find_similar_memories(self, user_id: UUID, memory_id: UUID, max_links: int) -> list[Memory]:
         return [m for m, _ in await self.find_similar_memories_scored(

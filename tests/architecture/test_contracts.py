@@ -23,6 +23,9 @@ CASES = [
     ("external", "app.services.memory_service", "qdrant_client"),
     ("qdrant", "app.repositories.qdrant.memory_reads", "qdrant_client"),
     ("qdrant", "app.routes.api.memories", "qdrant_client"),
+    ("metrics", "app.services.memory_service", "prometheus_client"),
+    ("metrics", "app.repositories.qdrant.memory_search", "prometheus_client"),
+    ("metrics", "app.routes.api.access", "prometheus_client"),
     ("routes", "app.routes.mcp.handler", "app.repositories.provider"),
     ("cli", "app.routes.cli.handler", "app.repositories.provider"),
     ("cli", "app.routes.cli.handler", "app.bootstrap"),
@@ -61,6 +64,7 @@ def write_startup(root):
     write_module(root, "app.routes.cli.command", "import app.routes.cli.local_executor\n")
     for allowed in ("client", "schema", "store"):
         write_module(root, f"app.repositories.qdrant.{allowed}", "import qdrant_client\n")
+    write_module(root, "app.repositories.metrics.prometheus", "import prometheus_client\n")
 
 
 def check(root):

@@ -19,6 +19,8 @@ from typing import TYPE_CHECKING, Any, cast
 
 from fastmcp import FastMCP
 
+from app.protocols.metrics_protocol import NO_METRICS, Metrics
+
 if TYPE_CHECKING:
     from fastmcp import Context
 
@@ -36,6 +38,9 @@ class AximemMCP(FastMCP[Any]):
 
     token_cache: TokenCache | None
     registry: ToolRegistry
+    # Where the REST routes report their calls (the registry reports the MCP ones); records nothing until the lifespan
+    # attaches the runtime's sink, so a server that is built without one stays valid
+    metrics: Metrics = NO_METRICS
     # Why a local model can no longer serve, one line per model (empty while all can): read by /health
     engine_failures: Callable[[], list[str]]
     _instance_permitted_tools: set[str]

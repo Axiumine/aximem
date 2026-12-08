@@ -39,6 +39,12 @@ from app.exceptions import (
     TensorRTError,
     TokenizerUnavailableError,
 )
+from app.protocols.metrics_protocol import (
+    NO_METRICS,
+    Metrics,
+    ReportsMetrics,
+    ServesMetrics,
+)
 from app.routes.mcp.tool_metadata_registry import register_all_tools_metadata
 from app.routes.mcp.tool_registry import ToolRegistry
 
@@ -178,8 +184,11 @@ def get_reranker_adapter() -> RerankAdapter | None:
     return _shared_tensorrt_reranker()
 
 
-def log_tensorrt_models(*adapters: Any) -> None:
-    """Log what each TensorRT model did at start-up and the GPU memory and CUDA context they share."""
+def log_tensorrt_models(*adapters: Any, metrics: Metrics = NO_METRICS) -> None:
+    """Log what each TensorRT model did at start-up and the GPU memory and CUDA context they share.
+
+    The GPU memory measured here, once the engines have loaded, is also given to ``metrics``.
+    """
     reports = [adapter.startup for adapter in adapters if hasattr(adapter, "startup")]
     if not reports:
         return
@@ -194,7 +203,46 @@ def log_tensorrt_models(*adapters: Any) -> None:
     else:
         sharing = f"{len(contexts)} different CUDA contexts for the {roles}, which should not happen"
         logger.warning(sharing)
-    logger.info(f"GPU memory with the {roles} loaded: {gpu_memory().describe()}; {sharing}")
+    memory = gpu_memory()
+    metrics.gpu_memory(memory.process_bytes, memory.used_bytes, memory.total_bytes)
+    logger.info(f"GPU memory with the {roles} loaded: {memory.describe()}; {sharing}")
+
+
+def create_metrics() -> Metrics:
+    """The sink of the server's own numbers: the Prometheus series with ``METRICS_ENABLED``, else one that records nothing."""
+    if not settings.METRICS_ENABLED:
+        return NO_METRICS
+    from app.repositories.metrics.prometheus import PrometheusMetrics
+
+    return PrometheusMetrics(settings.SERVICE_VERSION)
+
+
+def start_metrics_server(metrics: Metrics) -> Callable[[], None]:
+    """Serve what ``metrics`` recorded on ``METRICS_LISTEN``, if it can; return the function that stops serving.
+
+    ``create_metrics`` hands out a sink that can serve only with ``METRICS_ENABLED``; the sink that records nothing has
+    nothing to serve and the answer stops nothing. Only a server calls this: a command that builds a runtime of its own
+    (the local CLI) records nothing it could lose and must not take the port of the server that runs beside it.
+
+    Raises:
+        ValueError: When the address cannot be bound (``Error:`` and exit code 1 at the start, like any refusal an
+            operator can fix)
+    """
+    if not isinstance(metrics, ServesMetrics):
+        return _nothing_to_stop
+    host, port = settings.metrics_address
+    try:
+        endpoint = metrics.serve(host, port)
+    except OSError as exc:
+        raise ValueError(f"METRICS_LISTEN cannot be served on {host}:{port}: {exc.strerror or exc}") from exc
+    logger.info(
+        f"Metrics served on {host}:{endpoint.port} (no credential: keep it on loopback or behind a firewall rule)",
+    )
+    return endpoint.stop
+
+
+def _nothing_to_stop() -> None:
+    """The stop of a metrics endpoint that was never started."""
 
 
 def _os_error_cause(exc: OSError) -> str:
@@ -289,6 +337,7 @@ class Runtime:
     permitted_tools: set[str]
     instance_scopes: frozenset[str]
     adapters: tuple[Any, ...] = ()
+    metrics: Metrics = NO_METRICS
 
     def engine_failures(self) -> list[str]:
         """Why a local model can no longer serve (see ``engine_failures``), one line per model."""
@@ -315,10 +364,15 @@ async def build_runtime() -> Runtime:
     warn_about_legacy_settings()
     warn_about_old_config_files()
     await asyncio.to_thread(load_token_counter)  # a blocked download must not stop the event loop
+    metrics = create_metrics()
     embeddings_adapter = get_embedding_adapter()
     reranker_adapter = get_reranker_adapter()
     logger.info("Embedding adapters initialized")
-    log_tensorrt_models(embeddings_adapter, reranker_adapter)
+    adapters: tuple[Any, ...] = (embeddings_adapter, reranker_adapter)  # the types of two kinds of adapter, one name
+    for adapter in adapters:
+        if isinstance(adapter, ReportsMetrics):  # the adapters are shared by the runtimes of the process
+            adapter.report_to(metrics)
+    log_tensorrt_models(*adapters, metrics=metrics)
 
     stack = create_qdrant_stack()
     try:
@@ -331,11 +385,11 @@ async def build_runtime() -> Runtime:
     from app.services.memory_service import MemoryService
     from app.services.re_embedding_service import ReEmbeddingService
 
-    repository = stack.memory_repository(embeddings_adapter, reranker_adapter)
-    memory_service = MemoryService(repository)
+    repository = stack.memory_repository(embeddings_adapter, reranker_adapter, metrics)
+    memory_service = MemoryService(repository, metrics)
     re_embedding_service = ReEmbeddingService(repository, embeddings_adapter)
 
-    registry = ToolRegistry()
+    registry = ToolRegistry(metrics)
     register_all_tools_metadata(
         registry=registry,
         memory_service=memory_service,
@@ -364,7 +418,8 @@ async def build_runtime() -> Runtime:
         registry=registry,
         permitted_tools=permitted_tools,
         instance_scopes=instance_scopes,
-        adapters=(embeddings_adapter, reranker_adapter),
+        adapters=adapters,
+        metrics=metrics,
     )
 
 

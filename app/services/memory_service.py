@@ -36,6 +36,7 @@ from app.models.memory_models import (
     clean_scope,
 )
 from app.protocols.memory_protocol import MemoryRepository
+from app.protocols.metrics_protocol import NO_METRICS, Metrics
 from app.utils.provenance import (
     apply_provenance_defaults,
     apply_provenance_defaults_for_update,
@@ -97,8 +98,9 @@ class MemoryService:
     Uses repository protocol for data access.
     """
 
-    def __init__(self, memory_repo: MemoryRepository):
+    def __init__(self, memory_repo: MemoryRepository, metrics: Metrics = NO_METRICS):
         self.memory_repo = memory_repo
+        self._metrics = metrics
         logger.info("Memory service initialised")
 
     async def query_memory(
@@ -162,6 +164,9 @@ class MemoryService:
             },
         )
 
+        query_cut = query_cut_of(searched.reading)
+        if query_cut is not None:
+            self._metrics.query_cut()
         return MemoryQueryResult(
             query=memory_query.query,
             primary_memories=final_primaries,
@@ -170,7 +175,7 @@ class MemoryService:
             total_count=len(final_primaries) + len(final_linked),
             token_count=token_count,
             truncated=truncated,
-            query_cut=query_cut_of(searched.reading),
+            query_cut=query_cut,
         )
 
     async def _query_linked_memories(
