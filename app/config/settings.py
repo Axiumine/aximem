@@ -77,6 +77,30 @@ TENANT_MAX_LENGTH = 255
 _COLLECTION_PREFIX = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 
+
+MAX_PORT = 65535
+
+
+def parse_metrics_listen(value: str) -> tuple[str, int]:
+    """The host and port of ``METRICS_LISTEN``: ``host:port``, or ``[host]:port`` for an IPv6 address.
+
+    A host that holds a colon must be in brackets, and the port is a number from 1 to 65535.
+
+    Raises:
+        ValueError: When ``value`` is not such an address (the message never repeats it)
+    """
+    host, colon, port = value.strip().rpartition(":")
+    bracketed = host.startswith("[") and host.endswith("]")
+    if bracketed:
+        host = host[1:-1]
+    valid_host = bool(colon and host and (bracketed or ":" not in host))
+    if not (valid_host and port.isascii() and port.isdecimal() and 0 < int(port) <= MAX_PORT):
+        raise ValueError(
+            "METRICS_LISTEN must be host:port, for example 127.0.0.1:9464 or [::1]:9464, with a port from 1 to 65535",
+        )
+    return host, int(port)
+
+
 # ENCODING_* / AGENT_* defaults are copied into the Create/Update models of every object type,
 # whose provenance fields enforce these maximum lengths.
 PROVENANCE_MAX_LENGTHS = {
@@ -134,6 +158,12 @@ class Settings(BaseSettings):
     SERVER_PORT: int = 8020
     LOG_LEVEL: str = "INFO"
     LOG_FORMAT: str = "console"
+
+    # Prometheus metrics endpoint: a small HTTP server of its own beside the MCP and REST server, started only with
+    # METRICS_ENABLED, on METRICS_LISTEN (host:port, or [host]:port for an IPv6 address). It needs no credential and its
+    # series carry no tenant, project or text, so keep it on loopback or behind a firewall rule for the scraper
+    METRICS_ENABLED: bool = False
+    METRICS_LISTEN: str = "127.0.0.1:9464"
 
     # Largest request body the HTTP transport accepts, in bytes (REST routes and /mcp); a larger one is answered 413
     REQUEST_BODY_MAX_BYTES: int = Field(default=4_194_304, ge=1024)
@@ -346,6 +376,12 @@ class Settings(BaseSettings):
                 raise ValueError("QDRANT_URL entries must name a host and, if they give one, a port from 1 to 65535")
         return ",".join(dict.fromkeys(urls))
 
+    @field_validator("METRICS_LISTEN")
+    @classmethod
+    def _validate_metrics_listen(cls, value: str) -> str:
+        parse_metrics_listen(value)
+        return value.strip()
+
     @field_validator("QDRANT_COLLECTION_PREFIX")
     @classmethod
     def _validate_collection_prefix(cls, value: str) -> str:
@@ -376,6 +412,11 @@ class Settings(BaseSettings):
     def backup_directory(self) -> Path:
         """Where ``aximem backup`` writes its snapshot sets (an export goes to the file named on its command line)."""
         return Path(self.BACKUP_DIR) if self.BACKUP_DIR else _default_data_dir / "backups"
+
+    @property
+    def metrics_address(self) -> tuple[str, int]:
+        """The host and port of ``METRICS_LISTEN``."""
+        return parse_metrics_listen(self.METRICS_LISTEN)
 
     @property
     def qdrant_urls(self) -> list[str]:

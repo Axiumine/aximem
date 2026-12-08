@@ -14,19 +14,23 @@ any route of the application that is neither mapped nor listed as public.
 Public routes (the service info, ``/health`` and ``/api/v1/auth/info``) read no memory and need no credential.
 """
 import functools
+import time
 from collections.abc import Awaitable, Callable
+from http import HTTPStatus
 
 from starlette.requests import Request
 from starlette.responses import Response
 
 from app.middleware.auth import get_identity_from_request
 from app.models.tenant_models import Tenant
+from app.protocols.metrics_protocol import ToolOutcome
 from app.routes.api.request_utils import (
     RequestError,
     handle_request_errors,
     require_json_content_type,
 )
 from app.routes.mcp.scope_resolver import effective_permitted_tools, get_required_scope
+from app.routes.mcp.tool_errors import tool_outcome
 from app.routes.server_state import AximemMCP
 
 type TenantHandler = Callable[[Request, Tenant], Awaitable[Response]]
@@ -44,6 +48,22 @@ ROUTE_TOOLS: dict[tuple[str, str], str] = {
     ("GET", "/api/v1/memories/{memory_id}/links"): "get_memory",
     ("DELETE", "/api/v1/memories/{memory_id}/links/{target_id}"): "unlink_memories",
 }
+
+
+def _outcome_of_status(status_code: int) -> ToolOutcome:
+    """How a request that was answered with ``status_code`` is counted (409 is the conflict of a write)."""
+    if status_code == HTTPStatus.CONFLICT:
+        return ToolOutcome.CONFLICT
+    if status_code < HTTPStatus.BAD_REQUEST:
+        return ToolOutcome.OK
+    return ToolOutcome.REJECTED if status_code < HTTPStatus.INTERNAL_SERVER_ERROR else ToolOutcome.ERROR
+
+
+def _outcome_of_error(error: Exception) -> ToolOutcome:
+    """How a request whose handler raised ``error`` is counted: by the status of a ``RequestError``, else as a tool call."""
+    if isinstance(error, RequestError):
+        return _outcome_of_status(error.status_code)
+    return tool_outcome(error)
 
 
 async def authorize_request(request: Request, mcp: AximemMCP, tool_name: str) -> Tenant:
@@ -73,7 +93,9 @@ def rest_route(mcp: AximemMCP, method: str, path: str) -> Callable[[TenantHandle
 
     In this order: the credential (401), the tool the route stands for (403), the content type of a request
     that carries a body (415). The handler runs only for an authorised tenant, and a ``RequestError`` it
-    raises is answered as JSON, a ``ConflictError`` as a 409 (see ``handle_request_errors``).
+    raises is answered as JSON, a ``ConflictError`` as a 409 (see ``handle_request_errors``). A request that
+    passed the credential and the scope check is reported to ``mcp.metrics`` as a call of the tool the route stands
+    for, with how it was answered; an unauthorised request is not.
 
     Raises:
         KeyError: When ``ROUTE_TOOLS`` has no entry for the route, so a route cannot skip the scope check
@@ -84,8 +106,16 @@ def rest_route(mcp: AximemMCP, method: str, path: str) -> Callable[[TenantHandle
         @functools.wraps(handler)
         async def route(request: Request) -> Response:
             tenant = await authorize_request(request, mcp, tool_name)
-            require_json_content_type(request)
-            return await handler(request, tenant)
+            # The route is counted as a call of the tool it stands for (a name of ROUTE_TOOLS, never one of the request)
+            started = time.perf_counter()
+            try:
+                require_json_content_type(request)
+                response = await handler(request, tenant)
+            except Exception as error:
+                mcp.metrics.tool_call(tool_name, _outcome_of_error(error), time.perf_counter() - started)
+                raise
+            mcp.metrics.tool_call(tool_name, _outcome_of_status(response.status_code), time.perf_counter() - started)
+            return response
 
         mcp.custom_route(path, methods=[method])(handle_request_errors(route))
         return handler

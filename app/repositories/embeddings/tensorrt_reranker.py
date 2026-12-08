@@ -31,6 +31,7 @@ import numpy as np
 from tokenizers import Encoding
 
 from app.config.settings import settings
+from app.protocols.metrics_protocol import NO_METRICS, Metrics
 from app.repositories.embeddings.tensorrt_cache import open_engine
 from app.repositories.embeddings.tensorrt_common import (
     MIN_SEQUENCE,
@@ -76,6 +77,7 @@ class TensorRTRerankAdapter:
         max_batch: int | None = None,
     ) -> None:
         started = time.perf_counter()
+        self.metrics: Metrics = NO_METRICS  # set before the engine runs, so that the warm-up is not counted; see report_to
         model = model or settings.RERANKING_MODEL
         self.workers = workers or settings.RERANKING_WORKERS
         self.tf32 = settings.RERANKING_TF32 if tf32 is None else tf32
@@ -118,6 +120,10 @@ class TensorRTRerankAdapter:
             self.close()
             raise
 
+    def report_to(self, metrics: Metrics) -> None:
+        """Report the time of every batch the engine runs from now on to ``metrics``."""
+        self.metrics = metrics
+
     def tokens_read(self, query: str, documents: list[str]) -> list[int]:
         """How many tokens of ``query`` each pair keeps: the window less the memory, since the
         query side gives way."""
@@ -146,10 +152,13 @@ class TensorRTRerankAdapter:
         return scores.tolist()
 
     def _score_chunk(self, query: str, documents: list[str]) -> np.ndarray:
+        started = time.perf_counter()
         encodings = self._encode([(query, document) for document in documents])
         features = pad_batch(encodings, self._pad_id, MIN_SEQUENCE)
         logits = self._engine.infer({name: features[name] for name in self._engine.input_names if name in features})
-        return logits.reshape(len(encodings), -1)[:, 0].astype(np.float32)
+        scores = logits.reshape(len(encodings), -1)[:, 0].astype(np.float32)
+        self.metrics.rerank_batch(time.perf_counter() - started)
+        return scores
 
     def _encode(self, pairs: list[tuple[str, str]]) -> list[Encoding]:
         """Each pair as token ids, the query side cut to fit and the memory side whole."""

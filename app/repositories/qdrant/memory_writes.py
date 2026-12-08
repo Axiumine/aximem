@@ -81,6 +81,7 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
         tokens = max(self.token_counter.count_tokens([build_embedding_text(memory), build_memory_text(memory)]))
         limit = memory_token_limit(settings.MEMORY_QUERY_RESERVED_TOKENS)
         if tokens > limit:
+            self.metrics.memory_refused()
             raise MemoryTooLongError(tokens, limit)
 
     async def create_memory(self, user_id: UUID, memory: MemoryCreate) -> Memory:
@@ -150,11 +151,13 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
         """
         scope = Scope.of(user_id)
         live = key_scope(key, saved.project).also(equals("is_obsolete", False))
+        self.metrics.keyed_save()
         try:
             ids = sorted([point.id async for point in self.store.iterate(scope, self.memories, live, with_payload=False, quorum=True)])
             for older, newer in itertools.pairwise(ids):
                 with contextlib.suppress(InvalidStateTransitionError):
                     await self.mark_obsolete(user_id, older, KEY_OBSOLETE_REASON, superseded_by=newer)
+                    self.metrics.superseded_version()  # not reached for a version that another save retired first
         except ConflictError as exc:
             raise ConflictError(
                 f"Memory {saved.id} was saved under the key {key!r}, but the older versions of the key could not all be "

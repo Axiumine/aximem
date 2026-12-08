@@ -7,6 +7,7 @@ from uuid import UUID
 
 from app.models.memory_models import Memory
 from app.protocols.embedding_protocol import EmbeddingsAdapter, TokenCounting
+from app.protocols.metrics_protocol import NO_METRICS, Metrics
 from app.repositories.embeddings.reranker_adapter import RerankAdapter
 from app.repositories.qdrant.payloads import memory_from_point
 from app.repositories.qdrant.schema import CollectionNames, QdrantSchema
@@ -44,12 +45,14 @@ class QdrantMemoryBase:
             schema: QdrantSchema,
             embedding_adapter: EmbeddingsAdapter,
             rerank_adapter: RerankAdapter | None = None,
+            metrics: Metrics = NO_METRICS,
     ) -> None:
         self.store = store
         self.schema = schema
         self.names: CollectionNames = schema.names
         self.embedding_adapter = embedding_adapter
         self.rerank_adapter = rerank_adapter
+        self.metrics = metrics
         # Only an embedder whose tokenizer the server holds (the local TensorRT model) can say how
         # many tokens a memory has
         self.token_counter: TokenCounting | None = (

@@ -15,6 +15,32 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **A Prometheus metrics endpoint, off by default** (item 2.9 of the owner's plan, for the Grafana dashboard of item 3.6). With
+  `METRICS_ENABLED=true` the server serves its own numbers in the Prometheus text format from a small HTTP server of its own, on
+  `METRICS_LISTEN` (`host:port`, `127.0.0.1:9464` by default), apart from the MCP and REST server; `aximem serve` refuses to
+  start with `Error: METRICS_LISTEN cannot be served on <host>:<port>: <cause>` when the address is taken, and only a server
+  starts it (the local CLI builds its own runtime and never binds the port). It uses the standard `prometheus_client` library,
+  a new dependency (`prometheus-client` 0.26.0, pinned in `pyproject.toml` and `uv.lock`), and a registry of its own with the
+  library's process, garbage collector and platform series.
+  - Series: `aximem_tool_calls_total{tool,outcome}` and `aximem_tool_call_duration_seconds{tool}` (over MCP and over REST, where a
+    route counts as the tool it stands for; outcomes `ok`, `rejected`, `conflict`, `error`); `aximem_conflicts_total`;
+    `aximem_search_step_duration_seconds{step}` (`dense`, `hybrid`, `rerank`); `aximem_embed_batch_duration_seconds` and
+    `aximem_rerank_batch_duration_seconds` (one batch on the local TensorRT engine); `aximem_memories_refused_token_limit_total`;
+    `aximem_queries_cut_total`; `aximem_keyed_saves_total` and `aximem_superseded_versions_total`;
+    `aximem_gpu_memory_bytes{kind}` (what the start-up measured once the engines had loaded: `process`, `device_used`,
+    `device_total`); `aximem_build_info{version}`. The table is in [docs/configuration.md](docs/configuration.md#metrics).
+  - Labels come only from fixed sets (a registered tool name, a `ToolOutcome`, a `SearchStep`, a `GpuMemoryKind`, the version),
+    never a tenant, project, key, text or the name of a tool that does not exist, so the endpoint needs no credential.
+    `tests/integration/test_metrics_runtime.py` sends hostile names over MCP and REST and proves that none of them, and no label
+    value outside the sets, is in what the endpoint serves.
+  - The dense, keyword and fusion legs of a hybrid query are one Qdrant request, so they cannot be timed apart: the step is
+    `hybrid`, and `dense` is the request when `LEXICAL_SEARCH_ENABLED=false`. A remote embeddings provider or rerank service is not
+    timed (the batch series are those of the local engines).
+  - Layers: the code that does the work reports through a `Metrics` contract (`app/protocols/metrics_protocol.py`) that names
+    no library, and holds `NO_METRICS` (a sink that does nothing) until the composition root hands it the Prometheus adapter
+    (`app/repositories/metrics/prometheus.py`); a new import contract (`metrics`) lets only that adapter import
+    `prometheus_client`. With the setting off, every report is a call that does nothing.
+
 - **The MCP server sends instructions with its `initialize` answer** (FastMCP `instructions`; item 2.2 of the owner's plan).
   The text is short and names the real tool names: before work on a topic, run `query_memory` with a short phrase (under ~50
   words) that names the topic, the reason in `query_context` and the project, and ask again with a shorter query when the answer

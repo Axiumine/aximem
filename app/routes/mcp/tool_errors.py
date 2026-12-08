@@ -16,6 +16,7 @@ from app.exceptions import (
     InvalidStateTransitionError,
     NotFoundError,
 )
+from app.protocols.metrics_protocol import ToolOutcome
 
 GENERIC_FAILURE = "an internal error occurred; see the server logs for details"
 
@@ -36,3 +37,13 @@ def client_error_detail(exc: BaseException) -> str:
     if isinstance(exc, _CLIENT_SAFE_ERRORS):
         return str(exc)
     return GENERIC_FAILURE
+
+
+def tool_outcome(exc: BaseException) -> ToolOutcome:
+    """How a tool call that raised ``exc`` is counted: a conflict, a refusal of the request (the errors
+    above whose messages are written for the caller) or an error of the server."""
+    if isinstance(exc, ConflictError):
+        return ToolOutcome.CONFLICT
+    if isinstance(exc, _CLIENT_SAFE_ERRORS):
+        return ToolOutcome.REJECTED
+    return ToolOutcome.ERROR

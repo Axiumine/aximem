@@ -18,7 +18,6 @@ from contextlib import asynccontextmanager
 from functools import partial
 
 import pytest
-from fastmcp import FastMCP
 
 from app.bootstrap import engine_failures
 from app.repositories.qdrant.memory_repository import QdrantStack
@@ -31,6 +30,7 @@ from app.routes.mcp import meta_tools
 from app.routes.mcp.scope_resolver import parse_scopes, resolve_permitted_tools
 from app.routes.mcp.tool_metadata_registry import register_all_tools_metadata
 from app.routes.mcp.tool_registry import ToolRegistry
+from app.routes.server_state import AximemMCP
 from app.services.memory_service import MemoryService
 from app.services.re_embedding_service import ReEmbeddingService
 from tests.gpu_preflight import require_gpu
@@ -105,8 +105,8 @@ async def build_app(embedding_adapter, reranker_adapter, auth_provider=None):
 
         yield
 
-    # Create FastMCP app
-    mcp = FastMCP("Aximem-E2E", lifespan=lifespan, auth=auth_provider)
+    # Create the server with the type the REST routes expect (they report to its metrics sink)
+    mcp = AximemMCP("Aximem-E2E", lifespan=lifespan, auth=auth_provider)
 
     # Routes
     health.register(mcp)

@@ -136,6 +136,29 @@ A client must verify the certificate. The `aximem` CLI does (`--server https://a
 - **Note**: Matched case-insensitively. Any other value stops startup with an error naming the setting; an empty value keeps the default
 - **Example**: `LOG_FORMAT=json`
 
+### Metrics
+#### `METRICS_ENABLED`, `METRICS_LISTEN`
+- **Default**: `false`, `127.0.0.1:9464`
+- **Description**: With `METRICS_ENABLED=true` the server also serves its own numbers in the Prometheus text format, on a small HTTP server of its own (`prometheus_client`, GET `/metrics`), apart from the MCP and REST server on `SERVER_PORT`. `METRICS_LISTEN` is `host:port` (`[::1]:9464` for an IPv6 address), the port from 1 to 65535. Off, nothing listens and every report of the server is a call that does nothing.
+- **Fails closed**: a value that is not `host:port` stops every command with `Error: METRICS_LISTEN must be host:port ...`; an address that is already taken stops `aximem serve` with `Error: METRICS_LISTEN cannot be served on <host>:<port>: <cause>` and exit code 1. Only a server starts the endpoint: a command that builds a runtime of its own (the local CLI) never takes the port of the server beside it.
+- **No credential, no data**: the endpoint has no authentication, and needs none, because no series carries a tenant, a project, a key, a memory or query text, or a tool name that a client made up. Every label value is of a fixed set: the name of a registered tool, an outcome, a search step or a kind of GPU memory. It still names the version and shows how busy the server is, so keep it on loopback or let a firewall rule admit the scraper only (for example `METRICS_LISTEN=192.168.100.10:9464` and a rule for the host of Prometheus).
+- **Example**: `METRICS_ENABLED=true`, `METRICS_LISTEN=127.0.0.1:9464`
+
+| Series | Type and labels | What it counts |
+|---|---|---|
+| `aximem_tool_calls_total` | counter: `tool`, `outcome` | Calls of a registered tool, over MCP and over REST (a REST route counts as the tool it stands for, once its credential and scope are accepted). `outcome` is `ok`, `rejected` (the request was refused for what it said: an argument, a missing memory, a memory over the token limit, an HTTP 4xx), `conflict` (HTTP 409 on REST) or `error` (anything else) |
+| `aximem_tool_call_duration_seconds` | histogram: `tool` | Time of those calls, every outcome together |
+| `aximem_conflicts_total` | counter | The calls that ended in `conflict`, as one series for an alert |
+| `aximem_search_step_duration_seconds` | histogram: `step` | Time of a step of a memory query: `dense` (the vector request, when `LEXICAL_SEARCH_ENABLED=false`), `hybrid` (the one Qdrant request that runs the dense leg, the keyword legs and their fusion, so these three cannot be told apart) and `rerank` (the reranker, when it ran) |
+| `aximem_embed_batch_duration_seconds`, `aximem_rerank_batch_duration_seconds` | histogram | One batch on the local TensorRT engine, tokenizing included (a text or a query is a batch of one; the start-up warm-up is not counted). A remote embeddings provider or rerank service is not timed here |
+| `aximem_memories_refused_token_limit_total` | counter | Memories refused for having more tokens than the models read (create and update) |
+| `aximem_queries_cut_total` | counter | Queries answered with `query_cut` |
+| `aximem_keyed_saves_total`, `aximem_superseded_versions_total` | counter | Memories saved under a `key`, and the older live versions that such saves retired |
+| `aximem_gpu_memory_bytes` | gauge: `kind` | GPU memory measured once, when the engines had loaded: `process` (held by this process: the engines and their one CUDA context; absent when NVML cannot say), `device_used` and `device_total` |
+| `aximem_build_info` | gauge: `version` | The version of the running server, always 1 |
+
+The library's own `process_*`, `python_gc_*` and `python_info` series are served too, and every counter and histogram has its `_created` series. Histogram buckets are in seconds.
+
 ### `MCP_DESCRIPTOR_MODE`
 
 - **Default**: `verbose`

@@ -35,6 +35,7 @@ import numpy as np
 from app.config.settings import settings
 from app.exceptions import TensorRTStartupError
 from app.protocols.embedding_protocol import EmbeddingsAdapter
+from app.protocols.metrics_protocol import NO_METRICS, Metrics
 from app.repositories.embeddings.tensorrt_cache import open_engine
 from app.repositories.embeddings.tensorrt_common import (
     MIN_SEQUENCE,
@@ -74,6 +75,7 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
         max_batch: int | None = None,
     ) -> None:
         started = time.perf_counter()
+        self.metrics: Metrics = NO_METRICS  # set before the engine runs, so that the warm-up is not counted; see report_to
         self.model = model or settings.EMBEDDING_MODEL
         self.dimensions = dimensions or settings.EMBEDDING_DIMENSIONS
         self.tf32 = settings.EMBEDDING_TF32 if tf32 is None else tf32
@@ -115,6 +117,10 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
         except BaseException:
             self.close()  # a refused start must not keep the engine in GPU memory; the error that refused it surfaces
             raise
+
+    def report_to(self, metrics: Metrics) -> None:
+        """Report the time of every batch the engine runs from now on to ``metrics``."""
+        self.metrics = metrics
 
     def _check_width(self, vector: list[float]) -> None:
         if len(vector) != self.dimensions:
@@ -163,12 +169,14 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
         return embeddings
 
     def _embed_chunk(self, texts: list[str]) -> np.ndarray:
+        started = time.perf_counter()
         encodings = self._tokenizer.encode_batch(texts)
         hidden = self._engine.infer(pad_batch(encodings, self._pad_id, MIN_SEQUENCE))
         cls = hidden[:, 0, :].astype(np.float64)  # CLS pooling
         with np.errstate(all="ignore"):  # a zero vector divides to NaN, which embed() refuses
             normalised: np.ndarray = cls / np.linalg.norm(cls, axis=1, keepdims=True)
-            return normalised
+        self.metrics.embed_batch(time.perf_counter() - started)
+        return normalised
 
     def unusable_reason(self) -> str:
         """Why this embedder can serve no more (an engine that met a sticky CUDA error), or an empty string."""

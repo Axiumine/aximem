@@ -8,6 +8,7 @@ This module provides a registry system for storing tool metadata and implementat
 enabling the meta-tools.
 """
 import logging
+import time
 from typing import Any
 
 from app.models.tool_registry_models import (
@@ -16,6 +17,8 @@ from app.models.tool_registry_models import (
     ToolMetadata,
     ToolParameter,
 )
+from app.protocols.metrics_protocol import NO_METRICS, Metrics, ToolOutcome
+from app.routes.mcp.tool_errors import tool_outcome
 
 logger = logging.getLogger(__name__)
 
@@ -23,9 +26,10 @@ logger = logging.getLogger(__name__)
 class ToolRegistry:
     """Central registry for all tools with metadata and implementations"""
 
-    def __init__(self) -> None:
-        """Initialize an empty tool registry"""
+    def __init__(self, metrics: Metrics = NO_METRICS) -> None:
+        """Initialize an empty tool registry that reports every executed call to ``metrics``"""
         self._tools: dict[str, ToolImplementation] = {}
+        self._metrics = metrics
 
     def register(
         self,
@@ -210,13 +214,17 @@ class ToolRegistry:
 
         logger.debug("Executing tool: %r with args: %r", name, list(arguments.keys()))
 
+        # Counted under the registered name only: a name that is not registered raised above and is never a label
+        started = time.perf_counter()
         try:
             # Execute the tool implementation with arguments and context
             result = await tool.implementation(**arguments, **context)
             logger.debug("Tool %r executed successfully", name)
         except Exception as e:
+            self._metrics.tool_call(tool.metadata.name, tool_outcome(e), time.perf_counter() - started)
             logger.exception(
                 "Tool %r execution failed: %r", name, e,  # noqa: TRY401 - tests pin this text
             )
             raise
+        self._metrics.tool_call(tool.metadata.name, ToolOutcome.OK, time.perf_counter() - started)
         return result
