@@ -40,7 +40,7 @@ def _require_encrypted(url: str) -> None:
         parts = urlsplit(url)
         if parts.scheme == "https" and parts.hostname:
             return
-        if parts.scheme == "http" and ipaddress.ip_address(parts.hostname or "").is_loopback:
+        if parts.scheme == "http" and ipaddress.ip_address(str(parts.hostname)).is_loopback:
             return
     except ValueError:
         pass  # not a URL, or a host name where plain HTTP needs a loopback address

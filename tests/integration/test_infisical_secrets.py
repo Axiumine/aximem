@@ -7,7 +7,9 @@ import asyncio
 import hashlib
 import json
 import logging
+import threading
 
+import infisical_sdk
 import infisical_sdk.infisical_requests
 import pytest
 from pydantic import SecretStr
@@ -116,6 +118,21 @@ def test_the_folder_wins_over_its_imports_and_a_later_import_over_an_earlier_one
     assert settings.OPENAI_API_KEY == "folder"
 
 
+def test_the_sdk_keeps_no_copy_of_the_secrets(infisical, monkeypatch):
+    clients = []
+    construct = infisical_sdk.InfisicalSDKClient.__init__
+
+    def remember(client, *args, **kwargs):
+        construct(client, *args, **kwargs)
+        clients.append(client)
+
+    monkeypatch.setattr(infisical_sdk.InfisicalSDKClient, "__init__", remember)
+
+    bootstrap.load_secrets()
+
+    assert [client.cache.enabled for client in clients] == [False]
+
+
 def test_infisical_is_asked_once_and_a_blank_folder_path_means_the_root(infisical):
     settings.INFISICAL_SECRET_PATH = " "
 
@@ -173,11 +190,18 @@ def test_an_instance_that_does_not_answer_in_time_is_refused(infisical):
 
     assert _refusal() == "Infisical did not answer within 0.2 seconds"
 
+    # the request that is left behind must not keep the process alive after the refusal
+    (left_behind,) = [thread for thread in threading.enumerate() if thread.name == "infisical"]
+    assert left_behind.daemon
+
 
 def test_a_failed_tls_handshake_points_at_the_certificate_bundle(infisical):
     settings.INFISICAL_URL = infisical.url.replace("http://", "https://")
 
-    assert "REQUESTS_CA_BUNDLE" in _refusal()
+    assert _refusal() == (
+        "Infisical failed the TLS handshake (SSLError): for a private certificate authority set REQUESTS_CA_BUNDLE "
+        "in the process environment"
+    )
 
 
 @pytest.mark.parametrize("url", [
@@ -187,14 +211,21 @@ def test_a_failed_tls_handshake_points_at_the_certificate_bundle(infisical):
 def test_the_client_secret_is_not_sent_in_clear_text(infisical, url):
     settings.INFISICAL_URL = url
 
-    assert "must be an https:// URL" in _refusal()
+    assert _refusal() == (
+        "Infisical is not contacted: INFISICAL_URL must be an https:// URL (http:// only for a loopback address)"
+    )
     assert infisical.logins == []
 
 
 def test_a_value_the_identity_may_not_read_is_refused(infisical):
-    infisical.secrets = [secret("QDRANT_API_KEY", "<hidden-by-infisical>", hidden=True)]
+    infisical.secrets = [
+        secret("QDRANT_API_KEY", "<hidden-by-infisical>", hidden=True),
+        secret("OPENAI_API_KEY", "<hidden-by-infisical>", hidden=True),
+    ]
 
-    assert "hides the value of QDRANT_API_KEY" in _refusal()
+    assert _refusal() == (
+        "Infisical hides the value of OPENAI_API_KEY, QDRANT_API_KEY from the machine identity: let it read secret values"
+    )
 
 
 @pytest.mark.parametrize(("text", "cause"), [
