@@ -142,6 +142,17 @@ def test_infisical_is_asked_once_and_a_blank_folder_path_means_the_root(infisica
     assert [listing["secretPath"] for listing in infisical.listings] == ["/"]
 
 
+def test_the_log_names_the_settings_taken_and_never_a_value(infisical, caplog):
+    infisical.secrets = [secret("QDRANT_API_KEY", "value-one"), secret("OPENAI_API_KEY", "value-two")]
+
+    with caplog.at_level(logging.INFO, logger="app.bootstrap"):
+        bootstrap.load_secrets()
+
+    assert "Settings taken from Infisical: OPENAI_API_KEY, QDRANT_API_KEY" in caplog.text
+    assert "value-one" not in caplog.text
+    assert "value-two" not in caplog.text
+
+
 def test_a_folder_without_secret_settings_is_said_so(infisical, caplog):
     with caplog.at_level(logging.WARNING, logger="app.bootstrap"):
         bootstrap.load_secrets()
@@ -288,7 +299,7 @@ def test_the_auth_provider_is_built_again_with_the_token_hashes_of_infisical(inf
     monkeypatch.setattr(main, "_auth_refusal", refusal)
     infisical.secrets = [secret("AUTH_STATIC_TOKEN_HASHES", json.dumps({"acme": NEW_HASH}))]
 
-    assert main._secrets_refusal() is None
+    assert main._infisical_refusal() is None
 
     assert isinstance(main.mcp.auth, StaticTokenVerifier)
     assert main._auth_refusal is None

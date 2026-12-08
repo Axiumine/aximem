@@ -407,7 +407,9 @@ def _take_infisical_secrets() -> None:
     except ValueError as exc:
         raise SecretsUnavailableError(f"Infisical holds a secret that is not valid: {exc}") from None
     if found:
-        logger.info("Settings taken from Infisical: %s", ", ".join(sorted(found)))
+        # the names come from the settings model, so nothing that Infisical answered reaches the log
+        taken = [name for name in sorted(type(settings).model_fields) if name in found]
+        logger.info("Settings taken from Infisical: %s", ", ".join(taken))
     else:
         logger.warning("Infisical is configured and its folder holds none of the secret settings")
 

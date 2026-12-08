@@ -454,7 +454,7 @@ def _http_middleware() -> list[Middleware]:
     return middleware
 
 
-def _secrets_refusal() -> str | None:
+def _infisical_refusal() -> str | None:
     """Take the secret settings from Infisical, if configured, or say why that cannot be done.
 
     The auth provider of the module was built before the secrets were known, so it is built again with them.
@@ -590,7 +590,7 @@ def _serve(transport: str, host: str, port: int) -> int | None:
     """
     global _startup_refusal  # noqa: PLW0603 - set by the lifespan, read by serve
     _startup_refusal = None
-    refusal = _secrets_refusal() or _configuration_refusal(transport, host)
+    refusal = _infisical_refusal() or _configuration_refusal(transport, host)
     if refusal is None:
         from app.config.logging_config import logging_while_starting
         from app.config.tls import plaintext_exposure_warning
