@@ -277,7 +277,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   branch. `pyproject.toml` pins: `httpx` 0.29.0 (was 0.28.1), `ollama` 0.6.5 (was 0.6.3), `openai` 3.63.0 (was 3.57.0),
   `platformdirs` 4.14.9 (was 4.14.8), `pydantic-settings` 2.16.4 (was 2.16.3) and `uvicorn` 0.55.0 (was 0.54.0); the `dev` group:
   `coverage` 7.18.0 (was 7.17.3), `httpx2` 2.18.0 (was 2.16.2), `memray` 1.21.0 (was 1.20.0), `mutmut` 3.10.0 (was 3.8.1), `pylint`
-  4.1.5 (was 4.1.4) and `pyyaml` 6.0.4 (was 6.0.3). `uv.lock` also moves `httpcore2` to 2.18.0 (was 2.16.2), `opentelemetry-api` to 1.45.2 (was 1.45.1) and `filelock` to 4.3.0 (was 4.2.4). The workflow files pin, each by commit with the version in a comment: `github/codeql-action`
+  4.1.5 (was 4.1.4), `pyyaml` 6.0.4 (was 6.0.3) and `syrupy` 7.0.3 (was 6.1.1). `uv.lock` also moves `httpcore2` to 2.18.0 (was 2.16.2), `opentelemetry-api` to 1.45.2 (was 1.45.1) and `filelock` to 4.3.0 (was 4.2.4). The workflow files pin, each by commit with the version in a comment: `github/codeql-action`
   (`init`, `analyze` and `upload-sarif`) 4.39.5 (was 4.39.1), `sigstore/cosign-installer` 4.1.4 (was 4.1.2; the cosign it installs stays
   `COSIGN_VERSION` of `release.yml`, v3.1.3), `softprops/action-gh-release` 3.0.5 (was 3.0.3) and `ossf/scorecard-action` 2.6.0 (was 2.5.0). Two actions change major version (the bump of each is checked against its release notes):
   `actions/upload-artifact` 7.0.2 (was 4.6.2; majors 5 to 7 move it to Node 24, ESM and an optional `archive` input, and none changes the
@@ -286,6 +286,9 @@ without the mark, with the commit that landed it, in the commit that lands it.
   opt-in and stop publishing major and minor tags, none of which the workflows use, as they pass only `enable-cache`, `version` and
   `checksum`; the two that are seen: v9 stops pruning the uv cache by default, so the cache of the jobs with `enable-cache: true` is
   larger, and v10 turns the `auto` cache off for `pull_request_target`, `workflow_run` and `release` events, which no workflow uses).
+  `syrupy` 7 is the third major: it requires Python 3.11 or newer, removes the experimental `--snapshot-file-lock` option (the gates never
+  passed it) and hardens the cleanup of unused snapshots under a partial selection. The snapshot format is unchanged: the 8 snapshots
+  of `-m snapshot` pass with no file rewritten.
 
 ### Removed
 
