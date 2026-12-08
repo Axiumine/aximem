@@ -277,7 +277,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   branch. `pyproject.toml` pins: `httpx` 0.29.0 (was 0.28.1), `ollama` 0.6.5 (was 0.6.3), `openai` 3.63.0 (was 3.57.0),
   `platformdirs` 4.14.9 (was 4.14.8), `pydantic-settings` 2.16.4 (was 2.16.3) and `uvicorn` 0.55.0 (was 0.54.0); the `dev` group:
   `coverage` 7.18.0 (was 7.17.3), `httpx2` 2.18.0 (was 2.16.2), `memray` 1.21.0 (was 1.20.0), `mutmut` 3.10.0 (was 3.8.1), `pylint`
-  4.1.5 (was 4.1.4) and `pyyaml` 6.0.4 (was 6.0.3). `uv.lock` also moves `httpcore2` to 2.18.0 (was 2.16.2), `opentelemetry-api` to 1.45.2 (was 1.45.1).
+  4.1.5 (was 4.1.4) and `pyyaml` 6.0.4 (was 6.0.3). `uv.lock` also moves `httpcore2` to 2.18.0 (was 2.16.2), `opentelemetry-api` to 1.45.2 (was 1.45.1) and `filelock` to 4.3.0 (was 4.2.4).
 
 ### Removed
 
