@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: 2026 Giovanni Manzoni
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Example one-shot unit for the second line of backup: it writes every memory and link of every tenant to a JSON lines
+# file without vectors (aximem export). aximem-export.timer starts it every day. Install both after reading docs/systemd.md.
+# The export only reads from Qdrant, so it needs no GPU and no model files, and it can run while the server runs.
+
+[Unit]
+Description=Aximem export of every memory and link (JSON lines, without vectors)
+Documentation=https://github.com/Axiumine/aximem/blob/main/docs/systemd.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=aximem
+Group=aximem
+# The same Qdrant URL, key, collection prefix and layout as the server, and nothing else is needed.
+EnvironmentFile=/etc/aximem/aximem.env
+Environment=HOME=/var/lib/aximem
+# One file per weekday (memories-Mon.jsonl and so on), so there are seven files at most and the oldest is replaced. The
+# command replaces a file that has the name it is given, and its own ".partial" file, without asking. In a unit file "$$"
+# stands for "$" and "%%" for "%"; LC_ALL=C keeps the names of the days in English.
+# The directory must exist and belong to the service user: install -d -o aximem -g aximem -m 0700 /var/backups/aximem
+ExecStart=/bin/sh -c 'exec /opt/aximem/bin/aximem export "/var/backups/aximem/memories-$$(LC_ALL=C date +%%a).jsonl"'
+
+# Hardening. The one place the job may write is the backup directory (the files it makes are readable by its user only).
+# PrivateDevices=yes is fine here, unlike in aximem.service: nothing in this job opens the GPU.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/backups/aximem
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
