@@ -30,6 +30,24 @@ without the mark, with the commit that landed it, in the commit that lands it.
   server in an MCP client, and the failures one meets. The README and the Configuration Guide link to it. These are examples, not
   an installer, and nothing in `app/` changed.
 
+- **The TensorRT reranker works with a cross-encoder of any tokenizer family**, first `BAAI/bge-reranker-base` (XLM-RoBERTa,
+  SentencePiece: pad token `<pad>`, a pair laid out as `<s>` query `</s></s>` memory `</s>` with four special tokens, no
+  `token_type_ids`). `RERANKING_MODEL=BAAI/bge-reranker-base` used to stop the start with `Error: the reranker cannot start: the
+  tokenizer in .../tokenizer.json has no [PAD] token`, because the adapter looked up `[PAD]` only. It now takes from the model what
+  it used to assume: the pad token is the `padding` setting of `tokenizer.json` when there is one, else the first of `[PAD]` (BERT)
+  and `<pad>` (RoBERTa, XLM-RoBERTa) that the tokenizer knows, and a tokenizer with none is still refused with the cause
+  `model-unavailable` (the message now reads `has no pad token (none of [PAD], <pad>)`); the number of special tokens of a pair is
+  the tokenizer's own (`num_special_tokens_to_add`); the engine is fed `input_ids` and `attention_mask`, and `token_type_ids` only
+  when the model declares it; the score is the first logit of the output row, which is the one logit of this model's head. Changing
+  the reranker needs no re-embedding. The default models (`BAAI/bge-small-en-v1.5` and `Xenova/ms-marco-MiniLM-L-12-v2`) behave as
+  before: the existing suites and snapshots pass unchanged, apart from the tests that named `tokens_read` and the old wording of
+  the refusal of a tokenizer without a pad token. `docs/gpu-models.md` has the requirements ("Other models") and the GPU memory
+  (2.34 GiB for the embedder and this reranker in one server process, measured; 1.26 GiB for the default pair).
+  - Tests on the real GPU (`tests/integration/test_tensorrt_reranker_xlmr.py`, and the XLM-RoBERTa cases of
+    `test_memory_token_limit.py` and `test_query_cut.py`): the model starts and its engine is built in about 15 seconds, the golden
+    scores of a relevant and an irrelevant pair are pinned and the relevant one ranks first, a pad token of `<pad>` fills a padded
+    batch and a score does not depend on the pairs it is batched with, and only the inputs the engine declares are fed.
+
 - **A Prometheus metrics endpoint, off by default** (item 2.9 of the owner's plan, for the Grafana dashboard of item 3.6). With
   `METRICS_ENABLED=true` the server serves its own numbers in the Prometheus text format from a small HTTP server of its own, on
   `METRICS_LISTEN` (`host:port`, `127.0.0.1:9464` by default), apart from the MCP and REST server; `aximem serve` refuses to
@@ -137,9 +155,31 @@ without the mark, with the commit that landed it, in the commit that lands it.
   and is not reported. Counts are taken with the embedder's tokenizer, so a remote embeddings provider reports none. The tool
   descriptions say that `query` is a short phrase under ~50 words and `query_context` one sentence on why.
   - `MemoryRepository.search_scored` returns a `ScoredSearch` (the scored memories and a `QueryReading`) instead of a bare
-    list, and the local reranker has `tokens_read` (how many tokens of the query a pair keeps).
+    list, and the local reranker has `query_read` (the start of the query that a pair keeps, as text, so that it is counted in the
+    embedder's tokens whatever the reranker's tokenizer is).
 
 ### Changed
+
+- **The size check of a memory counts what the local reranker really reads.** It counted both views of a memory (the embedding text
+  and the reranker's labelled text) with the embedder's tokenizer only, against 445 (512 - 64 - 3 special tokens), which holds
+  for two BERT models that share a vocabulary but not for a reranker of another family: the XLM-RoBERTa tokenizer of
+  `BAAI/bge-reranker-base` counts up to 1.22 times the WordPiece tokens of the same notes and its pair has four special tokens, so
+  a memory near the limit could leave the reranker no room, and the reranker then cut the pair evenly (the fallback for a memory over
+  its window). Now, when the reranker is the local TensorRT one, `create_memory` and `update_memory` also count the labelled text
+  with the reranker's own tokenizer, against 512 - `MEMORY_QUERY_RESERVED_TOKENS` - the number of special tokens of its own pair
+  (444 for `BAAI/bge-reranker-base`), and refuse a memory over either limit, naming the count and the limit of the view that goes
+  furthest over. The embedder's views are unchanged. With the default reranker the counts and the limit are the same as before
+  (445). It also applies when the embedder is remote and the reranker is local: that view is then the only one counted. The limit
+  in the MCP server instructions and the tool descriptions stays the default's, 445; the refusal carries the exact one.
+  - **`query_cut` stays right with another tokenizer.** The reranker's share of a query was counted in the reranker's own tokens
+    and compared with the embedder's count of the query, so with a reranker of another family it could report a cut that did not
+    happen, miss one that did, and be off by the tokens of the `query:` prefix. The reranker now says which start of the query each
+    pair kept (`PairReading.query_read`, in place of `tokens_read`), and the repository counts that text with the embedder's
+    tokenizer, the one the query is counted with, so `reranker_read` is in tokens of the embedder as documented. The numbers for the
+    default models are the same.
+  - **Breaking for code, not for users:** `PairReading.tokens_read` is replaced by `query_read`; `TensorRTRerankAdapter` gets
+    `count_tokens` and `pair_special_tokens` (the `PairWindow` protocol), and `memory_token_limit` takes the special tokens of the
+    pair as an optional second argument.
 
 - **Breaking: Aximem needs Qdrant 1.20.0 or newer** (was 1.19.0): the BM25 scoring of a full-text index, which the keyword leg
   needs, arrived in 1.20.0. The start refuses an older node as before (`Qdrant 1.19.2 at <url> is too old: version 1.20.0 or later

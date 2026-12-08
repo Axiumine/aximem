@@ -41,6 +41,7 @@ from app.repositories.embeddings.tensorrt_common import (
     pad_batch,
 )
 from app.repositories.embeddings.tensorrt_model import (
+    counting_tokenizer,
     fetch_model,
     load_tokenizer,
     model_slug,
@@ -62,6 +63,12 @@ TYPICAL_SHAPE = (20, 336)  # pairs by tokens the engine is tuned for (the batch 
 # anything else (a document that is not a string raises a ``TypeError``) is a bug of the caller and
 # is never answered with a score.
 _TRUNCATION_REFUSAL = "Truncation error"
+
+
+def _query_end(encoding: Encoding) -> int:
+    """The position in the query where the last of its tokens in ``encoding`` ends (0 when the
+    window left none)."""
+    return max((encoding.offsets[index][1] for index, side in enumerate(encoding.sequence_ids) if side == 0), default=0)
 
 
 class TensorRTRerankAdapter:
@@ -88,6 +95,9 @@ class TensorRTRerankAdapter:
         files = fetch_model(model, model_dir or settings.RERANKING_MODEL_DIR, "RERANKING_MODEL")
         self._tokenizer, self._pad_id = load_tokenizer(files.tokenizer, truncation_strategy="only_first")
         self._whole_pair_tokenizer, _ = load_tokenizer(files.tokenizer)  # cuts the longer side: for a memory over the window
+        self._counter = counting_tokenizer(self._tokenizer)
+        # What the model's own tokenizer adds around a pair: 3 for BERT ([CLS] [SEP] [SEP]), 4 for XLM-RoBERTa (<s> </s></s> </s>)
+        self.pair_special_tokens: int = self._tokenizer.num_special_tokens_to_add(is_pair=True)
         opened = open_engine(
             onnx_path=files.onnx,
             model_sha256=files.onnx_sha256,
@@ -124,10 +134,15 @@ class TensorRTRerankAdapter:
         """Report the time of every batch the engine runs from now on to ``metrics``."""
         self.metrics = metrics
 
-    def tokens_read(self, query: str, documents: list[str]) -> list[int]:
-        """How many tokens of ``query`` each pair keeps: the window less the memory, since the
-        query side gives way."""
-        return [encoding.sequence_ids.count(0) for encoding in self._encode([(query, document) for document in documents])]
+    def count_tokens(self, texts: list[str]) -> list[int]:
+        """The tokens of each text in full (the engine reads at most 512 of a pair), without the
+        special tokens, counted with the reranker's own tokenizer."""
+        return [len(encoding.ids) for encoding in self._counter.encode_batch(texts, add_special_tokens=False)]
+
+    def query_read(self, query: str, documents: list[str]) -> list[str]:
+        """The start of ``query`` that each pair keeps: the text up to the end of the last query
+        token the window leaves, since the query side gives way (all of the query when it fits)."""
+        return [query[:_query_end(encoding)] for encoding in self._encode([(query, document) for document in documents])]
 
     async def rerank(self, query: str, documents: list[str]) -> list[tuple[int, float]]:
         """Score documents by relevance to query, best first."""

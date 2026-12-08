@@ -88,6 +88,37 @@ def tensorrt_reranker():
         settings_before.undo()
 
 
+XLM_ROBERTA_RERANKER = "BAAI/bge-reranker-base"
+
+
+@pytest.fixture(scope="session")
+def xlmr_reranker():
+    """The real TensorRT reranker of another tokenizer family: ``BAAI/bge-reranker-base`` (XLM-RoBERTa, SentencePiece).
+
+    It differs from the default reranker in what the adapter must not take for granted: the pad token is ``<pad>`` and not
+    ``[PAD]``, a pair has four special tokens (``<s>`` query ``</s></s>`` memory ``</s>``) and the model takes no
+    ``token_type_ids``, and its tokenizer counts more tokens than the embedder's for the same text. Built (or loaded from
+    the engine cache) once per test process, like the default one, and shared through ``get_reranker_adapter``. The model
+    setting is put back as soon as the adapter is built: a runtime that a later test builds must still get the default
+    reranker of the session.
+    """
+    from app.bootstrap import get_reranker_adapter
+
+    settings_before = pytest.MonkeyPatch()
+    settings_before.setattr(settings, "RERANKING_ENABLED", True)
+    settings_before.setattr(settings, "RERANKING_PROVIDER", "TensorRT")
+    settings_before.setattr(settings, "RERANKING_MODEL", XLM_ROBERTA_RERANKER)
+    settings_before.setattr(settings, "RERANKING_WORKERS", 1)
+    settings_before.setattr(settings, "RERANKING_TF32", False)
+    settings_before.setattr(settings, "RERANKING_MAX_BATCH", None)
+    settings_before.setattr(settings, "DENSE_SEARCH_CANDIDATES", 20)
+    try:
+        adapter = get_reranker_adapter()
+    finally:
+        settings_before.undo()
+    return adapter
+
+
 @pytest.fixture(scope="session")
 def tensorrt_embedder():
     """The real TensorRT embedder, built (or loaded from the engine cache) once per test process.

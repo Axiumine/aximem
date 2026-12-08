@@ -34,6 +34,9 @@ ONNX_FILE = "onnx/model.onnx"
 TOKENIZER_FILE = "tokenizer.json"
 MANIFEST_FILE = "manifest.json"
 MAX_SEQUENCE = MODEL_WINDOW
+# What the pad token is called when the tokenizer file does not say: ``[PAD]`` in the BERT family (WordPiece), ``<pad>`` in
+# RoBERTa and XLM-RoBERTa (SentencePiece). The first one the tokenizer knows is the pad token.
+PAD_TOKENS = ("[PAD]", "<pad>")
 
 # Revision fetched for the default models, so every installation builds engines from the same bytes.
 # The two bge-small-en-v1.5 repositories hold the same ONNX file (identical SHA-256) and tokenizer.
@@ -153,9 +156,28 @@ def fetch_model(repository: str, model_dir: str | Path, setting: str = "EMBEDDIN
     return ModelFiles(paths[ONNX_FILE], paths[TOKENIZER_FILE], digests[ONNX_FILE], root)
 
 
+def _pad_id(tokenizer: Tokenizer) -> int | None:
+    """The id of the pad token of ``tokenizer``, or None when it has none.
+
+    A tokenizer file may carry a padding setting, which names the id; most do not, and then the
+    token is looked up by the names families give it (``PAD_TOKENS``), in the vocabulary and among
+    the added tokens alike.
+    """
+    configured = tokenizer.padding
+    if configured is not None:
+        pad_id: int = configured["pad_id"]
+        return pad_id
+    ids = (tokenizer.token_to_id(name) for name in PAD_TOKENS)
+    return next((pad_id for pad_id in ids if pad_id is not None), None)
+
+
 def load_tokenizer(path: Path, truncation_strategy: str = "longest_first") -> tuple[Tokenizer, int]:
     """The tokenizer (truncating a text, or a query and document pair, to 512 tokens; no padding)
     and its pad id.
+
+    The tokenizer can be of any family (BERT WordPiece, XLM-RoBERTa SentencePiece, ...): the pad
+    id is the one the tokenizer itself gives (see ``_pad_id``), and a tokenizer that has no pad
+    token is refused.
 
     ``truncation_strategy`` says which side of a pair gives way: ``longest_first`` cuts the longer
     one, ``only_first`` cuts the first (the reranker's query) and never the second (the memory). A
@@ -169,11 +191,13 @@ def load_tokenizer(path: Path, truncation_strategy: str = "longest_first") -> tu
             f"the tokenizer in {path} cannot be parsed ({type(exc).__name__}: {exc}). "
             f"Delete {path.parent} to fetch the model again.",
         ) from exc
+    pad_id = _pad_id(tokenizer)
+    if pad_id is None:
+        raise TensorRTStartupError(
+            "model-unavailable", f"the tokenizer in {path} has no pad token (none of {', '.join(PAD_TOKENS)})",
+        )
     tokenizer.enable_truncation(max_length=MAX_SEQUENCE, strategy=truncation_strategy)
     tokenizer.no_padding()
-    pad_id = tokenizer.token_to_id("[PAD]")
-    if pad_id is None:
-        raise TensorRTStartupError("model-unavailable", f"the tokenizer in {path} has no [PAD] token")
     return tokenizer, pad_id
 
 

@@ -6,7 +6,8 @@
 The embedder reads at most 510 tokens of a query. The reranker reads the query side of a pair (the query, then the reason)
 beside each memory and keeps what the memory leaves of 512 tokens: 64 beside a memory at the 445-token limit. ``query_cut``
 carries the counts and a plain warning, and only when something was cut. The node, the embedder and the reranker are the real
-ones; a query is counted with the embedder's own tokenizer.
+ones; a query is counted with the embedder's own tokenizer, also when the reranker has a tokenizer of its own (XLM-RoBERTa:
+four special tokens in a pair, and other counts), which is what the last tests of this file check.
 """
 from string import ascii_lowercase
 from uuid import uuid4
@@ -22,7 +23,7 @@ from app.models.memory_models import (
 )
 from app.services.memory_service import MemoryService, query_cut_of
 from tests.embedding_doubles import DelegatingEmbedder
-from tests.token_limit_support import memory_with_tokens
+from tests.token_limit_support import TokenizerCounter, memory_with_tokens
 
 LIMIT = 445
 ONE_LETTER_TOKENS = list(ascii_lowercase)
@@ -208,3 +209,86 @@ async def test_with_the_keyword_leg_off_nothing_is_said_of_it(seeded, monkeypatc
     assert result.query_cut.warning.startswith(
         "Your query is 700 tokens: vector search read the first 510 and the reranker at least the first 62. ",
     )
+
+
+# ---- A reranker whose tokenizer is not the embedder's (XLM-RoBERTa) ------------------------------------------------------------
+XLMR_LIMIT = 444  # 512 - 64 - 4 special tokens of its pair
+
+
+@pytest.fixture
+async def seeded_xlmr(xlmr_ranked_memory_repository, xlmr_reranker):
+    """A tenant with a memory at the size limit of the XLM-RoBERTa reranker and two small ones (a search with k=2 reranks all three)."""
+    repo, tenant = xlmr_ranked_memory_repository, uuid4()
+    await repo.create_memory(tenant, memory_with_tokens(TokenizerCounter(xlmr_reranker._tokenizer), XLMR_LIMIT, title="Largest"))
+    for name in ("Small one", "Small two"):
+        await repo.create_memory(tenant, MemoryCreate(
+            title=name, content="A short note about the cache", context="Small", keywords=["cache"], tags=["note"],
+        ))
+    return MemoryService(repo), tenant
+
+
+async def test_the_xlmr_reranker_leaves_the_reserved_room_to_the_query_and_a_long_query_reports_what_it_read(seeded_xlmr):
+    service, tenant = seeded_xlmr
+
+    result = await service.query_memory(tenant, asked(a_query(700)))
+
+    assert result.query_cut == QueryCut(
+        query_tokens=700,
+        embedder_read=510,
+        reranker_read=61,  # 512 - 4 - 444 = 64 tokens of the side, less the three of "query:" in this tokenizer ("que", "ry", ":")
+        keyword_read=700,
+        warning=(
+            "Your query is 700 tokens: vector search read the first 510, the reranker at least the first 61 and keyword "
+            "search all 700 words. "
+            "Use a short query (under ~50 words) and put the reason in query_context."
+        ),
+    )
+
+
+async def test_the_prefix_of_the_reason_is_counted_in_the_tokens_of_the_reranker_that_reads_it(seeded_xlmr):
+    service, tenant = seeded_xlmr
+
+    with_reason = (await service.memory_repo.search_scored(tenant, a_query(700), "why I ask", 2, None, None, None)).reading
+    without = (await service.memory_repo.search_scored(tenant, a_query(700), "", 2, None, None, None)).reading
+
+    assert with_reason is not None
+    assert without is not None
+    assert with_reason.reranker_read == 64 - 3  # "query:" is three tokens of this tokenizer, the embedder's makes it two
+    assert without.reranker_read == 64
+
+
+async def test_what_the_reranker_read_is_counted_in_the_tokens_of_the_query_not_in_its_own(seeded_xlmr):
+    service, tenant = seeded_xlmr
+    chinese = "你好世界这是一个测试" * 20  # 200 tokens for the embedder (one a character), 81 for this reranker
+    accents = "naïve café résumé " * 30  # 90 tokens for the embedder, which drops the accents, 150 for this reranker
+
+    readings = {
+        name: (await service.memory_repo.search_scored(tenant, query, context, 2, None, None, None)).reading
+        for name, query, context in [
+            ("chinese", chinese, "why I ask"), ("chinese alone", chinese, ""),
+            ("accents", accents, "why I ask"), ("accents alone", accents, ""),
+        ]
+    }
+
+    assert [(r.query_tokens, r.embedder_read, r.reranker_read) for r in readings.values()] == [
+        (200, 200, 150),  # 61 tokens of the reranker are about 150 of the embedder's: not 61, which is how the reranker counts
+        (200, 200, 158),
+        (90, 90, 37),  # and the reranker cut a query that is shorter for the embedder than the room it leaves
+        (90, 90, 38),
+    ]
+    result = await service.query_memory(tenant, asked(accents))
+    assert result.query_cut is not None
+    assert result.query_cut.warning.startswith(
+        "Your query is 90 tokens: vector search read all of it, the reranker at least the first 37 and keyword search all 90 words. ",
+    )
+
+
+async def test_a_query_the_xlmr_reranker_reads_whole_is_not_reported_though_it_has_more_tokens_for_the_embedder(seeded_xlmr):
+    service, tenant = seeded_xlmr
+    chinese = "你好世界这是一个测试" * 5  # 50 tokens for the embedder, 21 for the reranker: the room it leaves holds them
+
+    reading = (await service.memory_repo.search_scored(tenant, chinese, "", 2, None, None, None)).reading
+    result = await service.query_memory(tenant, asked(chinese, context="reason"))
+
+    assert reading == QueryReading(query_tokens=50, embedder_read=50, reranker_read=50, keyword_read=1)
+    assert result.query_cut is None
