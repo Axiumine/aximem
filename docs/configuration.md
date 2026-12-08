@@ -170,6 +170,48 @@ The library's own `process_*`, `python_gc_*` and `python_info` series are served
 
 ---
 
+## Secrets from Infisical
+
+Optional. Aximem can read its credentials from an [Infisical](https://infisical.com) instance (Cloud or self-hosted)
+with its Python SDK, as a machine identity with Universal Auth. Without the settings below it is never contacted.
+
+| Setting | Meaning |
+|---|---|
+| `INFISICAL_URL` | URL of the instance. `https://`, or `http://` on a loopback address only: the client secret travels to it |
+| `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` | Universal Auth credentials of the machine identity |
+| `INFISICAL_PROJECT_ID` | ID of the project; the identity has to be added to the project |
+| `INFISICAL_ENVIRONMENT` | Slug of the environment (`dev`), not its display name |
+| `INFISICAL_SECRET_PATH` | Folder that holds the secrets (default `/`; subfolders are not read) |
+| `INFISICAL_TIMEOUT_SECONDS` | How long to wait for the instance (default 30) |
+
+Setting any of the URL, client ID, client secret or project ID switches it on; the environment is then required too.
+
+**What is taken.** Only these names, written in Infisical as here: `QDRANT_API_KEY`, `AUTH_STATIC_TOKEN_HASHES` (the same
+JSON text as in a settings file), `FASTMCP_SERVER_AUTH_INTROSPECTION_CLIENT_SECRET`, `SERVER_SSL_KEYFILE_PASSWORD`,
+`AZURE_API_KEY`, `GOOGLE_AI_API_KEY`, `OPENAI_API_KEY`, `GATEWAY_TOKEN` and `RERANKING_API_KEY`. Anything else the folder
+holds is ignored, so Infisical cannot change an address, a mode or a limit.
+
+**Precedence.** A value in Infisical wins over the process environment and the settings files. It replaces the whole
+setting (token hashes are not merged). A name that Infisical does not hold, or holds blank, keeps its local value. A
+secret of the folder wins over one it imports.
+
+**Failure.** Configured and unusable ends the start with `Error: <cause>` and exit code 1: a missing setting, an instance
+that does not answer, refused credentials, a value the identity may not read or one that does not validate. Nothing falls
+back to the local values. No message repeats the URL, a credential or a secret.
+
+**Who reads it.** `serve`, `re-embed`, `backup`, `restore`, `export`, `import`, `qdrant-check` and the tool commands that
+run locally, once per process: a changed secret takes effect at the next start. `--help`, `auth` and the commands sent to
+a remote server do not contact it.
+
+**Private certificate authority.** The SDK trusts the bundle of `certifi`, not the system store. Set
+`REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt` (or your CA file) in the process environment; a line in a
+settings file does not reach it.
+
+A `.env` in the working directory can set `INFISICAL_URL`, as it can `QDRANT_URL`: run local commands only in
+directories whose settings file you trust.
+
+---
+
 ## Qdrant Configuration
 
 Qdrant is the only datastore. It holds the memories, their links and their vectors. Aximem needs Qdrant 1.20.0 or

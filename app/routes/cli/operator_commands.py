@@ -7,6 +7,7 @@ These run against the configured Qdrant nodes directly (never through a server),
 and return the process exit code. Backups and exports hold every tenant's data.
 """
 import argparse
+import asyncio
 import sys
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -44,10 +45,17 @@ async def _with_service(
     from app.bootstrap import (
         create_backup_service,
         create_qdrant_stack,
+        load_secrets,
         operator_failure,
     )
+    from app.exceptions import SecretsUnavailableError
 
     _start_logging()
+    try:
+        await asyncio.to_thread(load_secrets)  # before the stack reads the Qdrant key
+    except SecretsUnavailableError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
     stack = create_qdrant_stack()
     try:
         if create_collections:

@@ -4,6 +4,7 @@
 
 """Configuration Management For the Service
 """
+import json
 import os
 import re
 from collections.abc import Mapping
@@ -76,6 +77,21 @@ TENANT_MAX_LENGTH = 255
 # Collection names are <prefix>_memories_<generation>, which Qdrant limits to 255 characters
 _COLLECTION_PREFIX = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
+
+# The settings that Infisical may supply: credentials only. Any other secret that its folder holds is ignored
+SECRET_SETTINGS = (
+    "QDRANT_API_KEY",
+    "AUTH_STATIC_TOKEN_HASHES",
+    "FASTMCP_SERVER_AUTH_INTROSPECTION_CLIENT_SECRET",
+    "SERVER_SSL_KEYFILE_PASSWORD",
+    "AZURE_API_KEY",
+    "GOOGLE_AI_API_KEY",
+    "OPENAI_API_KEY",
+    "GATEWAY_TOKEN",
+    "RERANKING_API_KEY",
+)
+# The ones among them whose text is JSON, as in the environment
+_JSON_SECRET_SETTINGS = frozenset({"AUTH_STATIC_TOKEN_HASHES"})
 
 
 MAX_PORT = 65535
@@ -184,6 +200,16 @@ class Settings(BaseSettings):
     SERVER_SSL_CERTFILE: str = ""   # PEM file holding the certificate (and the chain) of the server
     SERVER_SSL_KEYFILE: str = ""    # PEM file holding its private key
     SERVER_SSL_KEYFILE_PASSWORD: SecretStr = SecretStr("")  # credential; only for a private key that is encrypted
+
+    # Infisical (optional): where the settings named in SECRET_SETTINGS can come from. A value it holds wins over the
+    # environment and the settings files. All off unless configured; configured and unusable, the start is refused
+    INFISICAL_URL: str = ""
+    INFISICAL_CLIENT_ID: str = ""       # machine identity, Universal Auth
+    INFISICAL_CLIENT_SECRET: SecretStr = SecretStr("")  # credential of that identity
+    INFISICAL_PROJECT_ID: str = ""
+    INFISICAL_ENVIRONMENT: str = ""     # the slug of the environment, for example dev
+    INFISICAL_SECRET_PATH: str = "/"    # the folder that holds the secrets
+    INFISICAL_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, allow_inf_nan=False)
 
     # Qdrant: the only datastore. Memories, their links and their vectors all live in it.
     # One URL for a single node, or several comma separated URLs for the nodes of a cluster
@@ -601,3 +627,20 @@ def load_settings() -> Settings:
 
 
 settings = load_settings()
+
+
+def apply_secrets(values: Mapping[str, str]) -> None:
+    """Replace settings with the values of a secrets store, which wins over the environment and the settings files.
+
+    The shared ``settings`` object is changed in place, since every module holds a reference to it. Each value
+    passes the validators of its field and replaces the whole setting (token hashes are not merged). A value that
+    does not pass raises ``ValueError``, which names the setting and never the value.
+    """
+    for name, text in values.items():
+        try:
+            value = json.loads(text) if name in _JSON_SECRET_SETTINGS else text
+            settings.__pydantic_validator__.validate_assignment(settings, name, value)
+        except json.JSONDecodeError:
+            raise ValueError(f"{name} is not valid JSON") from None
+        except ValidationError as exc:
+            raise ValueError(describe_settings_failure(exc)) from None

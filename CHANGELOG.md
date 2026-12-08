@@ -15,6 +15,16 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **Secret settings from Infisical, off unless configured.** With the `INFISICAL_*` connection settings (`INFISICAL_URL`,
+  `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `INFISICAL_PROJECT_ID`, `INFISICAL_ENVIRONMENT`, `INFISICAL_SECRET_PATH`,
+  `INFISICAL_TIMEOUT_SECONDS`) Aximem reads its credentials, and nothing else, from a folder of an Infisical instance as a
+  machine identity. A value in Infisical wins over the environment and the settings files. Configured and unusable, `serve`,
+  `re-embed`, the operator commands and the local tool commands end with `Error: <cause>`; there is no fallback to local
+  values. `.env.example` and `docs/configuration.md` ("Secrets from Infisical") describe it.
+- `infisicalsdk` 1.4.1 is a runtime dependency (`pyproject.toml`, `uv.lock`), imported only when Infisical is configured, and a
+  ninth import contract keeps it in one adapter. `uv.lock` gains `aenum` 3.1.17, `boto3` 1.44.20, `botocore` 1.44.20,
+  `jmespath` 1.1.0, `python-dateutil` 2.9.0.post0 and `s3transfer` 0.19.3 and moves no other pin; the AWS client libraries,
+  which the SDK's AWS authentication uses, make an install of the package larger.
 - **A Prometheus metrics endpoint, off by default** (item 2.9 of the owner's plan, for the Grafana dashboard of item 3.6). With
   `METRICS_ENABLED=true` the server serves its own numbers in the Prometheus text format from a small HTTP server of its own, on
   `METRICS_LISTEN` (`host:port`, `127.0.0.1:9464` by default), apart from the MCP and REST server; `aximem serve` refuses to

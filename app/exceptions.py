@@ -111,3 +111,7 @@ class OperatorCommandError(RuntimeError):
 class TokenizerUnavailableError(RuntimeError):
     """The tiktoken encoding of the token counter cannot be loaded (its data is not on this host and cannot be
     fetched in time), so the server refuses to start instead of stalling the first query; the message says how to fix it."""
+
+
+class SecretsUnavailableError(RuntimeError):
+    """Infisical is configured and cannot supply the secret settings, so nothing that needs them starts."""
