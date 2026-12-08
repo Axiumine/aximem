@@ -7,6 +7,7 @@ from typing import Protocol, runtime_checkable
 import httpx
 
 from app.config.settings import settings
+from app.protocols.embedding_protocol import TokenCounting
 
 
 class RerankAdapter(Protocol):
@@ -26,10 +27,28 @@ class PairReading(Protocol):
     nothing can be said.
     """
 
-    def tokens_read(self, query: str, documents: list[str]) -> list[int]:
-        """How many tokens of ``query`` each (query, document) pair keeps when the pair is cut to
-        the model's window."""
+    def query_read(self, query: str, documents: list[str]) -> list[str]:
+        """The start of ``query`` that each (query, document) pair keeps when it is cut to the
+        model's window: all of the query when it fits.
+
+        It is text and not a token count, because the model's tokenizer is not the embedder's: the
+        caller counts the text with the tokenizer the query is counted with.
+        """
         ...
+
+
+@runtime_checkable
+class PairWindow(TokenCounting, Protocol):
+    """What a rerank adapter adds when the server holds the tokenizer of its model: the size of a
+    text in the model's own tokens and the special tokens a pair costs.
+
+    The local TensorRT reranker has it. Its tokenizer is not always the embedder's (BERT WordPiece
+    for one, XLM-RoBERTa SentencePiece for another), so the size of a memory is counted again with
+    it. A remote rerank service has no tokenizer here, so nothing can be said.
+    """
+
+    # The tokens the model adds around a query and a memory read together: 3 for a BERT model, 4 for an XLM-RoBERTa one
+    pair_special_tokens: int
 
 
 class HttpRerankAdapter:

@@ -485,7 +485,7 @@ For vector search and optional cross-encoder reranking, see
 
 Aximem never accepts a memory it cannot read in full. It counts each memory with the embedder's own tokenizer and refuses one that does not fit, naming the count, so the agent splits it into atomic, linked memories. The reranker always reads the whole memory: when a query and a memory do not fit the window together, the query is shortened, never the memory, and the response says how much of the query each step read. A query longer than the window is shortened, and the response says how much of it each step read.
 
-In numbers: the limit is 445 tokens, the 512-token window minus 64 tokens kept for the reranker's query (`MEMORY_QUERY_RESERVED_TOKENS`) minus the 3 special tokens of a query and memory pair. The count is taken on the longer of the two texts the models read (the embedder's text and the reranker's labelled text), and the 2,000-character limit of the content stays as a first, cheap check.
+In numbers: the limit is 445 tokens, the 512-token window minus 64 tokens kept for the reranker's query (`MEMORY_QUERY_RESERVED_TOKENS`) minus the 3 special tokens of a query and memory pair. The count is taken on the longer of the two texts the models read (the embedder's text and the reranker's labelled text), and a local reranker with another tokenizer family (`BAAI/bge-reranker-base`, whose pair has 4 special tokens, so the limit is 444) counts the labelled text again with its own tokenizer; the 2,000-character limit of the content stays as a first, cheap check.
 
 The limit applies to `create_memory` and `update_memory` when the embedder is the local TensorRT model, whose tokenizer the server holds. A remote embeddings provider tokenizes on its own side, so only the character limits apply to it. An edit that leaves the text alone (importance, project) is not refused, so memories stored before the limit existed stay editable. `aximem import` and `re-embed` copy the memories they are given and do not check their size.
 
@@ -500,7 +500,7 @@ A query is not refused, since it is the agent's question and not stored data: `q
 ### Key Settings (Optional)
 
 - `MEMORY_TOKEN_BUDGET` – Max tokens for query results (default: `8000`)
-- `MEMORY_QUERY_RESERVED_TOKENS` – Tokens of the models' 512-token window kept for the reranker's query; a memory may have 512 minus this minus 3 tokens (default: `64`, so 445)
+- `MEMORY_QUERY_RESERVED_TOKENS` – Tokens of the models' 512-token window kept for the reranker's query; a memory may have 512 minus this minus the special tokens of the reranker's pair, 3 for a BERT reranker (default: `64`, so 445)
 - `EMBEDDING_PROVIDER` – `TensorRT` (default, in-process on the GPU), `Azure`, `Google`, `OpenAI`, `Ollama` or `gateway`
 - `EMBEDDING_MODEL` – For `TensorRT`, the Hugging Face repository of the ONNX model (default: `BAAI/bge-small-en-v1.5`)
 - `EMBEDDING_DIMENSIONS` – Vector width (default: `384`); checked against the model at startup (`TensorRT`) and against every reply of a remote provider

@@ -193,7 +193,7 @@ def test_a_tokenizer_without_a_pad_token_is_refused(tmp_path):
     path = tmp_path / "tokenizer.json"
     Tokenizer(WordLevel({"[UNK]": 0, "word": 1}, unk_token="[UNK]")).save(str(path))
 
-    with pytest.raises(TensorRTStartupError, match=r"no \[PAD\] token") as raised:
+    with pytest.raises(TensorRTStartupError, match=r"has no pad token") as raised:
         load_tokenizer(path)
 
     assert raised.value.cause == "model-unavailable"

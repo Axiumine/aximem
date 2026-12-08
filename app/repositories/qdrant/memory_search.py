@@ -116,7 +116,7 @@ class QdrantMemorySearchMixin(QdrantMemoryBase):
 
     async def _rerank(
         self, candidates: list[Point], query: str, query_context: str, k: int,
-    ) -> tuple[list[tuple[Point, float, float | None]], list[int] | None]:
+    ) -> tuple[list[tuple[Point, float, float | None]], list[str] | None]:
         """The ``k`` best of the dense candidates with their similarity and, when reranked, their
         rerank score.
 
@@ -132,21 +132,23 @@ class QdrantMemorySearchMixin(QdrantMemoryBase):
         started = time.perf_counter()
         ranked = await reranker.rerank(query=rerank_query, documents=documents)
         self.metrics.search_step(SearchStep.RERANK, time.perf_counter() - started)
-        pair_reads = reranker.tokens_read(rerank_query, documents) if isinstance(reranker, PairReading) else None
+        pair_reads = reranker.query_read(rerank_query, documents) if isinstance(reranker, PairReading) else None
         chosen: list[tuple[Point, float, float | None]] = [
             (candidates[index], candidates[index].score, float(score)) for index, score in ranked[:k]
         ]
         return chosen, pair_reads
 
-    def _query_reading(self, query: str, query_context: str, pair_reads: list[int] | None) -> QueryReading | None:
+    def _query_reading(self, query: str, query_context: str, pair_reads: list[str] | None) -> QueryReading | None:
         """How many tokens of the query the embedder and the reranker read, or None when tokens
         cannot be counted.
 
         The reranker reads ``query: <query>, context: <reason>`` (just the query when there is no
         reason) and keeps what the memory leaves of its window, cutting from the end, so the reason
-        goes first. ``pair_reads`` counts the tokens of that whole side; the count reported is of
-        the query alone: the side's own prefix is taken off, and it never exceeds the query's
-        tokens.
+        goes first. ``pair_reads`` holds the start of that whole side that each pair kept, as text:
+        the reranker's tokenizer is not always the embedder's, so its own token count would not
+        compare with the query's. The query's own part of the shortest of them (the side's prefix is
+        taken off, and nothing past the query) is counted with the embedder's tokenizer, which is
+        how the query is counted, and it never exceeds the query's tokens.
         """
         counter = self.token_counter
         if counter is None:
@@ -154,8 +156,9 @@ class QdrantMemorySearchMixin(QdrantMemoryBase):
         query_tokens = counter.count_tokens([query.strip()])[0]
         reranker_read = None
         if pair_reads:
-            prefix = counter.count_tokens([QUERY_PREFIX.strip()])[0] if query_context else 0
-            reranker_read = min(query_tokens, max(0, min(pair_reads) - prefix))
+            side = min(pair_reads, key=len)
+            start = len(QUERY_PREFIX) if query_context else 0
+            reranker_read = min(query_tokens, counter.count_tokens([side[start:start + len(query)].strip()])[0])
         return QueryReading(
             query_tokens=query_tokens,
             embedder_read=min(query_tokens, MODEL_WINDOW - SINGLE_SPECIAL_TOKENS),

@@ -67,19 +67,31 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
         stored can be found.
 
         The embedder reads ``build_embedding_text`` and the reranker reads ``build_memory_text``
-        beside the query, each tokenized by the embedder's own tokenizer; the longer of the two is
-        counted against ``memory_token_limit(MEMORY_QUERY_RESERVED_TOKENS)``. An embedder whose
-        tokenizer the server does not hold (a remote provider) has no count, so only the character
-        limits of the request models apply to it.
+        beside the query. Each view is counted with the tokenizer of the model that reads it and
+        against what that model leaves: the embedder's tokenizer counts both texts against
+        ``memory_token_limit(MEMORY_QUERY_RESERVED_TOKENS)``, and the local reranker's own tokenizer
+        counts the second against the same reserve and the special tokens its own pair has (three for
+        a BERT model, four for XLM-RoBERTa, whose SentencePiece tokenizer also counts more tokens for
+        the same text). A model whose tokenizer the server does not hold (a remote provider) has no
+        count, so only the character limits of the request models apply to its view. The view that
+        goes furthest over its limit is the one reported.
 
         Raises:
-            MemoryTooLongError: If the longer view has more tokens than the limit; nothing is
-                embedded or stored
+            MemoryTooLongError: If a view has more tokens than its limit; nothing is embedded or
+                stored
         """
-        if self.token_counter is None:
+        views: list[tuple[int, int]] = []  # (tokens, limit) of each view
+        reserve = settings.MEMORY_QUERY_RESERVED_TOKENS
+        if self.token_counter is not None:
+            limit = memory_token_limit(reserve)
+            counts = self.token_counter.count_tokens([build_embedding_text(memory), build_memory_text(memory)])
+            views.extend((tokens, limit) for tokens in counts)
+        if self.pair_window is not None:
+            [tokens] = self.pair_window.count_tokens([build_memory_text(memory)])
+            views.append((tokens, memory_token_limit(reserve, self.pair_window.pair_special_tokens)))
+        if not views:
             return
-        tokens = max(self.token_counter.count_tokens([build_embedding_text(memory), build_memory_text(memory)]))
-        limit = memory_token_limit(settings.MEMORY_QUERY_RESERVED_TOKENS)
+        tokens, limit = max(views, key=lambda view: view[0] - view[1])
         if tokens > limit:
             self.metrics.memory_refused()
             raise MemoryTooLongError(tokens, limit)
