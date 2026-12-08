@@ -282,6 +282,10 @@ without the mark, with the commit that landed it, in the commit that lands it.
   `COSIGN_VERSION` of `release.yml`, v3.1.3), `softprops/action-gh-release` 3.0.5 (was 3.0.3) and `ossf/scorecard-action` 2.6.0 (was 2.5.0). Two actions change major version (the bump of each is checked against its release notes):
   `actions/upload-artifact` 7.0.2 (was 4.6.2; majors 5 to 7 move it to Node 24, ESM and an optional `archive` input, and none changes the
   four inputs the publish workflows and `scorecard.yml` pass: `name`, `path`, `if-no-files-found` and `retention-days`).
+  `astral-sh/setup-uv` 10.4.2 (was 5.4.2; majors 6 to 10 remove `server-url` and the old `manifest-file` format, make `activate-environment`
+  opt-in and stop publishing major and minor tags, none of which the workflows use, as they pass only `enable-cache`, `version` and
+  `checksum`; the two that are seen: v9 stops pruning the uv cache by default, so the cache of the jobs with `enable-cache: true` is
+  larger, and v10 turns the `auto` cache off for `pull_request_target`, `workflow_run` and `release` events, which no workflow uses).
 
 ### Removed
 
