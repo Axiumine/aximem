@@ -272,6 +272,12 @@ without the mark, with the commit that landed it, in the commit that lands it.
   `google-genai` 2 still arrive through the group. The entry is lifted when the adapter, `service_failures` and the tests are
   changed for version 3 and the pre-push gate has run them.
 - The `mutation` gate no longer fails a push on a mutant that is stopped only because the machine is busy. mutmut stops a mutant after (the estimated time of its tests + `timeout_constant`) x `timeout_multiplier` seconds, 16.5 s with the defaults for a function whose tests take 0.1 s, and books it as a timeout, which the gate counts as a mutant that was not killed. The estimate leaves out the start of the worker (it collects the suites and starts CUDA, as `forkserver_warmup = "none"` requires), and with one worker per core that took longer than 16.5 s now and then: three pushes in a row stopped on a different mutant of `app.config.tls._load_pair`, and a run of that function alone passed. `[tool.mutmut]` in `pyproject.toml` sets `timeout_constant = 10.0` (151.5 s in that case); the tolerated survivors stay 0, and a mutant that hangs still ends as a timeout.
+- The Dependabot pull requests #36, #35, #34, #26, #27, #28 and #31 are taken in one change, on a local branch, through the local gates
+  (pull request #30, `fastmcp` 4, is left for its own change). Each bump is redone on top of `main`, not merged from the Dependabot
+  branch. `pyproject.toml` pins: `httpx` 0.29.0 (was 0.28.1), `ollama` 0.6.5 (was 0.6.3), `openai` 3.63.0 (was 3.57.0),
+  `platformdirs` 4.14.9 (was 4.14.8), `pydantic-settings` 2.16.4 (was 2.16.3) and `uvicorn` 0.55.0 (was 0.54.0); the `dev` group:
+  `coverage` 7.18.0 (was 7.17.3), `httpx2` 2.18.0 (was 2.16.2), `memray` 1.21.0 (was 1.20.0), `mutmut` 3.10.0 (was 3.8.1), `pylint`
+  4.1.5 (was 4.1.4) and `pyyaml` 6.0.4 (was 6.0.3). `uv.lock` also moves `httpcore2` to 2.18.0 (was 2.16.2).
 
 ### Removed
 
