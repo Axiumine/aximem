@@ -73,8 +73,9 @@ than 1.20.0 leaves (it accepts the parameter and drops it). Aximem therefore nee
 `EMBEDDING_PROVIDER=TensorRT` embeds in the server process on the NVIDIA GPU with `BAAI/bge-small-en-v1.5` (CLS pooling, L2 normalised, 384 dimensions, texts truncated to 512 tokens), in strict fp32. There is no CPU path: a host without a usable GPU refuses to start and says why. See [GPU models](gpu-models.md).
 
 The model reads at most 512 tokens, so the server counts every new or edited memory with the model's own tokenizer and
-refuses one over 445 tokens (512, minus `MEMORY_QUERY_RESERVED_TOKENS` for the reranker's query, minus 3 special tokens):
-every word that is stored can be found. See [the size of a memory](gpu-models.md#the-size-of-a-memory).
+refuses one over 445 tokens (512, minus `MEMORY_QUERY_RESERVED_TOKENS` for the reranker's query, minus 3 special tokens;
+444 when the reranker is `BAAI/bge-reranker-base`, whose pair has 4, counted with its own tokenizer): every word that is
+stored can be found. See [the size of a memory](gpu-models.md#the-size-of-a-memory).
 
 ### [Google](https://ai.google.dev/gemini-api/docs/embeddings)
 Google embedding models available via the Gemini API (`EMBEDDING_PROVIDER=Google`, `GOOGLE_AI_API_KEY`). The requested vector width is `EMBEDDING_DIMENSIONS`.
@@ -101,7 +102,7 @@ The settings below drive search; [Search Configuration](configuration.md#search-
 |---|---|---|
 | `EMBEDDING_PROVIDER` | `TensorRT` | Which embedder runs: `TensorRT`, `Azure`, `Google`, `OpenAI`, `Ollama` or `gateway` |
 | `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | `BAAI/bge-small-en-v1.5`, `384` | The model and the width of its vectors |
-| `MEMORY_QUERY_RESERVED_TOKENS` | `64` | Room kept for the reranker's query in the 512-token window; a memory may have 512 minus this minus 3 tokens (445), or `create_memory` and `update_memory` refuse it. `TensorRT` embedder only |
+| `MEMORY_QUERY_RESERVED_TOKENS` | `64` | Room kept for the reranker's query in the 512-token window; a memory may have 512 minus this minus the 3 special tokens of a BERT reranker's pair (445), or `create_memory` and `update_memory` refuse it. A model whose tokenizer the server holds (the local `TensorRT` embedder and reranker) only |
 | `MEMORY_NUM_AUTO_LINK` | `3` | How many similar memories a new memory is linked to (`0` turns auto-linking off) |
 | `MEMORY_SIMILARITY_THRESHOLD` | `0.7` | Minimum cosine similarity for an automatic link |
 | `DENSE_SEARCH_CANDIDATES` | `20` | Candidates fetched by vector search before reranking (at least `k` are always fetched). Also the default largest batch of the local reranker engine, so one search is one pass (`RERANKING_MAX_BATCH`) |

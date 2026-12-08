@@ -154,27 +154,46 @@ def test_a_memory_over_the_window_in_a_batch_leaves_the_other_pairs_cut_on_the_q
     assert together == pytest.approx(alone, abs=1e-3)
 
 
-def test_the_reranker_says_how_many_tokens_of_the_query_each_pair_keeps(tensorrt_reranker):
+def test_the_reranker_says_how_much_of_the_query_each_pair_keeps(tensorrt_reranker):
     counter = TokenizerCounter(tensorrt_reranker._tokenizer)
     largest = build_memory_text(memory_with_tokens(counter, 445))
     medium = build_memory_text(memory_with_tokens(counter, 200))
     query = "which host runs the cache? " + "and why did the deploy fail " * 20  # about 130 tokens
+    longer = query * 8
 
     [query_tokens] = counter.count_tokens([query])
-    reads = tensorrt_reranker.tokens_read(query, [largest, medium, "a short note"])
-    long_reads = tensorrt_reranker.tokens_read(query * 8, [largest, medium])
+    reads = tensorrt_reranker.query_read(query, [largest, medium, "a short note"])
+    long_reads = tensorrt_reranker.query_read(longer, [largest, medium])
 
-    assert reads == [64, query_tokens, query_tokens]  # beside the largest memory the query keeps 512 - 3 - 445
-    assert long_reads == [64, 512 - 3 - 200]
-    assert tensorrt_reranker.tokens_read(query, []) == []
+    assert reads[1:] == [query.rstrip(), query.rstrip()]  # a query that fits is kept whole (up to its last token)
+    assert counter.count_tokens(reads) == [64, query_tokens, query_tokens]  # beside the largest memory the query keeps 512 - 3 - 445
+    assert all(longer.startswith(read) for read in long_reads)  # what is kept is the start of the query
+    assert counter.count_tokens(long_reads) == [64, 512 - 3 - 200]
+    assert tensorrt_reranker.query_read(query, []) == []
+
+
+def test_a_query_that_has_no_tokens_keeps_nothing(tensorrt_reranker):
+    assert tensorrt_reranker.query_read("   ", ["a short note", "another one"]) == ["", ""]
+    assert tensorrt_reranker.query_read("", ["a short note"]) == [""]
 
 
 def test_the_reading_of_a_memory_over_the_window_is_a_count_not_a_failure(tensorrt_reranker):
-    legacy = build_memory_text(memory_with_tokens(TokenizerCounter(tensorrt_reranker._tokenizer), 560))
+    counter = TokenizerCounter(tensorrt_reranker._tokenizer)
+    legacy = build_memory_text(memory_with_tokens(counter, 560))
 
-    [read] = tensorrt_reranker.tokens_read("which host runs the cache", [legacy])
+    [read] = tensorrt_reranker.query_read("which host runs the cache", [legacy])
 
-    assert 0 < read <= 6  # the pair is cut the old way, longest side first: nothing of the short query is lost
+    assert 0 < counter.count_tokens([read])[0] <= 6  # the pair is cut the old way, longest side first: nothing of the short query is lost
+
+
+def test_the_reranker_counts_a_text_with_its_own_tokenizer_and_knows_the_special_tokens_of_a_pair(tensorrt_reranker):
+    pair = tensorrt_reranker._tokenizer.encode("which host runs the cache", "the cache runs on host db2")
+
+    assert tensorrt_reranker.pair_special_tokens == 3  # [CLS] query [SEP] memory [SEP]
+    assert tensorrt_reranker.count_tokens(["which host runs the cache", "the cache runs on host db2"]) == [5, 7]
+    assert len(pair.ids) == 5 + 7 + tensorrt_reranker.pair_special_tokens
+    assert tensorrt_reranker.count_tokens([]) == []
+    assert tensorrt_reranker.count_tokens(["word " * 1_000]) == [1_000]  # in full: the engine's window is not the count's
 
 
 def test_the_shortest_possible_pair_is_padded_into_the_profile(tensorrt_reranker):
@@ -226,6 +245,13 @@ def two_workers(tensorrt_reranker):
 def test_two_workers_load_the_engine_built_for_one(two_workers):
     assert two_workers.startup.cache_hit
     assert two_workers.startup.workers == 2
+
+
+def test_a_started_adapter_cuts_a_pair_on_the_query_side_and_has_the_tokenizers_it_counts_and_falls_back_with(two_workers):
+    assert two_workers._tokenizer.truncation["strategy"] == "only_first"  # the query gives way, the memory is read whole
+    assert two_workers._whole_pair_tokenizer.truncation["strategy"] == "longest_first"  # the old cut, for a memory over the window
+    assert two_workers._counter.truncation is None  # counting is in full
+    assert (two_workers._pad_id, two_workers.pair_special_tokens) == (0, 3)
 
 
 def test_threads_scoring_at_once_get_their_own_correct_results(two_workers):

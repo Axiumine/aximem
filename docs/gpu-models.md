@@ -99,22 +99,31 @@ model or width change ([embedding migration](embedding_migration.md)).
 Both models read at most 512 tokens (`MAX_SEQUENCE` in `tensorrt_model.py`, which is `MODEL_WINDOW` in
 `app/utils/token_window.py`) and drop the rest. Technical notes run at about 3 characters per token, so the
 character limits alone do not keep a memory inside the window. `create_memory` and `update_memory` therefore count the
-memory with the embedder's own tokenizer (`TensorRTEmbeddingsAdapter.count_tokens`, a copy of the tokenizer that does not
-truncate) and refuse one that is too long:
+memory with the tokenizer of each model that reads it (`TensorRTEmbeddingsAdapter.count_tokens` and
+`TensorRTRerankAdapter.count_tokens`, each a copy of the model's tokenizer that does not truncate) and refuse one that is
+too long:
 
 | Quantity | Value |
 |---|---|
 | Window both models read | 512 tokens |
-| Special tokens of the pair the reranker reads (`[CLS]` query `[SEP]` memory `[SEP]`) | 3 |
+| Special tokens of the pair the reranker reads | 3 for a BERT reranker (`[CLS]` query `[SEP]` memory `[SEP]`, the default), 4 for an XLM-RoBERTa one (`<s>` query `</s></s>` memory `</s>`); the reranker's own tokenizer says |
 | Tokens reserved for the reranker's query (`MEMORY_QUERY_RESERVED_TOKENS`) | 64 by default |
-| **Memory limit** = 512 - reserved - 3 | **445 tokens** by default |
+| **Memory limit** = 512 - reserved - special tokens of the pair | **445 tokens** with the default models, **444** with `BAAI/bge-reranker-base` |
 
-The count is the longer of two texts: the embedding text (`build_embedding_text`: title, content, context, keywords and
-tags) and the reranker's text (`build_memory_text`: the same fields with a label before each, about 11 to 20 tokens
-more). The reranker's text is nearly always the longer, so it decides. The refusal is a `MemoryTooLongError`
+Each view of a memory is counted with its own model's tokenizer and held to its own limit. The embedder's tokenizer counts
+two texts: the embedding text (`build_embedding_text`: title, content, context, keywords and tags) and the reranker's text
+(`build_memory_text`: the same fields with a label before each, about 11 to 20 tokens more), both against 445. A local
+TensorRT reranker then counts the reranker's text again with its own tokenizer, against 512 minus the reserve minus the
+special tokens of its own pair. With the default reranker, which shares the embedder's vocabulary, that count is the one
+already taken and nothing changes; with an XLM-RoBERTa reranker (SentencePiece) the same text can be up to about a fifth
+more tokens and the pair has one more special token, so a memory that the embedder reads whole can still be too long for the
+reranker, and the refusal says so with the reranker's own count and limit. The refusal names the view that goes furthest
+over its limit. The reranker's text is nearly always the longer, so it decides. The refusal is a `MemoryTooLongError`
 ("N tokens, the limit is M, split it into linked memories"): nothing is embedded or stored. An edit that leaves the text
-alone is not refused, so a memory stored before the limit existed can still be edited. A remote embeddings provider has no
-tokenizer on the server, so only the character limits apply when `EMBEDDING_PROVIDER` is not `TensorRT`.
+alone is not refused, so a memory stored before the limit existed can still be edited. A model whose tokenizer the server
+does not hold has no count: only the character limits apply to the view of a remote embeddings provider (an
+`EMBEDDING_PROVIDER` that is not `TensorRT`) and of `RERANKING_PROVIDER=HTTP`. The limit that the MCP server instructions and
+the tool descriptions give (445) is the one of the default models; with another reranker the exact limit is in the refusal.
 
 This rule is about the two ML models. The tokenizer has no weights and runs no inference, so counting tokens does not
 bring a CPU model path back.
@@ -129,11 +138,31 @@ set, so a search is scored in one engine call; more pairs than that are scored i
 `RERANKING_WORKERS` sets how many execution contexts (and worker threads) serve concurrent
 searches.
 
+The reranker can be a cross-encoder of any tokenizer family, not only a BERT one. What the adapter takes from the model
+instead of assuming it:
+
+- the **pad token**: the `padding` setting of `tokenizer.json` when it has one, else the first of `[PAD]` (BERT,
+  WordPiece) and `<pad>` (RoBERTa, XLM-RoBERTa, SentencePiece) that the tokenizer knows; a tokenizer with none is refused
+  with the cause `model-unavailable`;
+- the **special tokens of a pair** (`Tokenizer.num_special_tokens_to_add`): 3 for BERT, 4 for XLM-RoBERTa, used in the size
+  limit of a memory (see "The size of a memory");
+- the **inputs**: the engine is fed `input_ids`, `attention_mask` and `token_type_ids` only when the model declares them
+  (`BAAI/bge-reranker-base` takes the first two);
+- the **score**: the first logit of each row of the output, which is the one logit of a single-logit head, as the
+  cross-encoders here have.
+
+`BAAI/bge-reranker-base` (XLM-RoBERTa) is tested on the GPU: it starts, scores a relevant pair far above an irrelevant one
+(see `tests/integration/test_tensorrt_reranker_xlmr.py`), and a memory that the embedder reads whole but its tokenizer counts
+too long is refused with its own count. Its engine is built once in about 15 seconds on an RTX PRO 4000 Blackwell and the
+embedder and this reranker together hold 2.34 GiB of GPU memory in a server process with the default largest batches (the
+weights are 1.1 GiB in fp32; the default pair holds 1.26 GiB), so budget for that when you choose it (see
+[GPU memory](#gpu-memory)).
+
 A pair that does not fit in 512 tokens is shortened on the query side only (the tokenizer's `only_first`
 truncation): the query is cut at its end, and the memory is read whole. The query keeps at least the room reserved by
 `MEMORY_QUERY_RESERVED_TOKENS` (64 tokens) beside a memory at the limit, and more beside a shorter memory. A memory of
-more than 508 tokens, which only exists when it was stored before the size limit (or with another embedder), leaves no room
-for even one query token; such a pair is cut the way it always was, the longer side first, so a search never fails on it.
+more than 508 tokens (more than 507 with a four-token pair), which only exists when it was stored before the size limit (or with
+another embedder), leaves no room for even one query token; such a pair is cut the way it always was, the longer side first, so a search never fails on it.
 
 ## Precision
 
@@ -199,6 +228,7 @@ sequence length stays at 512 tokens.
 |---|---|
 | Embedder alone, in one server process (largest batch 8) | 0.58 GiB |
 | Embedder and reranker (defaults: largest batches 8 and 20, `RERANKING_WORKERS=1`), one CUDA context | 1.26 GiB |
+| Embedder and `BAAI/bge-reranker-base` (largest batches 8 and 20, `RERANKING_WORKERS=1`), one CUDA context | 2.34 GiB |
 | Each further reranker worker (largest batch 20) | 0.56 GiB more |
 | After the adapters are closed | 0.22 GiB (CUDA context) |
 | Before the largest batch was a setting (both 64): embedder alone, the pair, each further reranker worker | 2.18 GiB, 4.09 GiB, 1.79 GiB more |
@@ -396,9 +426,18 @@ EMBEDDING_DIMENSIONS=768
 RERANKING_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2
 ```
 
-Other models are fetched from Hugging Face on first use (or must be placed in their model
-directory by hand), and a different embedding model or width needs `aximem --re-embed`
+Other models are fetched from Hugging Face on first use (at the `main` revision: only the default models are pinned; or
+they must be placed in their model directory by hand), and a different embedding model or width needs `aximem --re-embed`
 ([embedding migration](embedding_migration.md)).
+
+A reranker does not have to be a BERT model: `RERANKING_MODEL=BAAI/bge-reranker-base` (XLM-RoBERTa, 278M parameters,
+MIT) works the same way, because the pad token, the special tokens of a pair and the inputs are read from the model
+(see [The reranker](#the-reranker)). What a reranker needs: `onnx/model.onnx` in fp32 with one logit per pair, and a
+`tokenizer.json` that has a pad token (`[PAD]` or `<pad>`, or a `padding` setting). Changing the reranker needs no
+re-embedding, because it does not touch the stored vectors, but it changes the size limit of a memory when its pair has
+another number of special tokens (444 instead of 445 for `BAAI/bge-reranker-base`), and a memory stored under the old limit
+stays editable, as always. The embedder finds its pad token the same way, but it is still fed `input_ids`, `attention_mask`
+and `token_type_ids` and must be a model whose first token carries the embedding, as the bge models define it.
 
 ### Troubleshooting
 
@@ -421,7 +460,7 @@ defaults or name the repositories you placed.
 | `driver` | The driver does not support CUDA 13 | Install driver R580 or newer, reload the kernel modules |
 | `gpu-error` | CUDA or NVML failed while probing the device (any step, after the device count too) | Check `nvidia-smi` and the kernel log |
 | `tensorrt-missing` | TensorRT or the CUDA Python bindings cannot be imported | Run `uv sync`; see the hint in the message |
-| `model-unavailable` | Model files cannot be fetched, read or recorded, fail their SHA-256 record, or `tokenizer.json` cannot be parsed | Restore network access, or delete the model directory named in the message |
+| `model-unavailable` | Model files cannot be fetched, read or recorded, fail their SHA-256 record, or `tokenizer.json` cannot be parsed or has no pad token (neither `[PAD]` nor `<pad>`, and no `padding` setting) | Restore network access, or delete the model directory named in the message |
 | `build-failed` | TensorRT could not build the engine, or the model holds half-precision or quantised tensors (only fp32 and integer ones are accepted) | Read the TensorRT error in the message |
 | `engine-unusable` | TensorRT built an engine but cannot load it, create an execution context or run it (also when it refuses a cached engine and a new one alike, which keeps the cached one), or the engine cache directory cannot be read or written | Delete the engine cache directory, or point the `*_ENGINE_CACHE_DIR` setting at a writable one; if it repeats, report the TensorRT version and GPU |
 | `dimensions` | The embedder produces vectors of another width than `EMBEDDING_DIMENSIONS` | Set `EMBEDDING_DIMENSIONS` to the width in the message, or choose a model of the configured width |
@@ -447,6 +486,9 @@ an sdist that holds model weights, TensorRT engines, native libraries or any fil
 | TensorRT (`tensorrt-cu13`, `tensorrt-cu13-bindings`, `tensorrt-cu13-libs`) | NVIDIA package index | Proprietary (NVIDIA) | Installed by `uv sync`; an image or wheel of your own that contains them needs NVIDIA's terms |
 | `cuda-python` | Installed by `uv sync` | Apache-2.0 | |
 | tiktoken | PyPI (code); OpenAI's public storage (the `cl100k_base` vocabulary, at first use) | MIT (code) | The vocabulary is fetched at run time and is not in this repository |
+
+`BAAI/bge-reranker-base`, which `RERANKING_MODEL` can name instead, declares MIT on its model card (checked on 2026-12-08); it is not
+fetched unless it is chosen.
 
 The default reranker is the one to look at before commercial use. Its model card says Apache-2.0, but it was trained on
 MS MARCO, and Microsoft's terms for that dataset say it is "intended for non-commercial research purposes only". The

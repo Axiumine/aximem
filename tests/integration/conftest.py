@@ -108,6 +108,15 @@ async def ranked_memory_repository(qdrant_stack, tensorrt_embedder, tensorrt_rer
 
 
 @pytest.fixture
+async def xlmr_ranked_memory_repository(qdrant_stack, tensorrt_embedder, xlmr_reranker, monkeypatch):
+    """The same repository with a reranker of another tokenizer family (XLM-RoBERTa) attached"""
+    from app.config.settings import settings
+
+    monkeypatch.setattr(settings, "RERANKING_ENABLED", True)
+    return qdrant_stack.memory_repository(tensorrt_embedder, xlmr_reranker)
+
+
+@pytest.fixture
 def test_memory_service(memory_repository):
     """Provides a MemoryService over the Qdrant repository"""
     return MemoryService(memory_repository)

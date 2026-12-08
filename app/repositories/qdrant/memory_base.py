@@ -8,7 +8,7 @@ from uuid import UUID
 from app.models.memory_models import Memory
 from app.protocols.embedding_protocol import EmbeddingsAdapter, TokenCounting
 from app.protocols.metrics_protocol import NO_METRICS, Metrics
-from app.repositories.embeddings.reranker_adapter import RerankAdapter
+from app.repositories.embeddings.reranker_adapter import PairWindow, RerankAdapter
 from app.repositories.qdrant.payloads import memory_from_point
 from app.repositories.qdrant.schema import CollectionNames, QdrantSchema
 from app.repositories.qdrant.store import (
@@ -58,6 +58,8 @@ class QdrantMemoryBase:
         self.token_counter: TokenCounting | None = (
             embedding_adapter if isinstance(embedding_adapter, TokenCounting) else None
         )
+        # Likewise the reranker: only a local one has a tokenizer here, and it is not always the embedder's
+        self.pair_window: PairWindow | None = rerank_adapter if isinstance(rerank_adapter, PairWindow) else None
 
     @property
     def memories(self) -> str:

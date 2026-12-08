@@ -28,6 +28,7 @@ from app.repositories.embeddings.tensorrt_model import (
     MANIFEST_FILE,
     MAX_SEQUENCE,
     ONNX_FILE,
+    PAD_TOKENS,
     PINNED_REVISIONS,
     TOKENIZER_FILE,
     ModelFiles,
@@ -530,4 +531,40 @@ def test_a_tokenizer_without_a_pad_token_is_named(tmp_path):
         load_tokenizer(path)
 
     assert raised.value.cause == "model-unavailable"
-    assert str(raised.value) == f"the tokenizer in {path} has no [PAD] token"
+    assert str(raised.value) == f"the tokenizer in {path} has no pad token (none of [PAD], <pad>)"
+
+
+def test_the_pad_tokens_a_tokenizer_may_have_are_the_one_of_bert_and_the_one_of_roberta():
+    assert PAD_TOKENS == ("[PAD]", "<pad>")
+
+
+@pytest.mark.parametrize(("vocabulary", "pad_id"), [
+    ({"[UNK]": 0, "word": 1, "[PAD]": 7}, 7),  # BERT (WordPiece)
+    ({"<unk>": 0, "word": 1, "<pad>": 9}, 9),  # RoBERTa and XLM-RoBERTa (SentencePiece)
+    ({"[UNK]": 0, "<pad>": 4, "[PAD]": 6}, 6),  # a tokenizer that has both: the first name of PAD_TOKENS
+])
+def test_the_pad_id_is_the_one_the_tokenizer_gives_its_pad_token(tmp_path, vocabulary, pad_id):
+    _, found = load_tokenizer(tokenizer_file(tmp_path, vocabulary))
+
+    assert found == pad_id
+
+
+def test_a_padding_setting_of_the_tokenizer_file_names_the_pad_id_before_any_token_name_does(tmp_path):
+    path = tmp_path / TOKENIZER_FILE
+    tokenizer = Tokenizer(WordLevel({"[UNK]": 0, "word": 1, "[PAD]": 7, "<fill>": 5}, unk_token="[UNK]"))
+    tokenizer.enable_padding(pad_id=5, pad_token="<fill>")
+    tokenizer.save(str(path))
+
+    loaded, pad_id = load_tokenizer(path)
+
+    assert pad_id == 5
+    assert loaded.padding is None  # the adapters pad a batch themselves, to its longest member
+
+
+def test_the_pad_id_of_a_padding_setting_is_kept_whatever_the_id_is(tmp_path):
+    path = tmp_path / TOKENIZER_FILE
+    tokenizer = Tokenizer(WordLevel({"[UNK]": 0, "word": 1}, unk_token="[UNK]"))
+    tokenizer.enable_padding(pad_id=0, pad_token="[UNK]")  # id 0 is a pad id like any other, never "no pad token"
+    tokenizer.save(str(path))
+
+    assert load_tokenizer(path)[1] == 0
