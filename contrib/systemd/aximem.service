@@ -1,0 +1,125 @@
+# SPDX-FileCopyrightText: 2026 Giovanni Manzoni
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Example system unit for the Aximem HTTP server. Copy it to /etc/systemd/system/aximem.service after reading
+# docs/systemd.md: that guide creates the user, installs the program and writes /etc/aximem/aximem.env, which this unit needs.
+# Every line is a choice you may change. The comments say why it is there.
+
+[Unit]
+Description=Aximem memory server (MCP and REST over HTTP)
+Documentation=https://github.com/Axiumine/aximem/blob/main/docs/systemd.md
+# The server talks to Qdrant, and the first start may fetch the model files from the network. If Qdrant is a unit on this
+# host, start the server after it: After=network-online.target qdrant.service and Wants=qdrant.service.
+After=network-online.target
+Wants=network-online.target
+# Never stop retrying. The server ends with exit code 1 while the GPU, the driver or Qdrant is not available (it has no CPU
+# path and no fallback), and the default limit of 5 starts in 10 seconds would make systemd give up for good.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+
+# A dedicated unprivileged account, made once with:
+#   useradd --system --user-group --home-dir /var/lib/aximem --shell /usr/sbin/nologin aximem
+User=aximem
+Group=aximem
+# Most systems let every user open /dev/nvidia*. If your udev rules give the devices to a group, name it here:
+#SupplementaryGroups=video
+
+# The program is a uv tool installed outside every home directory (ProtectHome=yes below hides /home from the service).
+# Install it as root with these variables set, and again with --force to upgrade:
+#   UV_TOOL_DIR=/opt/aximem/tool UV_TOOL_BIN_DIR=/opt/aximem/bin UV_PYTHON_INSTALL_DIR=/opt/aximem/python
+#   uv tool install --managed-python --python 3.14 --extra-index-url https://pypi.nvidia.com aximem
+# It stays owned by root, so the service cannot change its own code.
+# The address is 127.0.0.1, where the server accepts AUTH_MODE=none (see "Authentication" below). For a server that other
+# hosts reach, set a credential mode and TLS, then change --host (0.0.0.0 is every interface).
+ExecStart=/opt/aximem/bin/aximem serve --transport http --host 127.0.0.1 --port 8020
+
+# systemd creates /var/lib/aximem, owned by the service user, and keeps it writable for the service (the only place that is).
+# Mode 0700: the models, the engines and the backups are for this account only.
+StateDirectory=aximem
+StateDirectoryMode=0700
+# Without these, the server keeps the models and the engines in ~/.local/share/aximem. They are named here so that
+# everything lives in the state directory, whatever the home directory of the account is.
+Environment=HOME=/var/lib/aximem
+Environment=EMBEDDING_MODEL_DIR=/var/lib/aximem/models/embedder
+Environment=RERANKING_MODEL_DIR=/var/lib/aximem/models/reranker
+Environment=EMBEDDING_ENGINE_CACHE_DIR=/var/lib/aximem/models/tensorrt
+Environment=RERANKING_ENGINE_CACHE_DIR=/var/lib/aximem/models/tensorrt
+Environment=BACKUP_DIR=/var/lib/aximem/backups
+# tiktoken (the token counter) keeps its data in /tmp by default. PrivateTmp below empties /tmp at every start, so each
+# start would download it again, and a host without internet access would refuse to start. tiktoken reads this variable
+# from the process environment only, so it has no effect in a settings file: it is set here and not in aximem.env.
+Environment=TIKTOKEN_CACHE_DIR=/var/lib/aximem/tiktoken
+# A host without internet access also needs the model files in the two model directories and HF_HUB_OFFLINE=1 in aximem.env
+# (docs/gpu-models.md, "Model files and offline hosts").
+
+# Every other setting and every secret is in this file (root:aximem, mode 0640; systemd reads it as root). The variables of
+# this unit and of this file are in the environment of the process, and the environment outranks the settings files the
+# server also reads (/var/lib/aximem/.config/aximem/.env and a .env in the working directory, which is /), so nothing in
+# those files changes what runs. A variable that is set both in this unit and in the file takes the value of the file.
+# No secret is in this unit.
+EnvironmentFile=/etc/aximem/aximem.env
+
+# Authentication. AUTH_MODE has no default and the server refuses to start without it: it is set in aximem.env.
+# "none" gives every caller one local tenant and is accepted only on a loopback bind such as the one above; if a proxy or a
+# port mapping forwards to this port, every caller is that tenant. For a server that is reachable beyond this host use
+# AUTH_MODE=jwt, introspection or static in aximem.env, together with TLS: SERVER_SSL_CERTFILE and SERVER_SSL_KEYFILE (PEM
+# files the service user can read; both or neither), or a TLS-terminating reverse proxy in front of the loopback port.
+# docs/configuration.md, "Authentication Configuration" and "Serve TLS", describe each mode.
+
+# Prometheus metrics, off by default. They are served by a small HTTP server of its own, apart from the port above, and it
+# needs no credential: no series carries a tenant, a project or any text, but it shows the version and how busy the server
+# is. Keep it on loopback, or bind it to a LAN address and let a firewall rule admit the Prometheus host only.
+# docs/configuration.md, "Metrics", lists the series; docs/systemd.md shows a scrape_config.
+#Environment=METRICS_ENABLED=true
+#Environment=METRICS_LISTEN=127.0.0.1:9464
+
+# Restart after a crash and after a refusal to start (exit code 1), and wait before trying again. The first start fetches
+# the models and builds the TensorRT engines and takes longer than the next ones; the server is ready when /health answers.
+Restart=on-failure
+RestartSec=10
+
+# Hardening. These lines were tried together on an NVIDIA GPU: the server started, and a memory was saved and searched.
+NoNewPrivileges=yes
+# Own /tmp and /var/tmp, removed when the service stops.
+PrivateTmp=yes
+# /home, /root and /run/user are empty for the service.
+ProtectHome=yes
+# The whole file system is read-only for the service, except the state directory.
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# The processes of other users are not listed in /proc.
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+# Qdrant, the model hosts and the clients are reached over TCP (IPv4 and IPv6); AF_UNIX is for local helpers such as the journal.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+SystemCallArchitectures=native
+# The server needs no capability: port 8020 is above 1023, and the GPU is reached through device files.
+CapabilityBoundingSet=
+AmbientCapabilities=
+# Files the service creates are readable by its user only.
+UMask=0077
+# Left out on purpose:
+# - PrivateDevices=yes hides /dev/nvidia* and the server then ends with "no NVIDIA GPU is visible to CUDA".
+# - DevicePolicy=closed blocks the GPU unless DeviceAllow= names every device file of the driver (/dev/nvidiactl,
+#   /dev/nvidia-uvm, /dev/nvidia-uvm-tools, /dev/nvidia-modeset, /dev/nvidia0 for each GPU, /dev/nvidia-caps/*), and the set
+#   differs between drivers and hosts.
+# - MemoryDenyWriteExecute=yes refuses memory that is writable and executable at once, which the CUDA runtime can map to run
+#   code it generates. Whether it does depends on the driver and the library versions, and the failure can come at a later
+#   request instead of the start, so it is not set here. Try it on your host and search a memory before you keep it.
+# Optional, for a lower score of "systemd-analyze security aximem.service". It started and answered searches with a driver
+# of the R620 series and CUDA 13.5; check your driver the same way (save and search a memory) before you keep it.
+#SystemCallFilter=@system-service
+#SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

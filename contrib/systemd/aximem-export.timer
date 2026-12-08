@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Giovanni Manzoni
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Starts aximem-export.service every day. Enable it with: systemctl enable --now aximem-export.timer
+# Check the next run with: systemctl list-timers aximem-export.timer
+
+[Unit]
+Description=Daily Aximem export
+
+[Timer]
+# Every day at 03:30, a little later by a random time of up to 15 minutes, so that several hosts do not start together.
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=15min
+# A run that was missed because the host was off starts when the host is next up.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

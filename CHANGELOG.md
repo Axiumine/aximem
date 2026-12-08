@@ -25,6 +25,21 @@ without the mark, with the commit that landed it, in the commit that lands it.
   ninth import contract keeps it in one adapter. `uv.lock` gains `aenum` 3.1.17, `boto3` 1.44.20, `botocore` 1.44.20,
   `jmespath` 1.1.0, `python-dateutil` 2.9.0.post0 and `s3transfer` 0.19.3 and moves no other pin; the AWS client libraries,
   which the SDK's AWS authentication uses, make an install of the package larger.
+- **An example systemd unit and a guide to run the server as a service** ([docs/systemd.md](docs/systemd.md), files in
+  `contrib/systemd/`). `aximem.service` runs `aximem serve --transport http` as a dedicated unprivileged account, with the
+  program installed as a uv tool under `/opt/aximem` (outside every home directory), `StateDirectory=aximem` holding the models,
+  the engines, the token-counter data and the backups (`EMBEDDING_MODEL_DIR`, `RERANKING_MODEL_DIR`,
+  `EMBEDDING_ENGINE_CACHE_DIR`, `RERANKING_ENGINE_CACHE_DIR`, `BACKUP_DIR`, `TIKTOKEN_CACHE_DIR`), and the settings and secrets in
+  `/etc/aximem/aximem.env` (`aximem.env.example` is its template), so no secret is in the unit. The hardening
+  (`NoNewPrivileges`, `PrivateTmp`, `ProtectHome`, `ProtectSystem=strict` and others) was tried with the TensorRT embedder and
+  reranker on an NVIDIA GPU and leaves the device files open: `PrivateDevices` is not set, and the unit says why. It restarts on
+  failure without a start limit, because the server refuses to start while the GPU, the driver or Qdrant is unavailable.
+  `aximem-export.service` and `aximem-export.timer` run `aximem export` every day to `/var/backups/aximem`. The guide covers the
+  install, the first start (the engines are built), upgrades, a changed embedding model (`aximem re-embed` with the service
+  stopped), a Prometheus scrape configuration with the firewall rule that keeps the metrics endpoint private, registering the
+  server in an MCP client, and the failures one meets. The README and the Configuration Guide link to it. These are examples, not
+  an installer, and nothing in `app/` changed.
+
 - **A Prometheus metrics endpoint, off by default** (item 2.9 of the owner's plan, for the Grafana dashboard of item 3.6). With
   `METRICS_ENABLED=true` the server serves its own numbers in the Prometheus text format from a small HTTP server of its own, on
   `METRICS_LISTEN` (`host:port`, `127.0.0.1:9464` by default), apart from the MCP and REST server; `aximem serve` refuses to
