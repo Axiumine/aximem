@@ -127,8 +127,9 @@ newer, Linux); `uv sync` installs CUDA 13 and TensorRT 11.
 Each suite begins with a hard preflight (`tests/gpu_preflight.py`, called from the suite's
 `conftest.py` in `pytest_collection_modifyitems`). It ends the pytest run with exit code 2 and the cause, and
 runs no test, when no NVIDIA GPU is visible, TensorRT or the CUDA bindings cannot be imported, or
-`pytest -n N` asks for more workers than the GPU memory holds (pytest-xdist is not a project dependency; the
-check only applies when you install it yourself). Each pytest process loads its
+`pytest -n N` asks for more workers than the GPU memory holds (pytest-xdist is a dev dependency; the `tests` and `tests-fast`
+gates use it only for the tests that hold neither the GPU nor Qdrant, see
+[Two pytest processes](quality-gates.md#two-pytest-processes)). Each pytest process loads its
 own engines and holds about 1.3 GiB of GPU memory with the default largest batches (the embedder about 0.58 GiB and the
 reranker about 0.69 GiB more, in one CUDA context; about 0.56 GiB more for each extra reranker worker; 4.1 GiB before the
 largest batch was a setting). The preflight still budgets 4.5 GiB per process, the size of the engines before then, which is a safe
@@ -201,7 +202,11 @@ Memories live in Qdrant, so the suites need a real server (version 1.20.0 or new
 `tests/qdrant_support.py` starts it through Docker on a random loopback port with an API key, once per pytest process, and
 removes the container at the end. The preflight pulls the image (`qdrant/qdrant:v1.20.3`) when it is not local; a run that
 cannot start it (no Docker, an unreachable registry) ends with exit code 2 and the cause, it never skips. `AXIMEM_TEST_QDRANT_URL` (with `AXIMEM_TEST_QDRANT_API_KEY`) points the suites at
-a server that already runs instead; the tests then work in collections under a prefix of their own and delete them afterwards.
+a single-node server that already runs instead, such as one you started yourself, which may also hold other collections: the tests then
+work in collections under a prefix of their own (`tests/qdrant_guard.py` refuses any other and removes the leftovers of killed runs) and
+delete them afterwards. The quality gates read the two settings from the environment or the git-ignored `.env`, use both or neither
+and fail when only one is set (see
+[Qdrant requirement](quality-gates.md#pipeline)).
 
 Tests share the node's collections and stay apart by tenant: the `qdrant_env` fixture gives every test a tenant namespace of
 its own, so the same tenant name ("alice", `DEFAULT_TENANT`) is a different tenant in every test. A test that needs collections
@@ -273,7 +278,7 @@ uv run pytest tests/cluster -m cluster
 ```
 
 The fixtures start the three containers and a network, wait for the cluster to form, and remove everything at the end. The
-`e2e-qdrant` gate runs this suite and appends its coverage, so the `coverage` gate cannot pass on a machine without Docker if
+`e2e-qdrant` gate runs this suite and writes its coverage to a data file of its own that `coverage` combines with the one of `tests`, so the `coverage` gate cannot pass on a machine without Docker if
 code only the cluster run reaches is left untested.
 
 #### Backup and recovery tests

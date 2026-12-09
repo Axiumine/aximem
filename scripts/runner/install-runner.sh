@@ -29,7 +29,7 @@ umask 022
 #   --reregister           register again although the runner is registered (replaces it at GitHub)
 #   --repo OWNER/REPO      default Axiumine/aximem
 #   --runner-name NAME     default pcgio-gpu
-#   --label LABEL          the one label added to the default ones (self-hosted, Linux, X64); default pcgio-gpu
+#   --label LABEL          the one label added to the default ones (self-hosted, Linux, X64); default gpu
 #   --state-dir DIR        default /var/lib/aximem-ci (the runner, its work directory and the caches: about 25 GiB)
 #   --memory-max SIZE      MemoryMax of the unit, default 24G (this PC has 59 GiB and the live services come first)
 #   --qdrant-ip IP         default: what the host of the Qdrant URL resolves to
@@ -55,7 +55,7 @@ DRY_RUN=0
 ROOT=""
 REPO="Axiumine/aximem"
 RUNNER_NAME="pcgio-gpu"
-LABEL="pcgio-gpu"
+LABEL="gpu"
 STATE_DIR="/var/lib/aximem-ci"
 MEMORY_MAX="24G"
 QDRANT_ENV_FILE=""

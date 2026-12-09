@@ -24,7 +24,7 @@ WORKFLOWS_DIR = ROOT / ".github" / "workflows"
 WORKFLOWS = sorted(WORKFLOWS_DIR.glob("*.yml"))
 GPU_WORKFLOW = WORKFLOWS_DIR / "gpu-ci.yml"
 
-LABELS = ["self-hosted", "linux", "pcgio-gpu"]
+LABELS = ["self-hosted", "linux", "gpu"]
 BRANCHES = ["dev", "staging", "main"]
 # The check names that a ruleset requires (docs/ci-runner.md, "Required checks"): a job renamed here breaks the ruleset.
 JOB_NAMES = {"gpu-gates": "gpu gates (tests, coverage, memory)", "gpu-mutation": "gpu mutation (changed modules)"}
@@ -95,7 +95,7 @@ def test_the_runner_is_registered_with_the_label_that_the_workflow_asks_for():
     installer = (ROOT / "scripts" / "runner" / "install-runner.sh").read_text(encoding="utf-8")
 
     assert f'LABEL="{LABELS[-1]}"' in installer
-    assert f'RUNNER_NAME="{LABELS[-1]}"' in installer
+    assert 'RUNNER_NAME="pcgio-gpu"' in installer  # the name of the runner, which is not a label
 
 
 def test_it_runs_on_a_push_to_dev_staging_and_main_and_on_pull_requests_into_them_and_on_nothing_else():

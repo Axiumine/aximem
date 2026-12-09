@@ -128,7 +128,7 @@ def test_the_registration_token_file_is_consumed_and_the_token_is_nowhere_afterw
     assert not token_file.exists()
     assert TOKEN not in result.stdout + result.stderr
     assert [name for name in _files(root) if TOKEN in (root / name).read_text(errors="ignore")] == []
-    assert "would register the runner pcgio-gpu with the labels self-hosted,Linux,X64,pcgio-gpu" in result.stdout
+    assert "would register the runner pcgio-gpu with the labels self-hosted,Linux,X64,gpu" in result.stdout
 
 
 def test_a_dry_run_changes_nothing_and_keeps_the_token_file(tmp_path, release, qdrant_env):

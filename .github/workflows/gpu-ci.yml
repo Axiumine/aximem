@@ -44,7 +44,7 @@ jobs:
       && (github.event.action != 'labeled' || github.event.label.name == 'run-gpu')
       && (github.event.pull_request.user.login != 'dependabot[bot]'
       || contains(github.event.pull_request.labels.*.name, 'run-gpu')))
-    runs-on: [self-hosted, linux, pcgio-gpu]
+    runs-on: [self-hosted, linux, gpu]
     timeout-minutes: 240
 
     steps:
@@ -87,7 +87,7 @@ jobs:
       && (github.event.action != 'labeled' || github.event.label.name == 'run-gpu')
       && (github.event.pull_request.user.login != 'dependabot[bot]'
       || contains(github.event.pull_request.labels.*.name, 'run-gpu')))
-    runs-on: [self-hosted, linux, pcgio-gpu]
+    runs-on: [self-hosted, linux, gpu]
     timeout-minutes: 300
 
     steps:

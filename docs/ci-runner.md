@@ -12,7 +12,7 @@ public and the PC has the maintainer's LAN around it, so most of this page is ab
 | | |
 |---|---|
 | Decision | The maintainer, December 2026: the GPU PC runs the GPU checks, and the checks must be able to reach the Qdrant cluster. The old rule "never add a self-hosted runner" is replaced by the narrower rule below |
-| Runner | `actions/runner` 2.338.2, registered to `Axiumine/aximem` (repository level, so it can serve no other repository), name `pcgio-gpu`, labels `self-hosted, Linux, X64, pcgio-gpu` |
+| Runner | `actions/runner` 2.338.2, registered to `Axiumine/aximem` (repository level, so it can serve no other repository), name `pcgio-gpu`, labels `self-hosted, Linux, X64, gpu` |
 | Workflow | `.github/workflows/gpu-ci.yml`, the only workflow that runs on it. Checks: `gpu gates (tests, coverage, memory)` and `gpu mutation (changed modules)` |
 | Installed by | `scripts/runner/install-runner.sh`, run once by the maintainer as root ([Installing](#installing)) |
 | Turned off by | `sudo systemctl disable --now aximem-ci-runner` ([Runbook](#runbook)) |
@@ -22,7 +22,7 @@ public and the PC has the maintainer's LAN around it, so most of this page is ab
 
 `AGENTS.md` used to say: never add a self-hosted runner, a schedule, or a GPU or Docker job to `.github/workflows`. It now says:
 
-* exactly **one** workflow runs on a self-hosted runner, `gpu-ci.yml`, with the fixed labels `[self-hosted, linux, pcgio-gpu]`;
+* exactly **one** workflow runs on a self-hosted runner, `gpu-ci.yml`, with the fixed labels `[self-hosted, linux, gpu]`;
 * it runs only on a push to `dev`, `staging` or `main` and on a pull request from a branch **of this repository**; a Dependabot
   pull request runs only after the maintainer has put the label `run-gpu` on it;
 * it has a read-only token and no secret, no `pull_request_target`, no `workflow_run`, no schedule, no container and no Docker;
@@ -284,7 +284,7 @@ What it does, in order:
 4. Downloads the pinned runner release, checks its SHA-256 and unpacks it; writes the manifest that `job-started.sh` uses.
 5. Installs the helper scripts (root-owned, not writable by the runner), `net.conf` and `runner.env`.
 6. Writes the four units (`aximem-ci-guard`, `-runner`, `-register`, `-check`), runs `systemd-analyze verify` on them, enables the
-   guard, registers the runner (`--disableupdate`, labels `pcgio-gpu`), enables the runner, and runs `check-runner.sh`.
+   guard, registers the runner (`--disableupdate`, label `gpu`), enables the runner, and runs `check-runner.sh`.
 
 Every file it replaces is copied first to `/var/backups/aximem-ci/<run>/files/...`, with a manifest. It is safe to run again: a
 file that did not change is left alone (`unchanged`), a second run with a new token and `--reregister` replaces the registration.

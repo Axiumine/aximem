@@ -153,7 +153,7 @@ without a GPU are another `EMBEDDING_PROVIDER` and `RERANKING_PROVIDER=HTTP` or 
 Details: [GPU models](docs/gpu-models.md).
 
 ```bash
-git clone https://github.com/Axiumine/aximem.git
+git clone -b main https://github.com/Axiumine/aximem.git
 cd aximem
 
 # Install dependencies with uv (downloads about 4 GB of TensorRT and CUDA libraries)
@@ -193,10 +193,10 @@ Aximem is installed from a checkout, a Git URL or a built wheel, and from PyPI o
 | PyPI, with uv | `uv tool install --extra-index-url https://pypi.nvidia.com aximem` |
 | PyPI, with pip | `pip install --extra-index-url https://pypi.nvidia.com aximem` |
 | a checkout | `uv tool install .` (uv reads the index from `pyproject.toml`) |
-| a Git URL, with uv | `uv tool install "git+https://github.com/Axiumine/aximem"` (the same) |
+| a Git URL, with uv | `uv tool install "git+https://github.com/Axiumine/aximem@main"` (the same) |
 | a built wheel (`uv build`), with uv | `uv tool install --extra-index-url https://pypi.nvidia.com dist/aximem-*.whl` |
 | a built wheel, with pip | `pip install --extra-index-url https://pypi.nvidia.com dist/aximem-*.whl` |
-| a Git URL, with pip | `pip install --extra-index-url https://pypi.nvidia.com "git+https://github.com/Axiumine/aximem"` |
+| a Git URL, with pip | `pip install --extra-index-url https://pypi.nvidia.com "git+https://github.com/Axiumine/aximem@main"` |
 
 The environment needs Python 3.14. The first `aximem` release will be a release candidate; while PyPI holds no stable release of `aximem`, uv and pip pick it without `--pre`. Without the flag the two placeholders still install, but only while `pypi.nvidia.com` is reachable during the install.
 
@@ -208,7 +208,7 @@ Aximem runs directly on the host; there are no container images or compose files
 - a Qdrant server of version 1.20.0 or newer (the tests run 1.20.3). The server checks the version of every node at start and refuses an older one
 
 ```bash
-git clone https://github.com/Axiumine/aximem.git
+git clone -b main https://github.com/Axiumine/aximem.git
 cd aximem
 uv sync --locked
 

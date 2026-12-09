@@ -375,6 +375,22 @@ def test_the_codeql_workflow_analyzes_languages_and_uploads_with_the_write_permi
     assert job["strategy"]["matrix"]["language"]
 
 
+def test_codeql_runs_for_every_branch_that_requires_it_and_for_every_pull_request():
+    """Its two checks are required on dev, staging and main: a workflow limited to main leaves a pull request into dev waiting."""
+    triggers = _load(WORKFLOWS_DIR / "codeql.yml")["triggers"]
+
+    assert triggers["push"]["branches"] == ["dev", "staging", "main"]
+    assert "branches" not in (triggers["pull_request"] or {})
+
+
+def test_scorecard_runs_on_a_push_to_main_or_dev_and_its_job_only_on_the_default_branch():
+    """Scorecard fails on any ref but the default branch, and dev becomes the default: the guard keeps the other push quiet."""
+    document = _scorecard()
+
+    assert document["triggers"]["push"]["branches"] == ["main", "dev"]
+    assert "github.event.repository.default_branch == github.ref_name" in document["jobs"]["analysis"]["if"]
+
+
 PINNED_ACTION = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
 
 

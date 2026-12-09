@@ -98,12 +98,20 @@ One workflow is the exception, and only this one: `.github/workflows/gpu-ci.yml`
 `coverage`, `memray`, `mutation`) on the **self-hosted runner** of the owner's GPU machine, and reports the checks
 `gpu gates (tests, coverage, memory)` and `gpu mutation (changed modules)` ([docs/ci-runner.md](docs/ci-runner.md)). The runner is a
 PC with the owner's LAN around it and the repository is public, so the rule is narrow and a test holds each part of it:
-exactly one self-hosted workflow, the labels `[self-hosted, linux, pcgio-gpu]`, only a push to `dev`, `staging` or `main` and a
+exactly one self-hosted workflow, the labels `[self-hosted, linux, gpu]`, only a push to `dev`, `staging` or `main` and a
 pull request whose head is a branch **of this repository** (a Dependabot one only with the label `run-gpu`), a read-only token
 and no secret, actions pinned by commit, no Docker or container. Never add a second self-hosted workflow or label, a schedule,
 `pull_request_target`, `workflow_run`, a GPU or Docker job to a hosted workflow, or a condition that lets a fork or an unlabelled
 dependency update reach the runner (`tests/architecture/test_workflows.py` and `tests/architecture/test_gpu_ci_workflow.py` fail on
 it). Never put the Qdrant key in a workflow or a repository secret: it lives in a root-owned file of the runner.
+
+## Branches
+- Start every branch from `dev`, and open every PR into `dev`.
+- `staging` and `main` change only through the promotion PRs `dev -> staging` and `staging -> main`, opened when the
+  owner says so. No agent promotes on its own.
+- Never open a feature PR into `staging` or `main`.
+- The live server runs `main`; `staging` is tested on its own instance before it is promoted.
+- Releases are tagged on `main` only ([docs/release.md](docs/release.md)).
 
 ## Changelog
 Every commit that changes behaviour updates [CHANGELOG.md](CHANGELOG.md) and

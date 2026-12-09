@@ -104,10 +104,17 @@ def embedder_identity(dimensions: int) -> dict[str, Any]:
     return identity
 
 
+# The order in which a refusal names what produced the vectors: the order ``embedder_identity`` writes it in. A server hands the
+# record back in an order of its own (a single node keeps the order of the keys, a cluster does not), so the message is built
+# in this order and not in the one that comes back; a key that is not named here follows, sorted
+IDENTITY_ORDER = ("provider", "model", "dimensions", "precision", "gateway")
+
+
 def _describe_identity(identity: Any) -> str:
     if not isinstance(identity, dict):
         return "an unreadable record"
-    return ", ".join(f"{key} {value}" for key, value in identity.items())
+    keys = sorted(identity, key=lambda key: (IDENTITY_ORDER.index(key) if key in IDENTITY_ORDER else len(IDENTITY_ORDER), str(key)))
+    return ", ".join(f"{key} {identity[key]}" for key in keys)
 
 
 class Written(StrEnum):

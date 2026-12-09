@@ -24,6 +24,7 @@ from app.models.memory_models import (
 )
 from app.repositories.embeddings.embedding_adapter import _EmbeddingsCreateKwargs
 from app.routes.cli.remote_executor import RemoteExecutor
+from scripts.quality import registry
 from test_harness.report import ReportIssue, ReportStep, WalkthroughReport
 
 # --- pydantic-settings fields, populated from the environment / .env files ------------
@@ -68,3 +69,8 @@ _EmbeddingsCreateKwargs.dimensions
 # cache hit/miss counts and which bearer token the CLI selected. vulture does not scan tests/.
 TokenCache.stats
 RemoteExecutor._token
+
+# --- the quality gates (scripts/quality) ---------------------------------------------------------------------------------
+# GPU_PROCESSES is read by tests/integration/test_pre_push_pipeline.py, which checks that the gates of one group, which run at
+# the same time, hold no more engine pairs than the preflight's GPU budget allows.
+registry.GPU_PROCESSES
