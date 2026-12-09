@@ -15,7 +15,12 @@ from qdrant_client import models as qm
 from app.config.settings import settings
 from app.exceptions import QdrantStartupError
 from app.repositories.qdrant.client import NodePool
-from app.repositories.qdrant.schema import QdrantSchema, lexical_index, memory_indexes
+from app.repositories.qdrant.schema import (
+    QdrantSchema,
+    _lexical_index_problem,
+    lexical_index,
+    memory_indexes,
+)
 from tests.memory_search_support import a_memory
 
 
@@ -152,6 +157,23 @@ async def test_a_start_refuses_a_text_index_that_the_keyword_leg_cannot_use_and_
         f"Qdrant collection {generation}: the full-text index of content {message}. Drop that payload index "
         "(DELETE /collections/<name>/index/<field>) and restart: it is created again with the right parameters"
     )
+
+
+@pytest.mark.parametrize(
+    ("found", "wanted", "message"),
+    [
+        (None, qm.TokenizerType.WORD, "uses the default tokenizer but word is required"),
+        (qm.TokenizerType.WORD, None, "uses the word tokenizer but default is required"),
+    ],
+    ids=["an index made with no tokenizer", "a specification that names no tokenizer"],
+)
+def test_a_side_with_no_tokenizer_is_named_the_default_one(found, wanted, message):
+    scoring = qm.TextScoringParams(type=qm.TextScoringType.BM25)
+    existing = qm.PayloadIndexInfo(
+        data_type=qm.PayloadSchemaType.TEXT, points=0, params=a_text_index(tokenizer=found, scoring=scoring),
+    )
+
+    assert _lexical_index_problem(existing, a_text_index(tokenizer=wanted, scoring=scoring)) == message
 
 
 async def test_a_start_refuses_an_index_of_another_type_on_a_field_of_the_keyword_leg(schema, pool):
