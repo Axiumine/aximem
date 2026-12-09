@@ -294,6 +294,46 @@ The preconditions it refuses on (so the maintainer is not surprised): a missing 
 restricted by AppArmor, a resolver on loopback, a Qdrant URL that is not `https` or does not resolve, less than 40 GiB free, a
 state directory under `/home`, `/media` or `/mnt` (the unit hides them), a bad checksum.
 
+## Required checks
+
+Prepared, not applied yet. Once the runner has made its first green run, the two checks become required on `staging` and `main` and stay out of `dev`, so
+that an offline runner cannot freeze every pull request (a required check that never reports leaves a pull request pending
+forever). Rulesets of the repository, read 2026-12-09: `dev branch` 29096231, `staging branch` 29096230, `main branch` 29096228.
+Each has the required checks `lint (py3.14)`, `static (3.14)`, `trivy`, `smoke-test`, `analyze (python)`, `analyze (actions)`. The
+change adds two contexts to the two rulesets and nothing else:
+
+```bash
+for id in 29096230 29096228; do   # staging, main
+  gh api "repos/Axiumine/aximem/rulesets/$id" \
+    | jq '{name, target, enforcement, conditions, bypass_actors,
+           rules: (.rules | map({type} + (if .parameters then {parameters: .parameters} else {} end)
+                 | if .type == "required_status_checks"
+                   then .parameters.required_status_checks += [{"context": "gpu gates (tests, coverage, memory)"},
+                                                              {"context": "gpu mutation (changed modules)"}]
+                   else . end))}' \
+    | gh api -X PUT "repos/Axiumine/aximem/rulesets/$id" --input -
+done
+```
+
+The `jq` part was run against the live ruleset without the `PUT`: it yields the eight contexts above and keeps the five rules.
+To take them out again (for example while the runner is offline), the same loop with the two contexts filtered out:
+
+```bash
+for id in 29096230 29096228; do
+  gh api "repos/Axiumine/aximem/rulesets/$id" \
+    | jq '{name, target, enforcement, conditions, bypass_actors,
+           rules: (.rules | map({type} + (if .parameters then {parameters: .parameters} else {} end)
+                 | if .type == "required_status_checks"
+                   then .parameters.required_status_checks |= map(select(.context | startswith("gpu ") | not))
+                   else . end))}' \
+    | gh api -X PUT "repos/Axiumine/aximem/rulesets/$id" --input -
+done
+```
+
+With `strict_required_status_checks_policy: true` (as set), a promotion pull request must be up to date with its base before it
+merges, so the GPU run is of the code that will be merged. The check names are held by `test_gpu_ci_workflow.py`: renaming a job
+fails the test, because it would silently unrequire the check.
+
 ## Runbook
 
 **Turn it off, now.** One command, and nothing else of the PC changes:
