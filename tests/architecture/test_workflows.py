@@ -1,12 +1,15 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""The CI workflows run on hosted runners only, and only the checks that need neither a GPU nor Docker.
+"""The CI workflows run on hosted runners and only check what needs neither a GPU nor Docker, with one exception.
 
-The suites that run the real TensorRT models and a real Qdrant (tests, end-to-end, cluster, coverage, memory budgets,
-Qodana, mutation) run on the developer machine in the pre-push Git hook; ``tests/integration/test_quality_runner.py``
-and ``tests/integration/test_pre_push_hook.py`` prove that side. These tests keep the GPU and Docker work from coming
-back into a workflow.
+The exception is ``gpu-ci.yml``, the one workflow that runs on the self-hosted runner of the GPU machine (docs/ci-runner.md):
+the suites that run the real TensorRT models and a real Qdrant (tests, end-to-end, coverage, memory budgets, mutation). Its own
+rules (labels, triggers, guards, permissions, concurrency, the gates it may call) are in ``test_gpu_ci_workflow.py``. Every
+other workflow is held here: hosted runners, no GPU, no Docker, no container. The rule that these tests used to state, "no
+self-hosted runner anywhere", is now "exactly one, and this one", so a second self-hosted workflow, a schedule or a
+``pull_request_target`` still fails. The suites also run on the developer machine in the pre-push Git hook;
+``tests/integration/test_quality_runner.py`` and ``tests/integration/test_pre_push_hook.py`` prove that side.
 """
 
 import re
@@ -21,6 +24,9 @@ from scripts.quality import registry, security
 
 WORKFLOWS_DIR = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 WORKFLOWS = sorted(WORKFLOWS_DIR.glob("*.yml"))
+# The one workflow that runs on the self-hosted runner. Everything below that says "hosted" leaves it out.
+SELF_HOSTED_WORKFLOW = "gpu-ci.yml"
+HOSTED = [path for path in WORKFLOWS if path.name != SELF_HOSTED_WORKFLOW]
 GATE_COMMAND = re.compile(r"scripts\.quality\s+gate\s+([\w-]+)")
 # What a workflow may ask `scripts.quality` for: the gates that run on any Linux machine, none of them on a GPU or Docker.
 HOSTED_GATES = {
@@ -49,12 +55,12 @@ def _load(path):
     return document
 
 
-def _jobs():
-    return [(path.name, name, job) for path in WORKFLOWS for name, job in _load(path)["jobs"].items()]
+def _jobs(paths=WORKFLOWS):
+    return [(path.name, name, job) for path in paths for name, job in _load(path)["jobs"].items()]
 
 
-def _steps():
-    return [(workflow, name, step) for workflow, name, job in _jobs() for step in job.get("steps", [])]
+def _steps(paths=WORKFLOWS):
+    return [(workflow, name, step) for workflow, name, job in _jobs(paths) for step in job.get("steps", [])]
 
 
 def _runs_on_a_branch_or_a_pull_request(path):
@@ -63,24 +69,24 @@ def _runs_on_a_branch_or_a_pull_request(path):
 
 
 # The workflows that check the code of a branch or of a pull request; release.yml runs on a release tag only.
-CHECKED = [path for path in WORKFLOWS if _runs_on_a_branch_or_a_pull_request(path)]
+CHECKED = [path for path in HOSTED if _runs_on_a_branch_or_a_pull_request(path)]
 # A job of a reusable workflow (`uses`) has no runner and no steps of its own.
-RUNNING = [(workflow, name, job) for workflow, name, job in _jobs() if "uses" not in job]
+RUNNING = [(workflow, name, job) for workflow, name, job in _jobs(HOSTED) if "uses" not in job]
 JOB_IDS = [f"{workflow}:{name}" for workflow, name, _ in _jobs()]
 RUNNING_IDS = [f"{workflow}:{name}" for workflow, name, _ in RUNNING]
-STEP_IDS = [f"{workflow}:{name}:{number}" for number, (workflow, name, _) in enumerate(_steps())]
-INSTALLS = [(workflow, name, step) for workflow, name, step in _steps() if "uv sync" in step.get("run", "")]
+STEP_IDS = [f"{workflow}:{name}:{number}" for number, (workflow, name, _) in enumerate(_steps(HOSTED))]
+INSTALLS = [(workflow, name, step) for workflow, name, step in _steps(HOSTED) if "uv sync" in step.get("run", "")]
 INSTALL_IDS = [f"{workflow}:{name}" for workflow, name, _ in INSTALLS]
 
 
 def _gates_named():
-    return {gate for _, _, step in _steps() for gate in GATE_COMMAND.findall(step.get("run", ""))}
+    return {gate for _, _, step in _steps(HOSTED) for gate in GATE_COMMAND.findall(step.get("run", ""))}
 
 
-def test_the_workflows_and_their_jobs_are_the_hosted_ones():
-    assert {path.name for path in WORKFLOWS} == set(JOBS_OF)
+def test_the_workflows_and_their_jobs_are_the_hosted_ones_and_the_one_self_hosted_workflow():
+    assert {path.name for path in WORKFLOWS} == set(JOBS_OF) | {SELF_HOSTED_WORKFLOW}
     assert {path.name for path in CHECKED} == {"ci.yml", "quality.yml", "scorecard.yml", "codeql.yml"}
-    for path in WORKFLOWS:
+    for path in HOSTED:
         assert set(_load(path)["jobs"]) == JOBS_OF[path.name], path.name
 
 
@@ -114,8 +120,8 @@ def test_no_workflow_is_scheduled(workflow):
     assert "schedule" not in _load(workflow)["triggers"]
 
 
-@pytest.mark.parametrize(("workflow", "name", "step"), _steps(), ids=STEP_IDS)
-def test_no_step_needs_a_gpu_or_docker(workflow, name, step):
+@pytest.mark.parametrize(("workflow", "name", "step"), _steps(HOSTED), ids=STEP_IDS)
+def test_no_step_of_a_hosted_workflow_needs_a_gpu_or_docker(workflow, name, step):
     text = f"{step.get('name', '')} {step.get('uses', '')} {step.get('run', '')}"
 
     assert not GPU_OR_DOCKER_WORDS.search(text), f"{workflow} job {name}: {text.strip()!r} needs a GPU or Docker"

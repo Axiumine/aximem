@@ -1,0 +1,4 @@
+# Labels of the self-hosted runner of gpu-ci.yml (docs/ci-runner.md), so that actionlint knows the one that is not a GitHub label.
+self-hosted-runner:
+  labels:
+    - pcgio-gpu

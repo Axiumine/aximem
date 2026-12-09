@@ -15,6 +15,24 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **A self-hosted GitHub Actions runner on the GPU machine, locked down, and the one workflow that uses it**
+  ([docs/ci-runner.md](docs/ci-runner.md)). `.github/workflows/gpu-ci.yml` runs the `tests`, `coverage`, `memray` and `mutation`
+  gates (the real TensorRT models and the LAN Qdrant cluster, which hosted runners cannot reach) on pushes to `dev`, `staging` and
+  `main` and on pull requests from branches of this repository, and reports the checks `gpu gates (tests, coverage, memory)` and
+  `gpu mutation (changed modules)`; a Dependabot pull request runs only after the label `run-gpu`, a fork never. The runner is a
+  dedicated unprivileged user (`aximem-ci`: no login, no sudo, no group) in a hardened systemd unit (`ProtectSystem=strict`,
+  `ProtectHome`, `InaccessiblePaths` for `/media`, `/mnt` and the backups, a closed device policy with the GPU only, memory and
+  task limits, `NoNewPrivileges`, no capability), started under `pasta` in a network namespace of its own: a job reaches GitHub,
+  the package indexes, the Qdrant address on its port and the resolver on port 53, and nothing else of the LAN or of the PC (an nft
+  table keyed on the runner's uid, `scripts/runner/guard.sh`, and `IPAddressDeny` in the unit as a second layer; the live services
+  on loopback are not in the namespace at all). The Qdrant key is in a root-owned `0640` file of the runner, not a GitHub
+  secret. `scripts/runner/install-runner.sh` (`install`, `rollback`, `status`, `--dry-run`, a backup of every file it replaces) is
+  run once by the maintainer as root; it pins the runner release by version and SHA-256, never puts the registration token on a
+  command line or a disk, and ends with `scripts/runner/check-runner.sh`, the proof of what the runner can and cannot reach.
+  `scripts/runner/selftest-network.sh` proves the network rules without root in a model of the LAN, with the real `nft` and `pasta`;
+  `scripts/runner/preflight.py` makes a job wait for free GPU memory and check the Qdrant node before it installs anything. The
+  node-control cluster tests (they need Docker) and Qodana stay in the manual promotion stage. The runner is not installed yet.
+
 - **An example systemd unit and a guide to run the server as a service** ([docs/systemd.md](docs/systemd.md), files in
   `contrib/systemd/`). `aximem.service` runs `aximem serve --transport http` as a dedicated unprivileged account, with the
   program installed as a uv tool under `/opt/aximem` (outside every home directory), `StateDirectory=aximem` holding the models,
@@ -159,6 +177,15 @@ without the mark, with the commit that landed it, in the commit that lands it.
     embedder's tokens whatever the reranker's tokenizer is).
 
 ### Changed
+
+- **The rule "no self-hosted runner" is now "exactly one, and this one".** `AGENTS.md`, `CONTRIBUTING.md`, `README.md`,
+  `docs/quality-gates.md` and `docs/contributors.md` said that hosted CI is the only CI and that a self-hosted runner, a GPU job or
+  a Docker job in `.github/workflows` is forbidden. They now say that `gpu-ci.yml` is the one self-hosted workflow, with fixed
+  labels, only the events that need write access to this repository, a read-only token and no secret, and that anything wider is
+  still forbidden. `tests/architecture/test_workflows.py` keeps every hosted rule for the hosted workflows and
+  `tests/architecture/test_gpu_ci_workflow.py` holds the self-hosted one (labels, triggers, the `if` guard of every job, permissions,
+  concurrency, pinned actions, no Docker, no schedule, no `pull_request_target`, the gates it may call, the check names);
+  `tests/architecture/test_mutation_sandbox.py` now says that mutation testing is a job of `gpu-ci.yml` and of no hosted workflow.
 
 - **The size check of a memory counts what the local reranker really reads.** It counted both views of a memory (the embedding text
   and the reranker's labelled text) with the embedder's tokenizer only, against 445 (512 - 64 - 3 special tokens), which holds
