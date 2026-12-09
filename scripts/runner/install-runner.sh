@@ -171,6 +171,7 @@ ensure_backup_dir() {
 
 record() {
     if [ "$DRY_RUN" -eq 0 ]; then
+        ensure_backup_dir
         printf '%s\n' "$*" >>"$(manifest_file)"
     fi
 }

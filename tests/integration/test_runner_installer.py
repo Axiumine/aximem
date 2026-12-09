@@ -232,6 +232,26 @@ def test_a_resolver_on_loopback_is_refused_because_the_namespace_cannot_reach_it
     assert "DNS_IP=192.168.77.230" in (tmp_path / "root/etc/aximem-ci/net.conf").read_text()
 
 
+def test_the_first_record_of_a_run_finds_its_manifest_even_before_any_file_is_written(tmp_path):
+    """Creating the group and the user comes before the first file. On the real system the manifest did not exist yet and the
+    run stopped right after ``groupadd`` (the first real install found it; the scratch root skips the account)."""
+    functions = subprocess.run(  # nosec B603  # noqa: S603
+        ["/usr/bin/sed", "-n", "/^manifest_file()/p;/^ensure_backup_dir()/,/^}/p;/^record()/,/^}/p", str(INSTALLER)],
+        capture_output=True, text=True, check=True, timeout=30,
+    ).stdout
+    script = (
+        'set -eu\np() { printf "%s" "$1"; }\n'
+        f"BACKUP_ROOT={tmp_path}/backups\nRUN_STAMP=20261209T000000\nBACKUP_DIR=''\nDRY_RUN=0\n{functions}\n"
+        'record "group aximem-ci"\nrecord "user aximem-ci"\n'
+    )
+
+    result = subprocess.run([BASH, "-c", script], capture_output=True, text=True, check=False, timeout=30)  # nosec B603  # noqa: S603
+
+    assert result.returncode == 0, result.stderr
+    manifest = (tmp_path / "backups" / "manifest").read_text().splitlines()
+    assert manifest == ["run 20261209T000000", "group aximem-ci", "user aximem-ci"]
+
+
 def _hook(name, state, environment=None):
     return subprocess.run(  # nosec B603  # noqa: S603
         [BASH, str(RUNNER / name)], capture_output=True, text=True, check=False,
