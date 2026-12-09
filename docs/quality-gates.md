@@ -101,8 +101,8 @@ and about 1.3 GiB of free GPU memory per pytest process with the default largest
 same again for the standalone test's server process; 4.1 GiB before the largest batch of each engine was a setting, see
 [GPU models](gpu-models.md#gpu-memory)); a process that also runs the tests of the XLM-RoBERTa reranker (`BAAI/bge-reranker-base`, built by the `xlmr_reranker` fixture the first time a test asks for it) holds about 1.8 GiB more, 3 GiB in all, which is inside the budget of the preflight (the first such run also fetches the 1.1 GB model into the model cache, as the default models are fetched). The embedder and reranker tests run the real TensorRT engines;
 there is no CPU path, no stub and no skip. Each of these suites starts with a preflight that ends the pytest
-run with exit code 2 and the cause when no GPU is visible, TensorRT cannot be imported, or `-n` (pytest-xdist, if
-installed) asks for more pytest workers than the GPU memory holds.
+run with exit code 2 and the cause when no GPU is visible, TensorRT cannot be imported, or `-n` (pytest-xdist) asks
+for more pytest workers than the GPU memory holds.
 
 **Qdrant requirement.** The integration and end-to-end suites run on a real Qdrant node and the cluster suite on three
 nodes, all started through Docker from `qdrant/qdrant:v1.20.3` (`tests/qdrant_support.py` does the starting and removes
@@ -339,8 +339,8 @@ wheel or the sdist.
 | `wheel` | the built wheel installs on the locked dependencies, starts and resolves, see [The wheel gate](#the-wheel-gate) | `scripts/quality/wheel.py` |
 | `sbom` | the SBOM that `release.yml` signs can be made from `uv.lock` and is valid: `scripts/release/sbom.py` makes it with the `uv` of the machine (`uv export --frozen --format cyclonedx1.5`, offline) and checks CycloneDX 1.5, one component with a name, a version and a purl for each package the lock reaches from the wheel's dependencies and none for the `dev` group, the root component Aximem with the version, and a graph whose every reference exists; two runs must give the same bytes. The version is the static one of `pyproject.toml`, else the rehearsal version `0.0.0`. Fails (never skips) without `uv`. In `pre-push` only: it needs no GPU and no Docker, but guards the release, which no push reaches, so it is not in the `ci` stage that hosted CI runs by name. See [Releasing Aximem](release.md#the-sbom) | `scripts/quality/sbom.py`, `scripts/release/sbom.py` |
 | `snapshots` | syrupy snapshot tests (`-m snapshot`): CLI argument tree, settings defaults, Qdrant collection layout and payload types, MCP meta-tool signatures and tool catalogue, HTTP route table | `tests/integration/test_snapshots.py`, `tests/e2e/test_snapshots_e2e.py` |
-| `tests-fast` | `tests/integration`, stopping at the first failure (the architecture tests are the `architecture` gate); every warning is an error (`filterwarnings = error`, see [Warnings](#warnings)) | `pytest.ini` |
-| `tests` | architecture + integration + end-to-end on one Qdrant node with branch coverage, written to `.coverage-data/tests/.coverage` (erases that file's earlier data first); every warning is an error, as in `tests-fast` | `[tool.coverage.*]`, `pytest.ini` |
+| `tests-fast` | `tests/integration` in [two pytest processes at the same time](#two-pytest-processes), stopping at the first failure (the architecture tests are the `architecture` gate); every warning is an error (`filterwarnings = error`, see [Warnings](#warnings)) | `pytest.ini`, `tests/hardware_markers.py` |
+| `tests` | architecture + integration + end-to-end on one Qdrant node, in [two pytest processes](#two-pytest-processes), with branch coverage written to `.coverage-data/tests/.coverage` and `.coverage-data/tests-light/.coverage` (erases those files' earlier data first); every warning is an error, as in `tests-fast` | `[tool.coverage.*]`, `pytest.ini` |
 | `e2e-qdrant` | `tests/cluster` (`-m cluster`) against a real three-node Qdrant cluster (replication factor 3, write consistency 2, strong ordering, API key and internal authentication; the restore tests also start a four-node and a second three-node cluster), with its coverage written to `.coverage-data/e2e-qdrant/.coverage` (fails without a GPU or without Docker) | `tests/cluster/conftest.py`, `tests/qdrant_support.py` |
 | `coverage` | combined **100 %** line and branch coverage of `app` and `main.py`, from the single-node and cluster runs together (`coverage combine --keep` of the two data files written since the stage began, then `coverage report --fail-under=100`) | `[tool.coverage.report]` |
 | `memray` | memory budgets (`@pytest.mark.limit_memory`) via pytest-memray, run as `pytest tests/e2e -m memory --memray` (Linux/macOS only) | `tests/e2e/test_memory_budget_e2e.py` |
@@ -408,11 +408,37 @@ A suppression is as narrow as it can be and carries its reason on the same line 
 file, a `type: ignore[<code>]`, or a warning filter that names the message, the category and the module. Recount the
 findings of a group that is off with `uv run ruff check --no-cache --extend-select <GROUP> --statistics`.
 
+### Two pytest processes
+
+`tests-fast` and `tests` run their suites as two pytest processes at the same time, which together select every test once.
+A test that asks for one of the session fixtures that build the TensorRT engines (`tensorrt_embedder`, `tensorrt_reranker`,
+`xlmr_reranker`), or for one that starts or uses a Qdrant node (`qdrant_server`, `qdrant_env`, `isolated_qdrant`,
+`qdrant_stack`, `isolated_stack`, `raw_qdrant`), directly or through another fixture, is marked `gpu` or `qdrant` when pytest
+collects it (`tests/hardware_markers.py`; a test that starts the models or Docker without a fixture carries
+`@pytest.mark.gpu` or `@pytest.mark.qdrant` itself). Then:
+
+* `-m "(gpu or qdrant) and not cluster"` runs in one process on the real GPU and Qdrant node, one test after the other, as
+  the whole suite did before. The suite's preflight (`require_gpu`, `require_docker`) ends this run with exit code 2 and the
+  cause when the GPU or Docker is unusable, as before; a run that selects no test of these kinds is not stopped for a GPU it
+  does not use.
+* `-m "not gpu and not qdrant and not cluster"` runs on `pytest-xdist` workers (`-n` the number of cores up to 8,
+  `--dist worksteal`), in a process that cannot see the GPU or Docker (`CUDA_VISIBLE_DEVICES=-1`, `DOCKER_HOST` set to a
+  socket that is not there). These are the release and script tests that wait on bash, git and a fake `gh`, the settings,
+  document and gate tests: about four in five of `tests/integration`. A test that is not marked and takes the GPU or Docker
+  anyway fails in this process, instead of loading a fourth engine pair beside the first.
+
+Each process writes its own coverage data file (see [Coverage](#coverage)). The tests that wait on a clock or a poll start
+their own temporary directories and ports (`tmp_path`, port 0), so they run side by side; a new test that cannot (a fixed
+port, a path outside `tmp_path`) belongs in the serial process: mark it `qdrant` or `gpu` if it truly needs one, or ask in the
+pull request for a marker of its own. `pytest -n N` run by hand on the whole suite is still bounded by the GPU preflight
+(about 4.5 GiB per worker that holds engines).
+
 ### Coverage
 
-`tests` collects branch coverage from `tests/architecture`, `tests/integration` and `tests/e2e`;
+`tests` collects branch coverage from `tests/architecture`, `tests/integration` and `tests/e2e`, one data file for the
+tests that hold the GPU or Qdrant and one for the others (the xdist workers write fragments that `pytest --cov` combines);
 `e2e-qdrant` collects the cluster run into a data file of its own (the two gates run at the same time, so they cannot
-append to one file); `coverage` combines the two files and then fails below 100 % for the two together. In a stage it takes
+append to one file); `coverage` combines the three files and then fails below 100 % for all of them together. In a stage it takes
 only files written since the stage began, so a gate left out with `SKIP` does not leave old data that would cover new code.
 Every Qdrant path the cluster suite alone reaches (failover between nodes, the per-node check) is meant to be covered
 by single-node tests with injected faults too, so the cluster suite is a second proof of them; whatever only

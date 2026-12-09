@@ -9,6 +9,7 @@ import os
 import shutil
 import tempfile
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -70,7 +71,16 @@ SMALL_FILE_BYTES = 1 << 20
 # their own data file there, in a directory of their own, so that two of them can run at the same time (a shared file
 # would be appended to by both); ``coverage`` combines them into the file the configuration names.
 COVERAGE_DIR = ".coverage-data"
-COVERAGE_GATES = ("tests", "e2e-qdrant")
+COVERAGE_GATES = ("tests", "tests-light", "e2e-qdrant")
+# `tests` and `tests-fast` run the suites in two pytest processes at the same time (tests/hardware_markers.py marks each test):
+# the tests that hold the GPU or a Qdrant node run one after the other in one process, as before, and the others (the release
+# and script tests that wait on bash, git and a fake gh, the settings, documents and gates) run on pytest-xdist workers in a
+# process that cannot see the GPU or Docker, so one of them left unmarked by mistake fails there instead of taking VRAM.
+HARDWARE_TESTS = "(gpu or qdrant) and not cluster"
+LIGHT_TESTS = "not gpu and not qdrant and not cluster"
+LIGHT_WORKERS_MAX = 8
+NO_HARDWARE_ENV = {"CUDA_VISIBLE_DEVICES": "-1", "DOCKER_HOST": "unix:///nonexistent/aximem-no-docker.sock"}
+NO_TESTS_SELECTED_EXIT_CODE = 5
 
 
 def check_tests(argv: list[str], **kwargs: Any) -> tuple[bool, str]:
@@ -95,10 +105,47 @@ def gate_snapshots(ctx: Ctx) -> tuple[bool, str]:
     return check_tests([*venv_tool("pytest"), "-m", "snapshot", *PYTEST])
 
 
+def light_workers() -> int:
+    """xdist workers for the tests that hold neither the GPU nor Docker: one per core up to ``LIGHT_WORKERS_MAX``."""
+    return max(1, min(LIGHT_WORKERS_MAX, os.cpu_count() or 1))
+
+
+def run_half(argv: list[str], env: dict[str, str], timeout: int, *, allow_empty: bool) -> tuple[bool, str]:
+    """One of the two pytest processes of a test gate; a selection that holds no test passes only when ``allow_empty``."""
+    code, out = run(argv, env=env, timeout=timeout, scrub_git=True)
+    return code == 0 or (allow_empty and code == NO_TESTS_SELECTED_EXIT_CODE), out
+
+
+def run_in_two_processes(
+    targets: list[str], extra: list[str], *, coverage: bool, timeout: int, allow_empty: bool = False,
+) -> tuple[bool, str]:
+    """Run ``targets`` as two pytest processes at the same time and pass when both pass.
+
+    The tests marked ``gpu`` or ``qdrant`` go to one process on the real GPU and Qdrant, in order, as a single run did
+    before. The others go to ``light_workers()`` xdist workers of a process with the GPU and Docker hidden. Every test is in
+    exactly one of the two: the expressions are each other's negation. With ``coverage`` each process writes the data file
+    of its own (``coverage`` combines them).
+    """
+    cov = ["--cov", "--cov-branch", "--cov-report=", "--cov-fail-under=0"] if coverage else []
+    heavy_argv = [*venv_tool("pytest"), *targets, "-m", HARDWARE_TESTS, *PYTEST, *extra, *cov]
+    light_argv = [
+        *venv_tool("pytest"), *targets, "-m", LIGHT_TESTS, "-n", str(light_workers()), "--dist", "worksteal",
+        *PYTEST, *extra, *cov,
+    ]
+    heavy_env = coverage_env("tests") if coverage else {}
+    light_env = {**NO_HARDWARE_ENV, **(coverage_env("tests-light") if coverage else {})}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        heavy = pool.submit(run_half, heavy_argv, heavy_env, timeout, allow_empty=allow_empty)
+        light = pool.submit(run_half, light_argv, light_env, timeout, allow_empty=allow_empty)
+        halves = {"on the GPU and Qdrant, in order": heavy.result(), "without them, on xdist workers": light.result()}
+    failed = {name: out for name, (ok, out) in halves.items() if not ok}
+    return not failed, "\n".join(f"=== pytest {name} ===\n{out}" for name, out in failed.items())
+
+
 def gate_tests_fast(ctx: Ctx) -> tuple[bool, str]:
     if ctx.scoped and not (ctx.py_changed(CODE_PREFIXES) or ctx.touches("tests/", *TEST_INPUTS)):
         raise Skip("no code or test changes")
-    return check_tests([*venv_tool("pytest"), "tests/integration", "-x", *PYTEST], timeout=TESTS_TIMEOUT_SECONDS)
+    return run_in_two_processes(["tests/integration"], ["-x"], coverage=False, timeout=TESTS_TIMEOUT_SECONDS)
 
 
 def coverage_file(gate: str | None = None) -> Path:
@@ -114,13 +161,9 @@ def coverage_env(gate: str) -> dict[str, str]:
 
 def gate_tests(_ctx: Ctx) -> tuple[bool, str]:
     """Architecture + integration + end-to-end on a single Qdrant node, collecting branch coverage."""
-    env = coverage_env("tests")
-    run([*venv_tool("coverage"), "erase"], env=env)
-    return check_tests(
-        [*venv_tool("pytest"), *SUITES, *PYTEST, "--cov", "--cov-branch", "--cov-report=", "--cov-fail-under=0"],
-        env=env,
-        timeout=TESTS_TIMEOUT_SECONDS,
-    )
+    for data in ("tests", "tests-light"):
+        run([*venv_tool("coverage"), "erase"], env=coverage_env(data))
+    return run_in_two_processes(SUITES, [], coverage=True, timeout=TESTS_TIMEOUT_SECONDS)
 
 
 def gate_e2e_qdrant(_ctx: Ctx) -> tuple[bool, str]:
@@ -160,7 +203,7 @@ def gate_coverage(ctx: Ctx) -> tuple[bool, str]:
     if not fresh:
         earlier = f" (the data of {', '.join(old)} is from an earlier run and is ignored)" if old else ""
         return False, (
-            f"no coverage data from this run{earlier}: `{'` and `'.join(COVERAGE_GATES)}` write it, so run them first "
+            f"no coverage data from this run{earlier}: `tests` and `e2e-qdrant` write it, so run them first "
             "(a gate left out with SKIP or ONLY leaves coverage nothing to read)"
         )
     env = {"COVERAGE_FILE": str(coverage_file())}

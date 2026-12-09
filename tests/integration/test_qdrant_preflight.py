@@ -124,10 +124,11 @@ def test_the_pull_may_take_as_long_as_a_slow_registry_needs():
     assert PULL_TIMEOUT_SECONDS >= 900
 
 
+@pytest.mark.gpu
 @pytest.mark.parametrize(
     ("path", "marker"),
     [
-        ("tests/integration/test_version_resolution.py", []),
+        ("tests/integration/test_paging_loop_limit.py", []),
         ("tests/e2e/test_health_e2e.py", []),
         ("tests/cluster/test_cluster_failover.py", ["-m", "cluster"]),
     ],

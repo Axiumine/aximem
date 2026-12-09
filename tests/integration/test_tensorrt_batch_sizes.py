@@ -113,10 +113,12 @@ def assert_the_cache_is_keyed_by_the_largest_batch(runs, batches):
     assert repeated.fingerprint == changed.fingerprint
 
 
+@pytest.mark.gpu
 def test_a_changed_largest_embedding_batch_builds_a_new_engine_and_an_unchanged_one_is_loaded(embedder_runs):
     assert_the_cache_is_keyed_by_the_largest_batch(embedder_runs, EMBEDDER_BATCHES)
 
 
+@pytest.mark.gpu
 def test_a_changed_largest_reranking_batch_builds_a_new_engine_and_an_unchanged_one_is_loaded(reranker_runs):
     assert_the_cache_is_keyed_by_the_largest_batch(reranker_runs, RERANKER_BATCHES)
 

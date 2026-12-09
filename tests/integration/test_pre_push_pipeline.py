@@ -262,6 +262,7 @@ def _suites_of(gate, monkeypatch):
     monkeypatch.setattr(testing, "run", lambda *a, **k: (0, ""))
     for name in ("check", "check_tests"):
         monkeypatch.setattr(testing, name, lambda argv, **k: seen.append(argv) or (True, ""))
+    monkeypatch.setattr(testing, "run_half", lambda argv, env, timeout, *, allow_empty: seen.append(argv) or (True, ""))
     gate(core.Ctx(stage="pre-push", files=None))
     return [word for word in seen[0] if word.startswith("tests/")]
 
@@ -379,29 +380,36 @@ def test_the_coverage_gate_fails_with_no_data_at_all(monkeypatch, tmp_path):
 
 
 def test_the_gates_that_run_side_by_side_write_their_coverage_to_files_of_their_own(monkeypatch):
-    """Two pytest runs that appended to one data file would race; each gate erases and fills a file that only it writes."""
-    erased, collected = {}, {}
+    """Two pytest runs that appended to one data file would race; each process erases and fills a file that only it writes."""
+    erased, collected = [], {}
 
     def fake_run(argv, **kwargs):
-        erased[argv[-1]] = kwargs["env"]["COVERAGE_FILE"]
+        if "erase" in argv:
+            erased.append(kwargs["env"]["COVERAGE_FILE"])
+            return 0, ""
+        collected[tuple(argv)] = kwargs["env"]["COVERAGE_FILE"]
         return 0, ""
+
+    monkeypatch.setattr(testing, "docker_ready", lambda: True)
+    monkeypatch.setattr(testing, "run", fake_run)
 
     def fake_check(argv, **kwargs):
         collected[tuple(argv)] = kwargs["env"]["COVERAGE_FILE"]
         return True, ""
 
-    monkeypatch.setattr(testing, "docker_ready", lambda: True)
-    monkeypatch.setattr(testing, "run", fake_run)
     monkeypatch.setattr(testing, "check_tests", fake_check)
 
-    for gate in (testing.gate_tests, testing.gate_e2e_qdrant):
+    gates = {"tests": testing.gate_tests, "e2e-qdrant": testing.gate_e2e_qdrant}
+    written = {}
+    for name, gate in gates.items():
         erased.clear()
         collected.clear()
         gate(core.Ctx(stage="pre-push", files=None))
-        (argv,) = collected
-        (own,) = set(collected.values())
-        assert "--cov-append" not in argv
-        assert set(erased.values()) == {own}  # it erased its own data file, nobody else's
-        assert Path(own).parent.parent.name == ".coverage-data"
-    assert testing.coverage_file("tests") != testing.coverage_file("e2e-qdrant")
+        assert all("--cov-append" not in argv for argv in collected)
+        assert sorted(erased) == sorted(set(collected.values()))  # each erased what it then wrote, and nothing else
+        written[name] = set(collected.values())
+        assert all(Path(path).parent.parent.name == ".coverage-data" for path in written[name])
+    assert not written["tests"] & written["e2e-qdrant"]
+    assert len(written["tests"]) == 2  # the process on the GPU and the process of the xdist workers
+    assert {Path(path).parent.name for path in written["tests"] | written["e2e-qdrant"]} == set(testing.COVERAGE_GATES)
     assert testing.coverage_file().parent == testing.coverage_file("tests").parent.parent  # [tool.coverage.run] data_file

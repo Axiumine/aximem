@@ -126,8 +126,9 @@ newer, Linux); `uv sync` installs CUDA 13 and TensorRT 11.
 Each suite begins with a hard preflight (`tests/gpu_preflight.py`, called from the suite's
 `conftest.py` in `pytest_collection_modifyitems`). It ends the pytest run with exit code 2 and the cause, and
 runs no test, when no NVIDIA GPU is visible, TensorRT or the CUDA bindings cannot be imported, or
-`pytest -n N` asks for more workers than the GPU memory holds (pytest-xdist is not a project dependency; the
-check only applies when you install it yourself). Each pytest process loads its
+`pytest -n N` asks for more workers than the GPU memory holds (pytest-xdist is a dev dependency; the `tests` and `tests-fast`
+gates use it only for the tests that hold neither the GPU nor Qdrant, see
+[Two pytest processes](quality-gates.md#two-pytest-processes)). Each pytest process loads its
 own engines and holds about 1.3 GiB of GPU memory with the default largest batches (the embedder about 0.58 GiB and the
 reranker about 0.69 GiB more, in one CUDA context; about 0.56 GiB more for each extra reranker worker; 4.1 GiB before the
 largest batch was a setting). The preflight still budgets 4.5 GiB per process, the size of the engines before then, which is a safe

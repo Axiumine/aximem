@@ -61,6 +61,7 @@ def engine(plan_bytes):
     engine.close()
 
 
+@pytest.mark.gpu
 def test_cuda_check_unpacks_each_kind_of_result():
     assert cuda_check(cudart.cudaSetDevice(0)) is None
     pointer = cuda_check(cudart.cudaMalloc(16))
@@ -70,6 +71,7 @@ def test_cuda_check_unpacks_each_kind_of_result():
     assert 0 < free <= total
 
 
+@pytest.mark.gpu
 def test_cuda_check_raises_on_a_cuda_error_and_clears_it():
     with pytest.raises(TensorRTError, match="cudaErrorInvalidDevice"):
         cuda_check(cudart.cudaSetDevice(10_000))
@@ -95,6 +97,7 @@ def test_device_failure_names_the_cause(error, cause):
     assert error.name in str(failure)
 
 
+@pytest.mark.gpu
 def test_probe_gpu_describes_the_device():
     gpu = probe_gpu()
 
@@ -123,6 +126,7 @@ class _BrokenNvml:
         self.shut_down = True
 
 
+@pytest.mark.gpu
 @pytest.mark.parametrize(("failing_call", "error"), [
     ("init_v2", RuntimeError("Unable to load libnvidia-ml.so.1")),
     ("init_v2", OSError("libnvidia-ml.so.1: cannot open shared object file")),
@@ -152,6 +156,7 @@ class _FailingCuda:
         return getattr(cudart, name)
 
 
+@pytest.mark.gpu
 @pytest.mark.parametrize("call", ["cudaGetDeviceProperties", "cudaDeviceGetAttribute", "cudaMemGetInfo"])
 @pytest.mark.parametrize(("error", "cause"), [
     (cudart.cudaError_t.cudaErrorNoDevice, "no-gpu"),
@@ -169,6 +174,7 @@ def test_probe_gpu_reports_a_cuda_failure_after_the_device_count_as_a_startup_er
     assert error.name in str(raised.value)
 
 
+@pytest.mark.gpu
 def test_gpu_memory_still_answers_when_nvml_cannot_say(monkeypatch):
     monkeypatch.setattr(tensorrt_runtime, "nvml", _BrokenNvml("init_v2", RuntimeError("no library")))
 
@@ -207,6 +213,7 @@ def identity_model(element_type):
     return _field(1, 0, _varint(8)) + _message(7, graph) + _message(8, _field(2, 0, _varint(17)))
 
 
+@pytest.mark.gpu
 @pytest.mark.parametrize(("element_type", "dtype"), [(10, "HALF"), (16, "BF16"), (3, "INT8")])
 def test_build_refuses_a_model_that_is_not_fp32(tmp_path, element_type, dtype):
     """The network keeps the types of the file, so a half-precision or quantised model would build a lower-precision engine."""
@@ -220,6 +227,7 @@ def test_build_refuses_a_model_that_is_not_fp32(tmp_path, element_type, dtype):
     assert raised.value.cause == "build-failed"
 
 
+@pytest.mark.gpu
 def test_build_accepts_an_fp32_model_of_the_same_shape(tmp_path):
     path = tmp_path / "model.onnx"
     path.write_bytes(identity_model(1))
@@ -300,6 +308,7 @@ def test_concurrent_calls_share_one_slot_without_corrupting_results(engine):
     assert all(np.array_equal(result, expected) for result in results)
 
 
+@pytest.mark.gpu
 def test_plan_rejected_for_bytes_that_are_not_a_plan():
     with pytest.raises(PlanRejectedError) as raised:
         TensorRTEngine(b"not a plan", PROFILE)
@@ -341,6 +350,7 @@ def test_closed_engine_refuses_work_and_closing_twice_is_harmless(plan_bytes):
         assert isinstance(raised.value, ModelUnavailableError)
 
 
+@pytest.mark.gpu
 def test_build_rejects_a_file_that_is_not_onnx(tmp_path):
     broken = tmp_path / "model.onnx"
     broken.write_text("this is not an ONNX model")
@@ -374,6 +384,7 @@ def test_build_reports_the_error_tensorrt_logged_when_no_engine_can_be_made(mode
     assert raised.value.cause == "build-failed"
 
 
+@pytest.mark.gpu
 def test_every_thread_runs_on_the_same_cuda_context():
     with ThreadPoolExecutor(max_workers=3) as pool:
         handles = {pool.submit(cuda_context_handle).result() for _ in range(6)}
@@ -382,6 +393,7 @@ def test_every_thread_runs_on_the_same_cuda_context():
     assert 0 not in handles
 
 
+@pytest.mark.gpu
 def test_a_driver_error_while_reading_the_context_is_reported(monkeypatch):
     monkeypatch.setattr(driver, "cuCtxGetCurrent", lambda: (driver.CUresult.CUDA_ERROR_INVALID_CONTEXT, None))
 
@@ -389,6 +401,7 @@ def test_a_driver_error_while_reading_the_context_is_reported(monkeypatch):
         cuda_context_handle()
 
 
+@pytest.mark.gpu
 def test_gpu_memory_reads_what_the_device_has_in_use():
     memory = gpu_memory()
 

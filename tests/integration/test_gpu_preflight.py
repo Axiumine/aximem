@@ -21,10 +21,12 @@ ROOT = Path(__file__).resolve().parents[2]
 GIB = 1024**3
 
 
+@pytest.mark.gpu
 def test_a_machine_with_a_gpu_passes_the_preflight():
     require_gpu()  # returns normally
 
 
+@pytest.mark.gpu
 def test_one_worker_fits_on_this_card():
     assert worker_budget_problem(probe_gpu().total_bytes, 1) is None
 
@@ -49,6 +51,7 @@ def test_a_card_too_small_for_one_engine_still_names_one_worker():
     assert "at most -n 1" in worker_budget_problem(1 * GIB, 2)
 
 
+@pytest.mark.gpu
 @pytest.mark.parametrize(
     ("environment", "expected"),
     [
@@ -88,12 +91,13 @@ def test_a_failed_preflight_ends_the_pytest_run_without_skipping(tmp_path, envir
 
 # One small file of every suite that the pre-push gates run: the conftest of its directory ends the whole run.
 SUITE_FILES = [
-    ("tests/integration/test_version_resolution.py", []),
+    ("tests/integration/test_paging_loop_limit.py", []),
     ("tests/e2e/test_health_e2e.py", []),
     ("tests/cluster/test_cluster_failover.py", ["-m", "cluster"]),
 ]
 
 
+@pytest.mark.gpu
 @pytest.mark.parametrize(("path", "marker"), SUITE_FILES, ids=lambda value: value if isinstance(value, str) else "")
 def test_every_suite_of_the_pre_push_gates_ends_the_run_when_no_gpu_is_visible(path, marker):
     result = subprocess.run(  # noqa: S603 - a program of the test setup, run without a shell

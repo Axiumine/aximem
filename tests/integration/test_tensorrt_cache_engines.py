@@ -63,6 +63,7 @@ def test_an_entry_that_holds_its_plan_loads_with_the_slots_that_were_asked_for(t
     assert [r for r in caplog.records if r.name == LOGGER] == []
 
 
+@pytest.mark.gpu
 def test_a_plan_that_tensorrt_rejects_is_kept_and_the_refusal_is_handed_on(tmp_path, caplog):
     directory = seed(tmp_path, b"damaged")
 
@@ -90,6 +91,7 @@ def test_a_plan_built_a_moment_ago_loads_with_the_slots_that_were_asked_for(plan
     engine.close()
 
 
+@pytest.mark.gpu
 def test_a_plan_built_a_moment_ago_that_is_rejected_is_the_error_of_the_build_when_the_cached_one_loaded():
     with pytest.raises(PlanRejectedError) as raised:
         tensorrt_cache._load_built(b"not a plan", PROFILE, 1, None, OLD)
@@ -98,6 +100,7 @@ def test_a_plan_built_a_moment_ago_that_is_rejected_is_the_error_of_the_build_wh
     assert str(raised.value).startswith("TensorRT cannot deserialize the plan")
 
 
+@pytest.mark.gpu
 def test_a_plan_built_a_moment_ago_that_is_rejected_after_the_cached_one_was_is_not_the_fault_of_the_file():
     earlier = PlanRejectedError("engine-unusable", "TensorRT cannot deserialize the plan: out of memory")
 

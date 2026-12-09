@@ -15,6 +15,7 @@ def ran(gate, monkeypatch, files):
     """The pytest command a test gate runs for staged ``files``, or ``None`` when it skips."""
     seen = []
     monkeypatch.setattr(testing, "check_tests", lambda argv, **k: seen.append(argv) or (True, ""))
+    monkeypatch.setattr(testing, "run_half", lambda argv, env, timeout, *, allow_empty: seen.append(argv) or (True, ""))
     try:
         gate(core.Ctx(stage="pre-commit", files=files))
     except core.Skip:
@@ -76,6 +77,7 @@ def test_a_deletion_runs_the_whole_project_gates_but_lints_nothing(monkeypatch):
         static.gate_ruff(gone)  # nothing left to lint
     assert len(seen) == 3
     monkeypatch.setattr(testing, "check_tests", lambda argv, **k: (True, ""))
+    monkeypatch.setattr(testing, "run_half", lambda argv, env, timeout, *, allow_empty: (True, ""))
     for gate in (testing.gate_snapshots, testing.gate_tests_fast):
         assert gate(gone) == (True, "")
         with pytest.raises(core.Skip):

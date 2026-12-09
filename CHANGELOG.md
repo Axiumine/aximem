@@ -160,6 +160,19 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Changed
 
+- **`tests` and `tests-fast` run the tests that need neither the GPU nor Qdrant on pytest-xdist workers, beside the rest.** Each
+  suite was one pytest process that ran 7,581 integration tests one after the other, though about four in five of them (the 59
+  release-flow files that start bash, git and a fake `gh` and wait on them, the settings, document and gate tests) use neither the
+  GPU nor a Qdrant node, and the process used a tenth of one core of 32. A test is now marked `gpu` or `qdrant` at collection
+  (`tests/hardware_markers.py`) when its fixtures, direct or indirect, build the TensorRT engines or start or use Qdrant (a test
+  that does either without a fixture carries the marker by hand; 46 tests in 6 files did and now do). The marked tests run in one
+  process on the real GPU, in order, as before; the others run on up to 8 xdist workers (`--dist worksteal`) in a process that
+  cannot see the GPU or Docker (`CUDA_VISIBLE_DEVICES=-1`, `DOCKER_HOST` set to a socket that is not there), so a test left
+  unmarked by mistake fails there instead of taking VRAM. Every test is in exactly one of the two selections, and each process
+  writes a data file of its own (`.coverage-data/tests/` and `.coverage-data/tests-light/`) that `coverage` combines with the
+  others. The suite's GPU and Docker preflight now runs only when the selection holds a test that needs them. `pytest-xdist` 3.8.0
+  (MIT; it brings `execnet` 2.1.2, MIT) is pinned in the `dev` group and in `uv.lock`. No test was removed, skipped or loosened.
+
 - **The pre-push gates run side by side where they need nothing of each other.** `tests`, `e2e-qdrant` and `qodana` were three
   groups one after the other; they are one group now (the suites are pytest processes with a Qdrant node of their own, container
   names with a random tag and random ports, and one embedder and reranker pair each; Qodana needs Docker and the CPU only), and

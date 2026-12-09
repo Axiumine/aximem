@@ -13,7 +13,10 @@ from pydantic import SecretStr
 from app.config.settings import settings
 from tests import CONFIG_HOME
 from tests.embedding_doubles import spy_on
-from tests.memory_budget_support import pytest_collection_modifyitems  # noqa: F401 - a pytest hook, found by name
+from tests.hardware_markers import mark_hardware
+from tests.memory_budget_support import (
+    pytest_collection_modifyitems as budgets_inert_without_memray,
+)
 from tests.qdrant_support import (
     QdrantServer,
     drop_prefix,
@@ -21,6 +24,13 @@ from tests.qdrant_support import (
     stop,
     unique_prefix,
 )
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(config, items):
+    """Mark the tests that hold the GPU or Qdrant before ``-m`` selects (see ``tests/hardware_markers.py``), then the budgets."""
+    mark_hardware(items)
+    budgets_inert_without_memray(config, items)
 
 
 @pytest.fixture(scope="session", autouse=True)

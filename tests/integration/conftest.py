@@ -20,13 +20,20 @@ from qdrant_client import AsyncQdrantClient
 from app.config import logging_config
 from app.services.memory_service import MemoryService
 from tests.gpu_preflight import require_gpu
+from tests.hardware_markers import needs_hardware
 from tests.qdrant_support import SCROLLS_PER_TEST, require_docker
 
 
+@pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
-    """The models run on the NVIDIA GPU and the data lives in Qdrant: without either this run ends, it never skips."""
-    require_gpu()
-    require_docker()
+    """The models run on the NVIDIA GPU and the data lives in Qdrant: without either this run ends, it never skips.
+
+    ``trylast`` puts it after ``-m`` has selected, so a run of the tests that hold neither (``-m "not gpu and not qdrant"``,
+    see ``tests/hardware_markers.py``) is not stopped for a GPU it does not use.
+    """
+    if any(needs_hardware(item) for item in items):
+        require_gpu()
+        require_docker()
 
 
 @pytest.fixture(autouse=True)
