@@ -288,12 +288,18 @@ def test_the_job_completed_hook_removes_the_checkout_and_keeps_the_runners_own_d
         (work / name / "file").write_text("x")
     (state / "cache/uv").mkdir(parents=True)
     (state / "cache/uv/wheel").write_text("cached")
-    result = _hook("job-completed.sh", state)
+    # Never the real /tmp: run by this user, the hook would delete every file the user has there.
+    private_tmp = tmp_path / "tmp"
+    (private_tmp / "job-dir").mkdir(parents=True)
+    (private_tmp / "job-file").write_text("x")
+    result = _hook("job-completed.sh", state, {"AXIMEM_CI_TMP": str(private_tmp)})
 
     assert result.returncode == 0, result.stderr
     assert not (work / "aximem").exists()
     assert all((work / name / "file").exists() for name in ("_tool", "_temp", "_actions"))
     assert (state / "cache/uv/wheel").read_text() == "cached"
+    assert private_tmp.is_dir()
+    assert not any(private_tmp.iterdir())
 
 
 # ---- preflight ------------------------------------------------------------------------------------------------------------

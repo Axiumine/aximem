@@ -262,3 +262,7 @@ def test_the_hooks_check_the_runner_files_before_a_job_and_clean_the_work_direct
     assert "exit 1" in started
     assert '"${entry:?}"' in completed  # every removal is guarded
     assert "_tool" not in completed or "_*) ;;" in completed  # the runner's own directories stay
+    # /tmp is emptied only as the CI user (the unit's private /tmp), never the host's shared one
+    assert '[ "$(id -un)" = "aximem-ci" ]' in completed
+    assert "find /tmp" not in completed
+    assert 'find "${tmp:?}"' in completed

@@ -20,7 +20,16 @@ if [ -d "$work" ]; then
         esac
     done
 fi
-if [ -d /tmp ]; then
-    find /tmp -mindepth 1 -maxdepth 1 -user "$(id -u)" -exec rm -rf -- {} + 2>/dev/null || true
+# The /tmp to empty is the unit's private one (PrivateTmp=yes, User=aximem-ci). Run by any other user it is the
+# host's shared /tmp, where the find below deletes every file that user has (sockets of running programs included),
+# so it empties /tmp only for the CI user. AXIMEM_CI_TMP names another folder to empty instead: the tests use it.
+tmp="${AXIMEM_CI_TMP:-}"
+if [ -z "$tmp" ] && [ "$(id -un)" = "aximem-ci" ]; then
+    tmp=/tmp
 fi
-echo "work directory and /tmp cleaned"
+if [ -n "$tmp" ] && [ -d "$tmp" ]; then
+    find "${tmp:?}" -mindepth 1 -maxdepth 1 -user "$(id -u)" -exec rm -rf -- {} + 2>/dev/null || true
+    echo "work directory and $tmp cleaned"
+else
+    echo "work directory cleaned; /tmp left alone: $(id -un) is not the CI user"
+fi
