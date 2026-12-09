@@ -15,6 +15,15 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **A `dev` and a `staging` branch, with CodeQL and the pull-request rules for both.** All development lands on `dev`;
+  `staging` and `main` change only through promotion pull requests that the maintainer opens (`dev` to `staging`, `staging` to
+  `main`), and a release is tagged on `main` only. `codeql.yml` now runs on a push to `dev`, `staging` and `main` and on every
+  pull request (it ran for `main` only, while its two checks are required on all three), `scorecard.yml` runs on a push to `main`
+  or `dev` (its job still runs on the default branch only), and `tests/architecture/test_workflows.py` pins both. The README
+  install lines name `main` (`git clone -b main`, `@main`), so an install never gets the unreleased `dev`. `AGENTS.md` has a
+  "Branches" section, and `CONTRIBUTING.md` and `docs/release.md` name `dev` as the branch to start from and to open pull
+  requests into. Dependabot is unchanged: it follows the default branch.
+
 - **An example systemd unit and a guide to run the server as a service** ([docs/systemd.md](docs/systemd.md), files in
   `contrib/systemd/`). `aximem.service` runs `aximem serve --transport http` as a dedicated unprivileged account, with the
   program installed as a uv tool under `/opt/aximem` (outside every home directory), `StateDirectory=aximem` holding the models,

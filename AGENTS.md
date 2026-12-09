@@ -95,6 +95,14 @@ memray, Qodana, mutation) runs only in `pre-push` on the developer machine, wher
 push instead of skipping a gate. Never add a self-hosted runner, a schedule or a GPU or Docker job to `.github/workflows`
 (`tests/architecture/test_workflows.py` fails on it), and commit before pushing: the gates test the working tree.
 
+## Branches
+- Start every branch from `dev`, and open every PR into `dev`.
+- `staging` and `main` change only through the promotion PRs `dev -> staging` and `staging -> main`, opened when the
+  owner says so. No agent promotes on its own.
+- Never open a feature PR into `staging` or `main`.
+- The live server runs `main`; `staging` is tested on its own instance before it is promoted.
+- Releases are tagged on `main` only ([docs/release.md](docs/release.md)).
+
 ## Changelog
 Every commit that changes behaviour updates [CHANGELOG.md](CHANGELOG.md) and
 [docs/changes-from-forgetful.md](docs/changes-from-forgetful.md) in the same commit. Behaviour means anything a
