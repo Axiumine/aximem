@@ -13,15 +13,15 @@ the Qdrant key. ``python3 -m scripts.runner.preflight`` from the repository root
 
 from __future__ import annotations
 
+import http.client
 import os
 import ssl
 import subprocess  # nosec B404 - nvidia-smi with a fixed argument list
 import sys
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 HTTP_OK = 200
 HTTP_REFUSED_KEY = (401, 403)
@@ -103,19 +103,26 @@ def wait_for_memory(
 
 
 def qdrant_status(url: str, key: str, timeout: float = QDRANT_TIMEOUT_SECONDS) -> int:
-    """The HTTP status of ``GET <url>/collections`` with the key; raises OSError when the node cannot be reached."""
-    request = urllib.request.Request(  # noqa: S310 - the URL is a setting of this runner, https in production
-        url.rstrip("/") + "/collections", headers={"api-key": key},
-    )
-    context = ssl.create_default_context()
+    """The HTTP status of ``GET <url>/collections`` with the key; raises OSError when the node cannot be reached.
+
+    ``http.client`` and not ``urllib``: a URL setting must never be able to name a ``file:`` address.
+    """
+    parts = urlsplit(url)
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        raise OSError(f"{url!r} is not an http or https URL")
+    connection: http.client.HTTPConnection
+    if parts.scheme == "https":
+        # nosemgrep: python.lang.security.audit.httpsconnection-detected.httpsconnection-detected - verified context, stdlib only
+        connection = http.client.HTTPSConnection(parts.hostname, parts.port, timeout=timeout, context=ssl.create_default_context())
+    else:
+        connection = http.client.HTTPConnection(parts.hostname, parts.port, timeout=timeout)
     try:
-        with urllib.request.urlopen(request, timeout=timeout, context=context) as response:  # nosec B310  # noqa: S310
-            return int(response.status)
-    except urllib.error.HTTPError as error:
-        error.close()  # the error holds the body of the answer in a temporary file
-        return int(error.code)
-    except urllib.error.URLError as error:
-        raise OSError(str(error.reason)) from error
+        connection.request("GET", parts.path.rstrip("/") + "/collections", headers={"api-key": key})
+        return int(connection.getresponse().status)
+    except (OSError, http.client.HTTPException) as error:
+        raise OSError(str(error)) from error
+    finally:
+        connection.close()
 
 
 def check_qdrant(environment: Mapping[str, str]) -> list[str]:
