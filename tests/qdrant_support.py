@@ -6,8 +6,10 @@
 Nothing is simulated. The suites talk to ``qdrant/qdrant`` (the version the service requires and the gates
 pin) started through Docker with an API key, on random loopback ports, and removed at the end. A run that
 cannot start the container ends at once, it never skips (see ``require_docker``). ``AXIMEM_TEST_QDRANT_URL``
-(with ``AXIMEM_TEST_QDRANT_API_KEY``) points the suites at a server that already runs, such as a
-Qdrant you started yourself; the tests then keep to collections of their own and delete them afterwards.
+(with ``AXIMEM_TEST_QDRANT_API_KEY``) points the suites at a server that already runs, such as a shared cluster
+that also holds live collections: the tests then keep to collections of their own under a prefix of
+``tests/qdrant_guard.py`` (the guard refuses a request that names any other), delete them afterwards, and remove the leftovers of
+killed runs at the start.
 """
 import contextlib
 import os
@@ -20,6 +22,8 @@ from urllib.parse import urlparse
 
 import httpx
 import pytest
+
+from tests import qdrant_guard
 
 IMAGE = "qdrant/qdrant:v1.20.3"
 API_KEY = "aximem-test-api-key-0123456789abcdef"
@@ -66,8 +70,19 @@ def require_docker() -> None:
 
 
 def unique_prefix() -> str:
-    """A collection prefix no other test uses."""
-    return f"t{uuid.uuid4().hex[:12]}"
+    """A collection prefix no other test uses; ``tests/qdrant_guard.py`` says what it looks like and what it keeps a run to."""
+    return qdrant_guard.new_prefix()
+
+
+def own_layout() -> dict[str, int]:
+    """The shard and replica counts of the settings, for a collection that a test makes with the raw client.
+
+    A server that is not a single node (a cluster) gives a collection made without them its own default (three shards),
+    which is not the layout the settings say and the schema check refuses.
+    """
+    from app.config.settings import settings
+
+    return {"shard_number": settings.QDRANT_SHARD_NUMBER, "replication_factor": settings.QDRANT_REPLICATION_FACTOR}
 
 
 def drop_prefix(url: str, api_key: str, prefix: str) -> None:

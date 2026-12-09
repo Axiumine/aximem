@@ -31,6 +31,7 @@ import time
 import uuid
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 from pydantic import SecretStr
@@ -48,6 +49,7 @@ class HarnessInfraError(RuntimeError):
 # The name under which the sandbox container reaches the host. The throwaway server has no credential, so it answers
 # the Host names of a loopback address only: this one has to be named as well, or it answers the container with 421.
 HOST_ALIAS = "host.docker.internal"
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 # Machine plumbing rather than instance behaviour: the warm model and engine directories are
@@ -232,8 +234,11 @@ class ThrowawayAximem:
         """Delete the collections this run created. Best effort: a leftover must not hide the run's result."""
         headers = {"api-key": settings.QDRANT_API_KEY.get_secret_value()}
         try:
+            node = settings.qdrant_urls[0]
+            # A node on this host never goes through a proxy; a remote one follows the environment (its proxy, the CA bundle of
+            # SSL_CERT_FILE), as the server the harness starts does.
             with httpx.Client(
-                base_url=settings.qdrant_urls[0], headers=headers, timeout=30, trust_env=False,
+                base_url=node, headers=headers, timeout=30, trust_env=urlparse(node).hostname not in LOOPBACK_HOSTS,
             ) as http:
                 listing = http.get("/collections").json()["result"]["collections"]
                 for collection in listing:

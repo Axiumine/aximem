@@ -171,6 +171,7 @@ def test_the_arguments_win_over_the_settings(tensorrt_reranker, tmp_path, monkey
         adapter.close()
 
 
+@pytest.mark.gpu
 def test_a_model_that_is_no_repository_id_is_refused_naming_the_setting(tmp_path):
     with pytest.raises(TensorRTStartupError) as refused:
         TensorRTRerankAdapter(model="not a repository", model_dir=str(tmp_path), cache_dir=str(tmp_path))

@@ -15,6 +15,7 @@ from pydantic import SecretStr
 
 from app.config.settings import settings
 from tests.gpu_preflight import require_gpu
+from tests.hardware_markers import needs_hardware
 from tests.qdrant_support import (
     QdrantCluster,
     drop_prefix,
@@ -25,10 +26,12 @@ from tests.qdrant_support import (
 )
 
 
+@pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
     """The cluster tests embed with the real TensorRT model and need Docker: without either this run ends, it never skips."""
-    require_gpu()
-    require_docker()
+    if any(needs_hardware(item) for item in items):  # after -m selected: a run of none of them needs neither
+        require_gpu()
+        require_docker()
 
 
 @pytest.fixture(scope="session")

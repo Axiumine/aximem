@@ -34,6 +34,9 @@ class Ctx:
     env: dict[str, str] = field(default_factory=dict)
     # Staged deletions: nothing to lint in a removed file, but its removal can break what is left (a scoped gate must see it)
     removed: list[str] = field(default_factory=list)
+    # When the stage began (time.time()); None for a single gate run by hand. A gate that reads what an earlier gate of the
+    # same stage wrote (``coverage``) takes only what was written since, never what a run of another day left.
+    started: float | None = None
 
     @property
     def scoped(self) -> bool:
