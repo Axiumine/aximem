@@ -201,10 +201,10 @@ Memories live in Qdrant, so the suites need a real server (version 1.20.0 or new
 `tests/qdrant_support.py` starts it through Docker on a random loopback port with an API key, once per pytest process, and
 removes the container at the end. The preflight pulls the image (`qdrant/qdrant:v1.20.3`) when it is not local; a run that
 cannot start it (no Docker, an unreachable registry) ends with exit code 2 and the cause, it never skips. `AXIMEM_TEST_QDRANT_URL` (with `AXIMEM_TEST_QDRANT_API_KEY`) points the suites at
-a server that already runs instead, such as the maintainer's LAN server that also holds live collections: the tests then work in
-collections under a prefix of their own (`tests/qdrant_guard.py` refuses any other and removes the leftovers of killed runs) and
-delete them afterwards. The quality gates read the two settings from the environment or the git-ignored `.env`, and fail without
-them; a contributor with no server sets `AXIMEM_TEST_QDRANT_DOCKER=1` for the Docker node described above (see
+a single-node server that already runs instead, such as one you started yourself, which may also hold other collections: the tests then
+work in collections under a prefix of their own (`tests/qdrant_guard.py` refuses any other and removes the leftovers of killed runs) and
+delete them afterwards. The quality gates read the two settings from the environment or the git-ignored `.env`, use both or neither
+and fail when only one is set (see
 [Qdrant requirement](quality-gates.md#pipeline)).
 
 Tests share the node's collections and stay apart by tenant: the `qdrant_env` fixture gives every test a tenant namespace of

@@ -83,10 +83,9 @@ LIGHT_TESTS = "not gpu and not qdrant and not cluster"
 LIGHT_WORKERS_MAX = 8
 NO_HARDWARE_ENV = {"CUDA_VISIBLE_DEVICES": "-1", "DOCKER_HOST": "unix:///nonexistent/aximem-no-docker.sock"}
 NO_TESTS_SELECTED_EXIT_CODE = 5
-# The Qdrant server of the suites: the one on the maintainer's LAN, named by these two settings (process environment first, then
-# the git-ignored .env, never printed and never put on a command line). The gates do not start Docker for it on a machine that
-# has the server. A contributor with no server says so with AXIMEM_TEST_QDRANT_DOCKER=1 (in the environment or the .env), and the
-# suites then start a throwaway node through Docker, as before. The cluster suite needs Docker either way (it stops nodes).
+# The Qdrant server of the suites: by default a throwaway single node that tests/qdrant_support.py starts through Docker. A server
+# that already runs is used only when both AXIMEM_TEST_QDRANT_URL and AXIMEM_TEST_QDRANT_API_KEY name it (process environment first,
+# then the git-ignored .env, never printed and never put on a command line). The cluster suite needs Docker either way.
 # What a push has to touch to run the cluster suite: the Qdrant layer, the suite and its support, the Qdrant client and the image
 # (the lock), and this gate. The cluster suite adds no line of ``app/`` that the other suites do not cover (measured 2026-12-09:
 # ``tests`` + ``tests-light`` alone reach 100%), so leaving it out of a push that touches none of this lowers no coverage.
@@ -95,9 +94,8 @@ CLUSTER_INPUTS = (
     "scripts/quality/testing.py",
 )
 QDRANT_SETTINGS = ("AXIMEM_TEST_QDRANT_URL", "AXIMEM_TEST_QDRANT_API_KEY")
-QDRANT_DOCKER_SETTING = "AXIMEM_TEST_QDRANT_DOCKER"
-# httpx trusts the bundle of certifi, not the certificate store of the machine, and the certificate of the LAN server comes from
-# the owner's own authority, which the store holds: an https server is given the store's bundle (SSL_CERT_FILE), and
+# httpx trusts the bundle of certifi, not the certificate store of the machine, and the certificate of a server on a private network
+# comes from its owner's own authority, which the store holds: an https server is given the store's bundle (SSL_CERT_FILE), and
 # verification stays on
 CA_BUNDLES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/cert.pem")
 
@@ -109,22 +107,21 @@ def system_ca_bundle() -> str:
 
 
 def qdrant_environment() -> dict[str, str]:
-    """The variables that point a pytest run at the Qdrant server of the suites, or the cause when there is none.
+    """The variables that point a pytest run at the Qdrant server of the suites; both blank when the suites start their own node.
 
     The suites of ``tests/integration`` and ``tests/e2e`` (and the budgets of ``memray``, and ``mutation``) run on a real Qdrant
-    node. On this machine that is the server of the LAN, so a gate without ``AXIMEM_TEST_QDRANT_URL`` and
-    ``AXIMEM_TEST_QDRANT_API_KEY`` fails and says where to set them, instead of starting a container.
+    node: a throwaway one through Docker unless ``AXIMEM_TEST_QDRANT_URL`` and ``AXIMEM_TEST_QDRANT_API_KEY`` name a server that
+    already runs. One of the two without the other is a mistake, and the gate fails and says which is missing.
     """
-    found = load_dotenv_values((*QDRANT_SETTINGS, QDRANT_DOCKER_SETTING))
-    if found.get(QDRANT_DOCKER_SETTING) == "1":
-        return dict.fromkeys(QDRANT_SETTINGS, "")  # a throwaway node through Docker, chosen on purpose
+    found = load_dotenv_values(QDRANT_SETTINGS)
     missing = [name for name in QDRANT_SETTINGS if not found.get(name)]
+    if len(missing) == len(QDRANT_SETTINGS):
+        return dict.fromkeys(QDRANT_SETTINGS, "")  # a throwaway node through Docker
     if missing:
         raise MissingToolError(
-            f"{' and '.join(missing)} {'is' if len(missing) == 1 else 'are'} not set: the suites run on the Qdrant server of "
-            "the LAN and the gates start no Docker container for it. Set them in the environment or in the git-ignored .env "
-            f"(a worktree needs its own .env); a machine with no such server sets {QDRANT_DOCKER_SETTING}=1 to get a throwaway "
-            "node through Docker instead.",
+            f"{missing[0]} is not set, but the other of the two is: a server that already runs needs both. Set it in the "
+            "environment or in the git-ignored .env (a worktree needs its own), or leave both out to get a throwaway node "
+            "through Docker.",
         )
     environment = {name: found[name] for name in QDRANT_SETTINGS}
     bundle = system_ca_bundle() if "SSL_CERT_FILE" not in os.environ else ""
@@ -251,7 +248,7 @@ def gate_e2e_qdrant(ctx: Ctx) -> tuple[bool, str]:
             "no Docker daemon answers: the cluster e2e starts three Qdrant nodes and is never skipped "
             "(start Docker, or leave the gate out on purpose with SKIP=e2e-qdrant)",
         )
-    env = {**dict.fromkeys(QDRANT_SETTINGS, ""), **coverage_env("e2e-qdrant")}  # its own nodes, never the LAN server
+    env = {**dict.fromkeys(QDRANT_SETTINGS, ""), **coverage_env("e2e-qdrant")}  # its own nodes, never a server that already runs
     run([*venv_tool("coverage"), "erase"], env=env)
     return check_tests(
         [*venv_tool("pytest"), "tests/cluster", "-m", "cluster", *PYTEST,

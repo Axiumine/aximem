@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""A test run on a Qdrant server that is not its own (the LAN cluster) touches only the collections it made.
+"""A test run on a Qdrant server that is not its own (a shared cluster) touches only the collections it made.
 
-The server of the maintainer's LAN also holds the live collections of Aximem and of other services. ``tests/qdrant_guard.py``
+A shared server also holds the live collections of Aximem and of other services. ``tests/qdrant_guard.py``
 refuses every request that names a collection, an alias or a snapshot outside the prefixes of the run, and removes the
 leftovers of killed runs. Nothing here reaches a server: the requests go to ``httpx.MockTransport``.
 """

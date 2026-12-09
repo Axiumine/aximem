@@ -1,11 +1,12 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""The gates run the suites on the Qdrant server of the LAN and start no Docker container for it; without the settings they fail.
+"""The gates run the suites on a throwaway Qdrant node through Docker, or on a server that already runs when both settings name it.
 
 ``AXIMEM_TEST_QDRANT_URL`` and ``AXIMEM_TEST_QDRANT_API_KEY`` come from the environment or the git-ignored ``.env``, reach the
-pytest runs through their environment (never a command line), and are never printed. A contributor with no server sets
-``AXIMEM_TEST_QDRANT_DOCKER=1``. Stand-ins record the runs, so nothing here starts a suite or reads a real ``.env``.
+pytest runs through their environment (never a command line), and are never printed. With neither of them the suites start their
+own node; with one of them the gate fails and names the other. Stand-ins record the runs, so nothing here starts a suite or
+reads a real ``.env``.
 """
 
 from types import SimpleNamespace
@@ -27,7 +28,7 @@ def settings(monkeypatch, **found: str):
     monkeypatch.setattr(testing, "load_dotenv_values", lambda names: {n: v for n, v in found.items() if n in names})
 
 
-def lan(monkeypatch):
+def external(monkeypatch):
     settings(monkeypatch, AXIMEM_TEST_QDRANT_URL=URL, AXIMEM_TEST_QDRANT_API_KEY=KEY)
 
 
@@ -38,43 +39,35 @@ def no_ca_bundle_unless_a_test_names_one(monkeypatch):
 
 
 def test_the_two_settings_are_what_the_suites_get(monkeypatch):
-    lan(monkeypatch)
+    external(monkeypatch)
 
     assert testing.qdrant_environment() == {"AXIMEM_TEST_QDRANT_URL": URL, "AXIMEM_TEST_QDRANT_API_KEY": KEY}
 
 
 @pytest.mark.parametrize(("found", "named"), [
-    ({}, ["AXIMEM_TEST_QDRANT_URL", "AXIMEM_TEST_QDRANT_API_KEY"]),
-    ({"AXIMEM_TEST_QDRANT_URL": URL}, ["AXIMEM_TEST_QDRANT_API_KEY"]),
-    ({"AXIMEM_TEST_QDRANT_API_KEY": KEY}, ["AXIMEM_TEST_QDRANT_URL"]),
-    ({"AXIMEM_TEST_QDRANT_URL": "", "AXIMEM_TEST_QDRANT_API_KEY": KEY}, ["AXIMEM_TEST_QDRANT_URL"]),
+    ({"AXIMEM_TEST_QDRANT_URL": URL}, "AXIMEM_TEST_QDRANT_API_KEY"),
+    ({"AXIMEM_TEST_QDRANT_API_KEY": KEY}, "AXIMEM_TEST_QDRANT_URL"),
+    ({"AXIMEM_TEST_QDRANT_URL": "", "AXIMEM_TEST_QDRANT_API_KEY": KEY}, "AXIMEM_TEST_QDRANT_URL"),
 ])
-def test_a_missing_setting_fails_with_the_cause_and_starts_no_container(monkeypatch, found, named):
+def test_one_setting_without_the_other_fails_with_the_cause(monkeypatch, found, named):
     settings(monkeypatch, **found)
 
     with pytest.raises(core.MissingToolError) as refused:
         testing.qdrant_environment()
 
     message = str(refused.value)
-    assert all(name in message for name in named)
+    assert message.startswith(f"{named} is not set")
     assert ".env" in message
-    assert "AXIMEM_TEST_QDRANT_DOCKER=1" in message  # the way for a contributor who has no server
+    assert "Docker" in message  # leaving both out is the way to a throwaway node
     assert KEY not in message
     assert URL not in message
 
 
-def test_a_contributor_with_no_server_asks_for_docker_and_the_url_is_cleared(monkeypatch):
-    settings(monkeypatch, AXIMEM_TEST_QDRANT_DOCKER="1", AXIMEM_TEST_QDRANT_URL=URL, AXIMEM_TEST_QDRANT_API_KEY=KEY)
+@pytest.mark.parametrize("found", [{}, {"AXIMEM_TEST_QDRANT_URL": "", "AXIMEM_TEST_QDRANT_API_KEY": ""}])
+def test_with_neither_setting_the_suites_start_their_own_node_and_both_are_blank(monkeypatch, found):
+    settings(monkeypatch, **found)
 
     assert testing.qdrant_environment() == {"AXIMEM_TEST_QDRANT_URL": "", "AXIMEM_TEST_QDRANT_API_KEY": ""}
-
-
-@pytest.mark.parametrize("value", ["", "0", "yes", "true"])
-def test_only_a_one_chooses_docker(monkeypatch, value):
-    settings(monkeypatch, AXIMEM_TEST_QDRANT_DOCKER=value)
-
-    with pytest.raises(core.MissingToolError):
-        testing.qdrant_environment()
 
 
 def test_the_settings_are_read_from_the_process_environment_before_the_dotenv_file(monkeypatch, tmp_path):
@@ -82,13 +75,12 @@ def test_the_settings_are_read_from_the_process_environment_before_the_dotenv_fi
     monkeypatch.setattr(core, "ROOT", tmp_path)
     monkeypatch.setenv("AXIMEM_TEST_QDRANT_URL", URL)
     monkeypatch.delenv("AXIMEM_TEST_QDRANT_API_KEY", raising=False)
-    monkeypatch.delenv("AXIMEM_TEST_QDRANT_DOCKER", raising=False)
 
     assert testing.qdrant_environment() == {"AXIMEM_TEST_QDRANT_URL": URL, "AXIMEM_TEST_QDRANT_API_KEY": "from-the-file"}
 
 
 def test_an_https_server_gets_the_ca_bundle_of_the_machine_and_verification_stays_on(monkeypatch):
-    lan(monkeypatch)
+    external(monkeypatch)
     monkeypatch.setattr(testing, "system_ca_bundle", lambda: "/etc/ssl/certs/the-bundle.crt")
 
     environment = testing.qdrant_environment()
@@ -98,7 +90,7 @@ def test_an_https_server_gets_the_ca_bundle_of_the_machine_and_verification_stay
 
 
 def test_a_bundle_the_user_already_named_is_kept(monkeypatch):
-    lan(monkeypatch)
+    external(monkeypatch)
     monkeypatch.setenv("SSL_CERT_FILE", "/home/me/my-ca.pem")
     monkeypatch.setattr(testing, "system_ca_bundle", lambda: "/etc/ssl/certs/the-bundle.crt")
 
@@ -134,7 +126,7 @@ def runs_of(gate, monkeypatch, ctx=None):
 
 
 def test_the_process_that_holds_the_server_gets_the_settings(monkeypatch):
-    lan(monkeypatch)
+    external(monkeypatch)
     seen = [(argv, env) for argv, env in runs_of(testing.gate_tests, monkeypatch) if "erase" not in argv]
 
     (heavy,) = [env for argv, env in seen if "-n" not in argv]
@@ -143,7 +135,7 @@ def test_the_process_that_holds_the_server_gets_the_settings(monkeypatch):
 
 
 def test_the_parallel_processes_do_not_get_them(monkeypatch):
-    lan(monkeypatch)
+    external(monkeypatch)
     seen = [(argv, env) for argv, env in runs_of(testing.gate_tests, monkeypatch) if "erase" not in argv]
 
     (light,) = [env for argv, env in seen if "-n" in argv]
@@ -152,8 +144,8 @@ def test_the_parallel_processes_do_not_get_them(monkeypatch):
 
 
 @pytest.mark.parametrize("name", ["tests", "tests-fast", "snapshots", "memray", "mutation"])
-def test_every_gate_that_runs_the_models_fails_with_the_cause_without_the_settings(monkeypatch, name):
-    settings(monkeypatch)
+def test_every_gate_that_runs_the_models_fails_with_the_cause_when_one_setting_is_missing(monkeypatch, name):
+    settings(monkeypatch, AXIMEM_TEST_QDRANT_URL=URL)
     monkeypatch.setattr(testing, "run", lambda *a, **k: pytest.fail("no pytest may start"))
     monkeypatch.setattr(testing, "check_tests", lambda *a, **k: pytest.fail("no pytest may start"))
     monkeypatch.setenv("MUTATION_TARGETS", "app.utils.*")
@@ -161,12 +153,21 @@ def test_every_gate_that_runs_the_models_fails_with_the_cause_without_the_settin
     result = cli.run_gate(name, core.Ctx(stage="pre-push", files=None))
 
     assert result.status == "FAIL"
-    assert "AXIMEM_TEST_QDRANT_URL" in result.output
-    assert "AXIMEM_TEST_QDRANT_DOCKER=1" in result.output
+    assert "AXIMEM_TEST_QDRANT_API_KEY is not set" in result.output
+    assert URL not in result.output
+
+
+def test_without_settings_every_process_of_the_suites_gets_them_blank_so_that_each_starts_its_own_node(monkeypatch):
+    settings(monkeypatch)
+    seen = [(argv, env) for argv, env in runs_of(testing.gate_tests, monkeypatch) if "erase" not in argv]
+
+    (heavy,) = [env for argv, env in seen if "-n" not in argv]
+    assert heavy["AXIMEM_TEST_QDRANT_URL"] == ""
+    assert heavy["AXIMEM_TEST_QDRANT_API_KEY"] == ""
 
 
 def test_snapshots_and_the_memory_budgets_get_the_settings(monkeypatch):
-    lan(monkeypatch)
+    external(monkeypatch)
     envs = []
     monkeypatch.setattr(testing, "check_tests", lambda argv, **kwargs: envs.append(kwargs.get("env")) or (True, ""))
 
@@ -176,9 +177,9 @@ def test_snapshots_and_the_memory_budgets_get_the_settings(monkeypatch):
     assert envs == [{"AXIMEM_TEST_QDRANT_URL": URL, "AXIMEM_TEST_QDRANT_API_KEY": KEY}] * 2
 
 
-def test_the_cluster_suite_never_gets_the_lan_server(monkeypatch):
+def test_the_cluster_suite_never_gets_a_server_that_already_runs(monkeypatch):
     """It stops and kills nodes, so it starts its own through Docker: the settings are cleared for it."""
-    lan(monkeypatch)
+    external(monkeypatch)
     seen = []
     monkeypatch.setattr(testing, "check_tests", lambda argv, **kwargs: seen.append((argv, kwargs["env"])) or (True, ""))
     monkeypatch.setattr(testing, "run", lambda *a, **k: (0, ""))
@@ -193,7 +194,7 @@ def test_the_cluster_suite_never_gets_the_lan_server(monkeypatch):
 
 
 def test_the_key_is_never_on_a_command_line_and_the_url_neither(monkeypatch):
-    lan(monkeypatch)
+    external(monkeypatch)
     seen = runs_of(testing.gate_tests, monkeypatch)
     seen += runs_of(testing.gate_tests_fast, monkeypatch, core.Ctx(stage="pre-commit", files=["app/a.py"]))
 

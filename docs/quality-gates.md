@@ -107,34 +107,30 @@ for more pytest workers than the GPU memory holds.
 **Qdrant requirement.** The integration and end-to-end suites run on a real Qdrant server, and the cluster suite on clusters of
 its own. Which server the first two use:
 
-* **The maintainer's LAN server (the default of the gates on that machine).** `AXIMEM_TEST_QDRANT_URL` and
-  `AXIMEM_TEST_QDRANT_API_KEY` name it. A gate that runs the models (`snapshots`, `tests-fast`, `tests`, `memray`, `mutation`) reads
-  them from the process environment first and then from the git-ignored `.env` of the checkout (a worktree needs its own),
-  hands them to its pytest runs through their environment (never on a command line) and never prints them. Without them the gate fails
-  and names them; it does not start a container. An `https` server is given the certificate bundle of the machine
-  (`SSL_CERT_FILE`, unless you set it): httpx trusts the bundle of certifi, not the store of the system, and the certificate of
-  the LAN server comes from the owner's own authority; verification stays on.
-* **A throwaway node through Docker (for a contributor with no server).** `AXIMEM_TEST_QDRANT_DOCKER=1`, in the environment or
-  the `.env`, makes the gates leave the two settings out, and `tests/qdrant_support.py` starts `qdrant/qdrant:v1.20.3` on a random
+* **A throwaway node through Docker (the default).** `tests/qdrant_support.py` starts `qdrant/qdrant:v1.20.3` on a random
   loopback port with an API key, once per pytest process, and removes it at the end. The preflight pulls the image when it is
   not local; a run that cannot start it (no Docker, an unreachable registry) ends with exit code 2 and the cause, it never skips.
+* **A server that already runs (opt-in).** `AXIMEM_TEST_QDRANT_URL` and `AXIMEM_TEST_QDRANT_API_KEY` name it, both or neither. A
+  gate that runs the models (`snapshots`, `tests-fast`, `tests`, `memray`, `mutation`) reads them from the process environment first
+  and then from the git-ignored `.env` of the checkout (a worktree needs its own), hands them to its pytest runs through their
+  environment (never on a command line) and never prints them; one without the other fails the gate and names the missing one. An
+  `https` server is given the certificate bundle of the machine (`SSL_CERT_FILE`, unless you set it): httpx trusts the bundle of
+  certifi, not the store of the system, and a server on a private network has a certificate from its owner's own authority;
+  verification stays on. Use a single node: a cluster behind one address is slow (the GPU/Qdrant selection took 29.6 minutes
+  against about 5 on a local node, because every collection a test makes goes through the consensus of three nodes) and 11 tests
+  of 5 files cannot pass there (a snapshot is made on one node and the request that downloads, lists or deletes it can reach
+  another one, HTTP 404: `test_cli_operator_commands.py` 2, `test_qdrant_pool.py` 1, `tests/e2e/test_backup_restore_e2e.py` 4,
+  `tests/e2e/test_storage_backup_and_permissions_e2e.py` 3; and the standalone test, `tests/e2e/test_standalone_e2e.py`, lets its
+  server connect to loopback only, by design, so its Qdrant must be on this host).
 
-**The LAN server also holds live collections** (Aximem, Semantica and others), so a run on it keeps to its own. Every prefix of a
+**A server that already runs may hold other collections** (a shared one does), so a run on it keeps to its own. Every prefix of a
 run comes from `unique_prefix()` (`axt` + the start time in hex + 6 random digits, so a leftover says when its run began), and
 `tests/qdrant_guard.py` does three things: it refuses, before it is sent, every HTTP request of the process to that server
 that names a collection, an alias or a snapshot outside the prefixes the process made, or that changes the cluster
 (`tests/integration/test_qdrant_guard.py` proves it, and that no live name is taken for a prefix); it removes at the start of
 the run the collections of killed runs whose prefix is older than 12 hours, and nothing else; and it removes the collections of
 every prefix of the run at the end. A subprocess that a test starts is not behind that guard; it gets the prefix of its test through
-its settings, as before. **What a cluster behind one address cannot do (measured 2026-12-09, the GPU/Qdrant selection of `tests/integration` and `tests/e2e`
-against the three-node LAN cluster).** 2,321 tests pass; 11 tests of 5 files cannot: a snapshot is made on one node, and the request
-that downloads, lists or deletes it can reach another one (HTTP 404), so the backup and restore tests need a node of their own
-(`test_cli_operator_commands.py` 2, `test_qdrant_pool.py` 1, `tests/e2e/test_backup_restore_e2e.py` 4,
-`tests/e2e/test_storage_backup_and_permissions_e2e.py` 3), and the standalone test (`tests/e2e/test_standalone_e2e.py`) lets its server
-connect to loopback only, by design, so its Qdrant must be on this host. The selection took 29.6 minutes,
-against about 5 on a local node, because every collection a test makes goes through the consensus of three nodes. Until the suites
-have a single-node server on the LAN, a machine that runs the whole of them sets `AXIMEM_TEST_QDRANT_DOCKER=1`.
-The cluster suite never uses the LAN server: it stops, kills and starts nodes, so the `e2e-qdrant` gate clears
+its settings, as before. The cluster suite never uses such a server: it stops, kills and starts nodes, so the `e2e-qdrant` gate clears
 the two settings for it and starts its own nodes through Docker (see below). The single node keeps its data in memory (`--tmpfs`), because payload-index creation fsyncs and a slow Docker storage driver turned
 each test's setup into seconds; the nodes of the shared cluster use the container disk, since their tests stop and start nodes with their data (the four-node and the second cluster of the restore tests keep theirs in memory, since no test there stops a node).
 In a push, `e2e-qdrant` runs only when the push touches the Qdrant layer or the cluster suite (`CLUSTER_INPUTS` in
@@ -144,8 +140,8 @@ In a push, `e2e-qdrant` runs only when the push touches the Qdrant layer or the 
 branch of `app/` and `main.py` (6,849 statements, 1,536 branches, 100%), so the cluster suite is a second proof of the Qdrant paths and
 not the only one. Its 36 test ids split by what they do to the server: 15 stop, kill or start nodes or build clusters of their own
 (`test_cluster_failover.py`, 6; `test_cluster_backup_restore_other_clusters.py`, 9) and need Docker; the other 21 only use collections
-of their own, but loop over one address per node (per-node equality, writers through every node), which the single address of the LAN
-server cannot give, so they stay on the Docker cluster too until the nodes can be addressed one by one.
+of their own, but loop over one address per node (per-node equality, writers through every node), which only the Docker cluster of
+the gate gives, so all 36 run there.
 The cluster suite always starts its own nodes: three for the shared cluster, and a four-node cluster and a second three-node cluster for the restore tests of `tests/cluster/test_cluster_backup_restore_other_clusters.py`. These gates do not report `SKIP` without a GPU or without Docker: The `e2e-qdrant` gate gets 3 hours instead of the 30 every other gate gets (`E2E_QDRANT_TIMEOUT_SECONDS` in `scripts/quality/testing.py`), because the suite starts three clusters and waits for their replicas. The `tests-fast` and `tests` gates get 3 hours as well (`TESTS_TIMEOUT_SECONDS`), because the integration and end-to-end suites take 22 to 29 minutes on the maintainer's machine and a busy machine pushed them past the half hour.
 they fail. See
 [GPU models](gpu-models.md) for the host requirements. The static gates (ruff, imports, bandit, semgrep,

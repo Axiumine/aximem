@@ -3,7 +3,7 @@
 
 """Keeps a test run on a Qdrant server that is not its own (``AXIMEM_TEST_QDRANT_URL``) to the collections it made.
 
-The server of the maintainer's LAN also holds the live collections of Aximem and of other services, so a test run there must
+A server that already runs (a shared cluster) also holds the live collections of Aximem and of other services, so a test run there must
 never read, write or delete anything outside the prefixes it chose. Three things keep it so:
 
 * every prefix a test run uses comes from ``unique_prefix()``: ``axt`` + the start time in hex + a random part. A collection

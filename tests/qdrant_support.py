@@ -6,8 +6,8 @@
 Nothing is simulated. The suites talk to ``qdrant/qdrant`` (the version the service requires and the gates
 pin) started through Docker with an API key, on random loopback ports, and removed at the end. A run that
 cannot start the container ends at once, it never skips (see ``require_docker``). ``AXIMEM_TEST_QDRANT_URL``
-(with ``AXIMEM_TEST_QDRANT_API_KEY``) points the suites at a server that already runs, such as the one on the
-maintainer's LAN, which also holds live collections: the tests then keep to collections of their own under a prefix of
+(with ``AXIMEM_TEST_QDRANT_API_KEY``) points the suites at a server that already runs, such as a shared cluster
+that also holds live collections: the tests then keep to collections of their own under a prefix of
 ``tests/qdrant_guard.py`` (the guard refuses a request that names any other), delete them afterwards, and remove the leftovers of
 killed runs at the start.
 """
@@ -77,7 +77,7 @@ def unique_prefix() -> str:
 def own_layout() -> dict[str, int]:
     """The shard and replica counts of the settings, for a collection that a test makes with the raw client.
 
-    A server that is not a single node (the LAN cluster) gives a collection made without them its own default (three shards),
+    A server that is not a single node (a cluster) gives a collection made without them its own default (three shards),
     which is not the layout the settings say and the schema check refuses.
     """
     from app.config.settings import settings
