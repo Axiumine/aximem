@@ -15,7 +15,11 @@ from pathlib import Path
 import pytest
 
 from app.repositories.embeddings.tensorrt_runtime import probe_gpu
-from tests.gpu_preflight import require_gpu, worker_budget_problem
+from tests.gpu_preflight import (
+    environment_outside_mutmut,
+    require_gpu,
+    worker_budget_problem,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 GIB = 1024**3
@@ -76,7 +80,7 @@ def test_a_failed_preflight_ends_the_pytest_run_without_skipping(tmp_path, envir
         [sys.executable, "-m", "pytest", str(tmp_path), "-p", "no:cacheprovider", "-c", os.devnull,
          "--rootdir", str(tmp_path)],
         cwd=ROOT,
-        env={**os.environ, "PYTHONPATH": str(ROOT), **environment},
+        env={**environment_outside_mutmut(), "PYTHONPATH": str(ROOT), **environment},
         capture_output=True,
         text=True,
         timeout=120,
@@ -103,7 +107,7 @@ def test_every_suite_of_the_pre_push_gates_ends_the_run_when_no_gpu_is_visible(p
     result = subprocess.run(  # noqa: S603 - a program of the test setup, run without a shell
         [sys.executable, "-m", "pytest", path, "-p", "no:cacheprovider", *marker],
         cwd=ROOT,
-        env={**os.environ, "CUDA_VISIBLE_DEVICES": "-1"},
+        env={**environment_outside_mutmut(), "CUDA_VISIBLE_DEVICES": "-1"},
         capture_output=True,
         text=True,
         timeout=300,

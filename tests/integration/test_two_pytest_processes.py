@@ -20,6 +20,7 @@ from _pytest.mark.expression import Expression
 
 from scripts.quality import core, testing
 from tests import hardware_markers
+from tests.gpu_preflight import environment_outside_mutmut
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -251,7 +252,7 @@ def collect(tmp_path: Path, expression: str, *files: str, hide_gpu: bool = False
     return subprocess.run(  # noqa: S603 - a program of the test setup, run without a shell
         [sys.executable, "-m", "pytest", *files, "--collect-only", "-q", "-m", expression, "-p", "no:cacheprovider"],
         cwd=ROOT,
-        env={**os.environ, **({"CUDA_VISIBLE_DEVICES": "-1"} if hide_gpu else {})},
+        env={**environment_outside_mutmut(), **({"CUDA_VISIBLE_DEVICES": "-1"} if hide_gpu else {})},
         capture_output=True,
         text=True,
         timeout=300,
