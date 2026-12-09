@@ -67,7 +67,7 @@ def test_the_sandbox_runs_as_an_unprivileged_user_with_no_group_no_capability_an
     assert _value("User") == ["aximem-ci"]
     assert _value("Group") == ["aximem-ci"]
     assert _value("SupplementaryGroups") == [""]
-    assert _value("NoNewPrivileges") == ["yes"]
+    assert _value("NoNewPrivileges") == []  # set inside the job by setpriv: the AppArmor profile of pasta refuses it on the unit
     assert _value("CapabilityBoundingSet") == [""]
     assert _value("AmbientCapabilities") == [""]
     assert _value("RestrictSUIDSGID") == ["yes"]
@@ -126,7 +126,7 @@ def test_every_unit_that_runs_job_code_has_the_sandbox_once_and_starts_it_throug
     assert "ExecStartPre=+/usr/local/libexec/aximem-ci/guard.sh check" in text  # no guard table, no start
     assert "Requires=aximem-ci-guard.service" in text
     assert re.match(r"ExecStart=/usr/bin/pasta --quiet --config-net -4 --no-map-gw -t none -u none -T none -U none -- ", exec_start)
-    assert "/usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all --" in exec_start
+    assert "/usr/bin/setpriv --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all --" in exec_start
     assert "User=root" not in text
 
 

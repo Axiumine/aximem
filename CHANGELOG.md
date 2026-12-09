@@ -22,7 +22,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   `gpu mutation (changed modules)`; a Dependabot pull request runs only after the label `run-gpu`, a fork never. The runner is a
   dedicated unprivileged user (`aximem-ci`: no login, no sudo, no group) in a hardened systemd unit (`ProtectSystem=strict`,
   `ProtectHome`, `InaccessiblePaths` for `/media`, `/mnt` and the backups, a closed device policy with the GPU only, memory and
-  task limits, `NoNewPrivileges`, no capability), started under `pasta` in a network namespace of its own: a job reaches GitHub,
+  task limits, no capability, `no_new_privs` for the job), started under `pasta` in a network namespace of its own: a job reaches GitHub,
   the package indexes, the Qdrant address on its port and the resolver on port 53, and nothing else of the LAN or of the PC (an nft
   table keyed on the runner's uid, `scripts/runner/guard.sh`, and `IPAddressDeny` in the unit as a second layer; the live services
   on loopback are not in the namespace at all). The Qdrant key is in a root-owned `0640` file of the runner, not a GitHub

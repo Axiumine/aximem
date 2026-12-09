@@ -42,8 +42,8 @@ one; a pull request that widens any of the above fails them, and has to change t
 What does **not** run there, and stays in the manual `stage promotion` and in `pre-push`:
 
 * **The node-control tests** (`tests/cluster`: stop, kill and start Qdrant nodes). They need Docker, and Docker for the runner user
-  can only be rootless Docker or Podman. That needs `newuidmap`, a setuid program, which the hardened unit forbids
-  (`NoNewPrivileges=yes`), and the runner user must never join the `docker` group (that is root on the PC). Loosening the unit
+  can only be rootless Docker or Podman. That needs `newuidmap`, a setuid program, which the job cannot use
+  (it runs with `no_new_privs`), and the runner user must never join the `docker` group (that is root on the PC). Loosening the unit
   for one suite is the wrong trade; if the maintainer wants them in CI, the safe shape is a second, separate unit with its own
   user, not this one. They also must never touch a live node, which the plan already says.
 * **Qodana** (Docker, and a token from a secrets manager, which the runner must not reach).
@@ -116,7 +116,7 @@ Three layers, so that one failing does not open the LAN:
    (development tools), and any list would have been wrong a minute later. `pasta` runs without port forwarding in either
    direction (`-t none -u none -T none -U none`), without the mapping of the gateway to the host (`--no-map-gw`) and IPv4 only
    (`-4`). Inside the namespace the job's process is "root" of a user namespace that maps to the runner user, with every
-   capability dropped (`setpriv --bounding-set=-all`); outside it is the unprivileged `aximem-ci`.
+   capability dropped and `no_new_privs` set (`setpriv --no-new-privs --bounding-set=-all`); outside it is the unprivileged `aximem-ci`.
 2. **An nft table keyed on the runner user** (`inet aximem_ci_guard`, `scripts/runner/guard.sh`, loaded by
    `aximem-ci-guard.service`, the same pattern as `aximem_guard` for the metrics port). It sees every connection that leaves
    the PC for a job, because they all leave from `pasta` as that uid: the Qdrant port and the resolver port are accepted, anything
@@ -205,7 +205,7 @@ All three units that run job code (the runner, its one-time registration and the
 | What | How |
 |---|---|
 | Who | the system user `aximem-ci`: no login shell, locked password, no sudo, no supplementary group (not `docker`, not `video`: the GPU device nodes are open to every user on this PC) |
-| Privileges | `NoNewPrivileges=yes`, `CapabilityBoundingSet=` empty, `RestrictSUIDSGID=yes`, `LockPersonality`, no realtime |
+| Privileges | `no_new_privs` and no capability for the job (`setpriv` in `ExecStart`; the unit cannot set `NoNewPrivileges=` because the AppArmor profile of pasta then refuses to start the job), `CapabilityBoundingSet=` empty, `RestrictSUIDSGID=yes`, `LockPersonality`, no realtime |
 | Files | `ProtectSystem=strict`; only `/var/lib/aximem-ci` is writable; `ProtectHome=yes` hides `/home` and `/root`; `InaccessiblePaths` hides `/media`, `/mnt`, `/srv`, `/var/backups` and `/etc/aximem-ci` (so the live Aximem data, the dev checkouts and the backups are not visible); a private `/tmp` |
 | Processes | `ProtectProc=invisible`: it does not see other users' processes; `KillMode=control-group` kills everything of a job when the unit stops |
 | Devices | `DevicePolicy=closed` with the NVIDIA nodes and `/dev/net/tun` allowed |

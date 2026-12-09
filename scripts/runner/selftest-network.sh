@@ -174,7 +174,7 @@ TARGETS=(
 run_as_runner() {
     setpriv --reuid="$RUNNER_UID" --regid="$RUNNER_UID" --clear-groups -- \
         pasta --config-net -4 --no-map-gw -t none -u none -T none -U none -- \
-        setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all -- \
+        setpriv --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all -- \
         /usr/bin/python3 -I -c "$PROBE" "$@" 2>&1
 }
 
@@ -277,7 +277,7 @@ check_output="$(AXIMEM_TEST_QDRANT_URL="http://$QDRANT_IP:6333" AXIMEM_TEST_QDRA
     AXIMEM_CI_TARGETS_FILE="$WORK/targets" AXIMEM_CI_CHECK_SITES="http://$PUBLIC_IP" \
     setpriv --reuid="$RUNNER_UID" --regid="$RUNNER_UID" --clear-groups -- \
     pasta --config-net -4 --no-map-gw -t none -u none -T none -U none -- \
-    setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all -- \
+    setpriv --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all -- \
     /usr/bin/bash "$HERE/check-runner.sh" --inside --lan-host "$OTHER_IP" 2>&1)" || check_status=$?
 while IFS= read -r line; do printf '  %s\n' "$line"; done <<<"$check_output"
 if [ "$check_status" -ne 0 ]; then

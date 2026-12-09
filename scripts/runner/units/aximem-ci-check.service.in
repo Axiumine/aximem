@@ -13,5 +13,5 @@ RequiresMountsFor=@STATE@
 Type=oneshot
 @SANDBOX@
 ExecStartPre=+/usr/local/libexec/aximem-ci/guard.sh check
-ExecStart=/usr/bin/pasta --quiet --config-net -4 --no-map-gw -t none -u none -T none -U none -- /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all -- /usr/bin/bash /usr/local/libexec/aximem-ci/check-runner.sh --inside
+ExecStart=/usr/bin/pasta --quiet --config-net -4 --no-map-gw -t none -u none -T none -U none -- /usr/bin/setpriv --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all -- /usr/bin/bash /usr/local/libexec/aximem-ci/check-runner.sh --inside
 TimeoutStartSec=300

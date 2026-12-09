@@ -18,8 +18,8 @@ Type=simple
 # Fail closed if the table has been flushed since the guard unit ran (the "+" runs this one line as root).
 ExecStartPre=+/usr/local/libexec/aximem-ci/guard.sh check
 # pasta makes a user and network namespace for everything below it and carries its traffic as the runner user, which is what the
-# nft table and IPAddressDeny match. setpriv drops every capability of the process inside that namespace.
-ExecStart=/usr/bin/pasta --quiet --config-net -4 --no-map-gw -t none -u none -T none -U none -- /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all -- /usr/bin/bash /usr/local/libexec/aximem-ci/run-runner.sh
+# nft table and IPAddressDeny match. setpriv drops every capability of the process inside that namespace and sets no_new_privs for it (the unit cannot: see sandbox.conf).
+ExecStart=/usr/bin/pasta --quiet --config-net -4 --no-map-gw -t none -u none -T none -U none -- /usr/bin/setpriv --no-new-privs --bounding-set=-all --inh-caps=-all --ambient-caps=-all -- /usr/bin/bash /usr/local/libexec/aximem-ci/run-runner.sh
 Restart=always
 RestartSec=15
 # 78: the runner is not registered; restarting would not change that.
