@@ -153,7 +153,12 @@ the `reuse` gate, which always runs, catches a file without a notice at the comm
 checked in the push).
 `tests-fast` also runs when a staged file is one that the integration tests read besides code (`docs/`, `README.md`,
 `CHANGELOG.md`, `.env.example`, `release-superseded.json`, `.github/`), so a docs-only commit meets the reference-document
-tests at the commit and not first at the push. A commit that only deletes files is not an empty one: the removed paths count
+tests at the commit and not first at the push. For such a commit alone (no Python file and no test staged) it runs only the
+test files that read what is staged, not the whole of `tests/integration`: `scripts/quality/test_inputs.py` finds them from the
+source of the tests (a string that names the input, a support module or a `conftest.py` that does, or a read of the whole tree),
+so a documents-only commit runs a few dozen files and no GPU test to speak of. `tests/integration/test_test_inputs.py` plants each
+kind of reader, so a new reader is found without anyone listing it, and fails when an entry of `TEST_INPUTS` has no reader. The
+push runs the whole suite, with coverage. A commit that only deletes files is not an empty one: the removed paths count
 for the gates over the whole project (mypy, vulture, import-linter, the tests, shellcheck, actionlint), and nothing is linted
 in a file that is gone.
 

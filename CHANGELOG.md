@@ -160,6 +160,16 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Changed
 
+- **A commit of documents alone runs only the integration tests that read them.** `tests-fast` ran all of `tests/integration` whenever a staged
+  file was code, a test, or one of `TEST_INPUTS` (`docs/`, `README.md`, `CHANGELOG.md`, `.env.example`, `release-superseded.json`,
+  `.github/`), and the push ran it again. A commit that stages one of those inputs and no Python file or test now runs the test
+  files that read what is staged: `scripts/quality/test_inputs.py` finds them from the source of the tests (a string that names
+  the input, in the file, in a support module it imports to any depth or in a `conftest.py` above it, or a read of the whole tree:
+  `repo_files`, `rglob`, `walk`, `git ls-files`, `uv build`, `git archive`), so a new reader is selected without being listed. For `docs/`
+  that is 24 of 323 test files; for `.github/` 51. Code or test changes still run the whole suite, and the push
+  still runs everything with coverage. `tests/integration/test_test_inputs.py` plants each kind of reader and fails when an entry
+  of `TEST_INPUTS` has none.
+
 - **`tests` and `tests-fast` run the tests that need neither the GPU nor Qdrant on pytest-xdist workers, beside the rest.** Each
   suite was one pytest process that ran 7,581 integration tests one after the other, though about four in five of them (the 59
   release-flow files that start bash, git and a fake `gh` and wait on them, the settings, document and gate tests) use neither the

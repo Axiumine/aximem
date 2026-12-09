@@ -56,8 +56,11 @@ def test_a_staged_snapshot_file_runs_the_snapshot_and_integration_gates(monkeypa
 
 
 @pytest.mark.parametrize("staged", ["docs/quality-gates.md", "README.md", "CHANGELOG.md", ".env.example", ".github/workflows/ci.yml"])
-def test_a_staged_file_that_the_integration_tests_read_runs_the_fast_tests(monkeypatch, staged):
-    assert "tests/integration" in ran(testing.gate_tests_fast, monkeypatch, [staged])
+def test_a_staged_file_that_the_integration_tests_read_runs_the_tests_that_read_it(monkeypatch, staged):
+    command = ran(testing.gate_tests_fast, monkeypatch, [staged])
+
+    assert any(word.startswith("tests/integration/test_") for word in command)  # the files that read it...
+    assert "tests/integration" not in command  # ...and not the whole suite
     assert ran(testing.gate_snapshots, monkeypatch, [staged]) is None
 
 
@@ -160,3 +163,79 @@ def test_the_semgrep_packs_variable_replaces_the_default_and_empty_leaves_them_o
     monkeypatch.setenv("SEMGREP_PACKS", value)
 
     assert semgrep_args(monkeypatch, core.Ctx(stage="pre-push", files=None)) == configs
+
+
+def ran_half(gate, monkeypatch, files, readers=None):
+    """The targets and ``allow_empty`` that ``tests-fast`` hands to its two pytest processes, or ``None`` when it skips."""
+    seen = []
+    monkeypatch.setattr(testing, "run_half", lambda argv, env, timeout, *, allow_empty: seen.append((argv, allow_empty)) or (True, ""))
+    if readers is not None:
+        monkeypatch.setattr(testing.test_inputs, "readers", lambda root, entries: seen.append(("readers", list(entries))) or readers)
+    try:
+        gate(core.Ctx(stage="pre-commit", files=files))
+    except core.Skip:
+        return None
+    return seen
+
+
+@pytest.mark.parametrize(("staged", "entry"), [
+    ("docs/quality-gates.md", "docs/"), ("README.md", "README.md"), ("CHANGELOG.md", "CHANGELOG.md"),
+    (".env.example", ".env.example"), (".github/workflows/ci.yml", ".github/"),
+])
+def test_a_commit_of_documents_alone_runs_only_the_test_files_that_read_them(monkeypatch, staged, entry):
+    seen = ran_half(testing.gate_tests_fast, monkeypatch, [staged], readers=["tests/integration/test_reference_docs.py"])
+
+    assert seen[0] == ("readers", [entry])  # only the entry of the staged file is asked for
+    runs = seen[1:]
+    assert len(runs) == 2
+    for argv, allow_empty in runs:
+        assert "tests/integration/test_reference_docs.py" in argv
+        assert "tests/integration" not in argv
+        assert allow_empty  # one of the two processes may select none of the readers
+
+
+def test_the_inputs_of_a_commit_are_the_ones_it_stages_and_no_others(monkeypatch):
+    staged = ["docs/a.md", "CHANGELOG.md", "LICENSE"]
+
+    seen = ran_half(testing.gate_tests_fast, monkeypatch, staged, readers=["tests/integration/test_x.py"])
+
+    assert seen[0] == ("readers", ["docs/", "CHANGELOG.md"])
+
+
+@pytest.mark.parametrize("staged", [
+    ["app/a.py"], ["tests/integration/test_a.py"], ["tests/integration/__snapshots__/test_snapshots.ambr"],
+    ["docs/a.md", "app/a.py"], ["CHANGELOG.md", "tests/e2e/test_a.py"], ["scripts/quality/testing.py", "README.md"],
+])
+def test_a_commit_of_code_or_tests_runs_the_whole_integration_suite_even_with_documents(monkeypatch, staged):
+    seen = ran_half(testing.gate_tests_fast, monkeypatch, staged, readers=["tests/integration/test_reference_docs.py"])
+
+    assert all(entry[0] != "readers" for entry in seen)
+    for argv, allow_empty in seen:
+        assert "tests/integration" in argv
+        assert not allow_empty
+
+
+def test_documents_that_no_test_reads_fall_back_to_the_whole_suite(monkeypatch):
+    seen = ran_half(testing.gate_tests_fast, monkeypatch, ["docs/a.md"], readers=[])
+
+    for argv, allow_empty in seen[1:]:
+        assert "tests/integration" in argv
+        assert not allow_empty
+
+
+def test_the_documents_a_commit_stages_are_read_by_the_real_scan(monkeypatch):
+    """The real scan, not a stand-in: the reference-document tests are among the readers of a staged document."""
+    seen = ran_half(testing.gate_tests_fast, monkeypatch, ["docs/quality-gates.md"])
+
+    argv = seen[0][0]
+    assert "tests/integration/test_reference_docs.py" in argv
+    assert sum(word.startswith("tests/integration/test_") for word in argv) < 80  # a few dozen files, not three hundred
+
+
+def test_a_whole_project_run_of_the_fast_tests_is_not_narrowed(monkeypatch):
+    seen = []
+    monkeypatch.setattr(testing, "run_half", lambda argv, env, timeout, *, allow_empty: seen.append((argv, allow_empty)) or (True, ""))
+
+    assert testing.gate_tests_fast(core.Ctx(stage="pre-commit", files=None)) == (True, "")
+
+    assert all("tests/integration" in argv and not allow_empty for argv, allow_empty in seen)

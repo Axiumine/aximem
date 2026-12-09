@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from . import core
+from . import core, test_inputs
 from .core import (
     SUITES,
     Ctx,
@@ -143,9 +143,22 @@ def run_in_two_processes(
 
 
 def gate_tests_fast(ctx: Ctx) -> tuple[bool, str]:
-    if ctx.scoped and not (ctx.py_changed(CODE_PREFIXES) or ctx.touches("tests/", *TEST_INPUTS)):
-        raise Skip("no code or test changes")
-    return run_in_two_processes(["tests/integration"], ["-x"], coverage=False, timeout=TESTS_TIMEOUT_SECONDS)
+    """``tests/integration`` for staged code or tests; for documents alone, only the test files that read them.
+
+    A commit that stages no Python file and no test but one of ``TEST_INPUTS`` can break only what reads those files
+    (``scripts/quality/test_inputs.py`` finds the readers from the source of the tests), so it runs those test files and not
+    the other thousands; the push runs the whole suite again, with coverage.
+    """
+    targets, partial = ["tests/integration"], False
+    if ctx.scoped:
+        changes_code = ctx.py_changed(CODE_PREFIXES) or ctx.touches("tests/")
+        touched = [entry for entry in TEST_INPUTS if ctx.touches(entry)]
+        if not (changes_code or touched):
+            raise Skip("no code or test changes")
+        if not changes_code:
+            readers = test_inputs.readers(core.ROOT, touched)
+            targets, partial = readers or targets, bool(readers)
+    return run_in_two_processes(targets, ["-x"], coverage=False, timeout=TESTS_TIMEOUT_SECONDS, allow_empty=partial)
 
 
 def coverage_file(gate: str | None = None) -> Path:
