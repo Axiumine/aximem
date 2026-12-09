@@ -121,12 +121,19 @@ vulture, radon, shellcheck, actionlint, reuse, mypy, pylint), `tests/architectur
 | Stage | Pipeline |
 |---|---|
 | `pre-commit` (staged files) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse → mypy, pylint, architecture, package, malware, vex → snapshots, tests-fast |
-| `pre-push` (whole project) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel → sbom → tests → e2e-qdrant → coverage → memray → qodana → mutation |
+| `pre-push` (whole project) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel → sbom → tests, e2e-qdrant, qodana → coverage, memray → mutation |
 | `ci` (the gates hosted CI runs) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel |
 
 `pre-push` puts the cheap gates first (trivy needs a few seconds and the network, the suites need minutes), so a
-finding there refuses the push before the GPU suites start. `coverage` comes after `tests` and `e2e-qdrant`, whose
-data it reads.
+finding there refuses the push before the GPU suites start. Gates in one group (the names between commas above) run at the
+same time and the stage waits for all of them: `tests`, `e2e-qdrant` and `qodana` need nothing of each other (each pytest
+process starts a Qdrant node or cluster of its own, named with a random tag and published on random ports, and holds one
+embedder and reranker pair on the GPU; Qodana needs Docker and the CPU only), so they overlap, and the push takes as long as
+the slowest of them. `coverage` comes after `tests` and `e2e-qdrant`, whose data it reads, and shares its group with
+`memray`; `mutation` is last, so the one gate that can run for hours never starts after a failure that a shorter gate
+would have found. A group's pytest processes together stay inside the GPU memory budget of the preflight
+(`registry.GPU_PROCESSES`, checked by a test for the 24 GiB card): a card with less memory than the one in
+[GPU models](gpu-models.md) may need `SKIP` for one gate of the group, run on its own.
 
 `malware` and `vex` are in `pre-commit` and report `SKIP` unless a file they read is staged: `uv.lock`, the lock file and
 `package.json` of the test harness image, `pyproject.toml` or `.trivyignore` for `malware`, the VEX document or `.trivyignore`
@@ -333,9 +340,9 @@ wheel or the sdist.
 | `sbom` | the SBOM that `release.yml` signs can be made from `uv.lock` and is valid: `scripts/release/sbom.py` makes it with the `uv` of the machine (`uv export --frozen --format cyclonedx1.5`, offline) and checks CycloneDX 1.5, one component with a name, a version and a purl for each package the lock reaches from the wheel's dependencies and none for the `dev` group, the root component Aximem with the version, and a graph whose every reference exists; two runs must give the same bytes. The version is the static one of `pyproject.toml`, else the rehearsal version `0.0.0`. Fails (never skips) without `uv`. In `pre-push` only: it needs no GPU and no Docker, but guards the release, which no push reaches, so it is not in the `ci` stage that hosted CI runs by name. See [Releasing Aximem](release.md#the-sbom) | `scripts/quality/sbom.py`, `scripts/release/sbom.py` |
 | `snapshots` | syrupy snapshot tests (`-m snapshot`): CLI argument tree, settings defaults, Qdrant collection layout and payload types, MCP meta-tool signatures and tool catalogue, HTTP route table | `tests/integration/test_snapshots.py`, `tests/e2e/test_snapshots_e2e.py` |
 | `tests-fast` | `tests/integration`, stopping at the first failure (the architecture tests are the `architecture` gate); every warning is an error (`filterwarnings = error`, see [Warnings](#warnings)) | `pytest.ini` |
-| `tests` | architecture + integration + end-to-end on one Qdrant node with branch coverage (erases previous coverage data first); every warning is an error, as in `tests-fast` | `[tool.coverage.*]`, `pytest.ini` |
-| `e2e-qdrant` | `tests/cluster` (`-m cluster`) against a real three-node Qdrant cluster (replication factor 3, write consistency 2, strong ordering, API key and internal authentication; the restore tests also start a four-node and a second three-node cluster), appending to the coverage data (fails without a GPU or without Docker) | `tests/cluster/conftest.py`, `tests/qdrant_support.py` |
-| `coverage` | combined **100 %** line and branch coverage of `app` and `main.py`, from the single-node and cluster runs together | `[tool.coverage.report]` |
+| `tests` | architecture + integration + end-to-end on one Qdrant node with branch coverage, written to `.coverage-data/tests/.coverage` (erases that file's earlier data first); every warning is an error, as in `tests-fast` | `[tool.coverage.*]`, `pytest.ini` |
+| `e2e-qdrant` | `tests/cluster` (`-m cluster`) against a real three-node Qdrant cluster (replication factor 3, write consistency 2, strong ordering, API key and internal authentication; the restore tests also start a four-node and a second three-node cluster), with its coverage written to `.coverage-data/e2e-qdrant/.coverage` (fails without a GPU or without Docker) | `tests/cluster/conftest.py`, `tests/qdrant_support.py` |
+| `coverage` | combined **100 %** line and branch coverage of `app` and `main.py`, from the single-node and cluster runs together (`coverage combine --keep` of the two data files written since the stage began, then `coverage report --fail-under=100`) | `[tool.coverage.report]` |
 | `memray` | memory budgets (`@pytest.mark.limit_memory`) via pytest-memray, run as `pytest tests/e2e -m memory --memray` (Linux/macOS only) | `tests/e2e/test_memory_budget_e2e.py` |
 | `trivy` | HIGH/CRITICAL vulnerabilities (fixed ones), secrets and misconfigurations (`fs` scan); the binary named by `TRIVY_BIN` or on `PATH`, else the pinned Docker image; fails when neither is available; it skips `mutants/` (mutmut's untracked copy of the project, whose own `uv.lock` holds the old pins until the next mutation run) like `.venv` and `test_harness/runs`; what is done with a finding, and with the ones it does not report, is in [Dependency findings](#dependency-findings) | `trivy.yaml`, `.trivyignore` |
 | `malware` | no locked dependency is a malicious package: `uv.lock` (read with `tomllib`) and the `package-lock.json` of the test harness image are read, and OSV (`POST https://api.osv.dev/v1/querybatch`, ecosystem `PyPI` and `npm`) is asked about every package at its locked version; an id that starts with `MAL-` fails the gate. An unreachable API, a malformed answer and a package from a git, path or URL source (it cannot be asked about) fail it too; nothing passes by not looking. Standard library only. Accepted findings are the entries of `.trivyignore`. See [Malicious dependencies](#malicious-dependencies) | `scripts/quality/malware.py`, `.trivyignore` |
@@ -404,7 +411,9 @@ findings of a group that is off with `uv run ruff check --no-cache --extend-sele
 ### Coverage
 
 `tests` collects branch coverage from `tests/architecture`, `tests/integration` and `tests/e2e`;
-`e2e-qdrant` appends the cluster run; `coverage` then fails below 100 % for the two together.
+`e2e-qdrant` collects the cluster run into a data file of its own (the two gates run at the same time, so they cannot
+append to one file); `coverage` combines the two files and then fails below 100 % for the two together. In a stage it takes
+only files written since the stage began, so a gate left out with `SKIP` does not leave old data that would cover new code.
 Every Qdrant path the cluster suite alone reaches (failover between nodes, the per-node check) is meant to be covered
 by single-node tests with injected faults too, so the cluster suite is a second proof of them; whatever only
 the cluster run covers is left untested without it, so `coverage` fails too, because untested code cannot be called covered.
@@ -415,7 +424,9 @@ In parallel mode every measured process writes its own `.coverage.<host>.pid<N>.
 `coverage combine` merges the fragments into one data file. `[tool.coverage.run] data_file` puts that data file
 and its fragments in `.coverage-data/` (ignored by Git, semgrep, trivy, Qodana and radon), so nothing
 named `.coverage*` is written to the repository root, not even by an interrupted run. `pytest --cov` combines
-when it finishes; `tests` starts with `coverage erase`, which removes the data file and any leftover fragments.
+when it finishes; `tests` and `e2e-qdrant` start with `coverage erase` on their own data file
+(`COVERAGE_FILE=.coverage-data/<gate>/.coverage`), which removes it and any leftover fragments next to it, and
+`coverage` writes the combined file the configuration names, `.coverage-data/.coverage`.
 To merge fragments by hand, run `coverage combine --append`; to start over, delete `.coverage-data/`.
 
 ### Package contents

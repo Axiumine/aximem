@@ -160,6 +160,20 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Changed
 
+- **The pre-push gates run side by side where they need nothing of each other.** `tests`, `e2e-qdrant` and `qodana` were three
+  groups one after the other; they are one group now (the suites are pytest processes with a Qdrant node of their own, container
+  names with a random tag and random ports, and one embedder and reranker pair each; Qodana needs Docker and the CPU only), and
+  `coverage` and `memray` follow as one group before `mutation`, the gate that can run for hours, so it still starts only when
+  everything before it passed. Every gate of a group is still waited for and reported, and a failed group stops the stage.
+  `tests` and `e2e-qdrant` no longer share one coverage data file (`e2e-qdrant` used to append to the file `tests` wrote, which two
+  concurrent runs would race on): each erases and writes `.coverage-data/<gate>/.coverage` (`COVERAGE_FILE`), and `coverage` runs
+  `coverage combine --keep` over the files written since the stage began, then `coverage report --fail-under=100` on the combined
+  `.coverage-data/.coverage`. A gate that was left out with `SKIP` or `ONLY` no longer lets its data from an earlier run count (the
+  old `tests` gate erased everything first; the new one erases its own file and `coverage` ignores files older than the stage), and
+  `coverage` with no data from this run fails and says which gate to run. `registry.GPU_PROCESSES` counts the pytest processes
+  each gate holds on the GPU, and a test fails when a group holds more engine pairs than the preflight's budget allows on the
+  24 GiB card. The thresholds, the suites and the tests that each gate selects are unchanged.
+
 - **The size check of a memory counts what the local reranker really reads.** It counted both views of a memory (the embedding text
   and the reranker's labelled text) with the embedder's tokenizer only, against 445 (512 - 64 - 3 special tokens), which holds
   for two BERT models that share a vocabulary but not for a reranker of another family: the XLM-RoBERTa tokenizer of

@@ -12,15 +12,18 @@ each suite ends its run without a GPU or without Docker.
 import ast
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
 
 from scripts.quality import cli, core, registry, security, static, testing
+from tests import gpu_preflight
 
 ROOT = Path(__file__).resolve().parents[2]
 STATIC_GATES = ["ruff", "imports", "bandit", "semgrep", "vulture", "radon-cc", "radon-mi", "shellcheck", "actionlint", "reuse"]
 HOSTED_GATES = [*STATIC_GATES, "trivy", "malware", "vex", "mypy", "pylint", "architecture", "package", "wheel"]
+DOCUMENTED_CARD_BYTES = 24 * 1024**3  # docs/gpu-models.md: an RTX PRO 4000 Blackwell
 NEEDS_GPU_OR_DOCKER = {
     "snapshots", "tests-fast", "tests", "e2e-qdrant", "coverage", "memray", "qodana", "mutation",
 }
@@ -30,17 +33,47 @@ def _pre_push_order():
     return [name for group in registry.STAGES["pre-push"] for name in group]
 
 
-def test_the_pre_push_pipeline_runs_the_cheap_gates_first_and_each_gate_after_the_data_it_reads():
+def test_the_pre_push_pipeline_runs_the_cheap_gates_first():
     order = _pre_push_order()
-    groups = registry.STAGES["pre-push"]
 
     for cheap in HOSTED_GATES:
         assert order.index(cheap) < order.index("tests"), f"{cheap} should fail the push before the long suites start"
-    assert groups[0] == [*STATIC_GATES, "trivy", "malware", "vex"]
-    assert order.index("tests") < order.index("e2e-qdrant") < order.index("coverage")  # coverage reads both data files
-    assert order.index("coverage") < order.index("memray") < order.index("qodana") < order.index("mutation")
-    assert order[-1] == "mutation"
+    assert registry.STAGES["pre-push"][0] == [*STATIC_GATES, "trivy", "malware", "vex"]
     assert len(order) == len(set(order))
+
+
+def test_the_pre_push_pipeline_runs_each_gate_after_the_data_it_reads_and_mutation_last():
+    groups = registry.STAGES["pre-push"]
+    group_of = {name: number for number, group in enumerate(groups) for name in group}
+
+    assert group_of["tests"] < group_of["coverage"] > group_of["e2e-qdrant"]  # coverage reads both data files
+    assert group_of["coverage"] < group_of["mutation"]
+    assert group_of["memray"] < group_of["mutation"]
+    assert group_of["qodana"] < group_of["mutation"]
+    assert groups[-1] == ["mutation"]  # the one gate that runs for hours starts only when every other gate passed
+
+
+def test_the_long_gates_that_need_no_gpu_run_beside_the_suites_instead_of_after_them():
+    groups = registry.STAGES["pre-push"]
+
+    (long_group,) = [group for group in groups if "tests" in group]
+    assert {"tests", "e2e-qdrant", "qodana"} <= set(long_group)  # qodana is Docker and CPU, e2e-qdrant has its own nodes
+    assert "coverage" not in long_group  # it reads what the two suites write, so it follows them
+
+
+@pytest.mark.parametrize(("stage", "group"), [(stage, group) for stage, groups in registry.STAGES.items() for group in groups])
+def test_the_gates_of_a_group_hold_no_more_engines_than_the_card_the_project_documents_has_room_for(stage, group):
+    """A group runs its gates at the same time: every pytest process of it holds the embedder and the reranker on the GPU."""
+    processes = sum(registry.GPU_PROCESSES.get(name, 0) for name in group)
+
+    assert gpu_preflight.worker_budget_problem(DOCUMENTED_CARD_BYTES, max(processes, 1)) is None, (stage, group)
+
+
+def test_every_gate_that_runs_pytest_on_the_models_is_counted_in_gpu_processes():
+    runs_models = {"snapshots", "tests-fast", "tests", "e2e-qdrant", "memray", "mutation"}
+
+    assert set(registry.GPU_PROCESSES) == runs_models
+    assert registry.GPU_PROCESSES["mutation"] == testing.MUTATION_WORKERS
 
 
 def test_the_ci_stage_holds_the_gates_that_need_neither_a_gpu_nor_docker():
@@ -256,9 +289,119 @@ def test_the_gates_that_run_tests_run_only_suites_that_end_the_run_without_a_gpu
         assert {"require_gpu", "require_docker"} <= _conftest_calls(suite), suite
 
 
-def test_the_coverage_gate_demands_every_line_and_branch(monkeypatch):
-    seen = []
-    monkeypatch.setattr(testing, "check", lambda argv, **k: seen.append(argv) or (True, ""))
+def _data_file(monkeypatch, tmp_path, gate, mtime=None):
+    """A coverage data file of ``gate`` under a stand-in root, as a finished pytest run leaves it."""
+    monkeypatch.setattr(core, "ROOT", tmp_path)
+    path = testing.coverage_file(gate)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("data", encoding="utf-8")
+    if mtime is not None:
+        os.utime(path, (mtime, mtime))
+    return path
 
-    assert testing.gate_coverage(core.Ctx(stage="pre-push", files=None)) == (True, "")
-    assert seen[0][seen[0].index("report"):] == ["report", "--fail-under=100"]
+
+def test_the_coverage_gate_combines_what_the_suites_wrote_and_demands_every_line_and_branch(monkeypatch, tmp_path):
+    ran, seen = [], []
+    monkeypatch.setattr(testing, "run", lambda argv, **k: ran.append((argv, k)) or (0, ""))
+    monkeypatch.setattr(testing, "check", lambda argv, **k: seen.append((argv, k)) or (True, ""))
+    tests_file = _data_file(monkeypatch, tmp_path, "tests")
+    cluster_file = _data_file(monkeypatch, tmp_path, "e2e-qdrant")
+
+    assert testing.gate_coverage(core.Ctx(stage="pre-push", files=None, started=time.time() - 3600)) == (True, "")
+
+    (combine, combine_kwargs), = ran
+    assert combine[combine.index("combine"):] == ["combine", "--keep", str(tests_file), str(cluster_file)]
+    combined = str(tmp_path / ".coverage-data" / ".coverage")
+    assert combine_kwargs["env"] == {"COVERAGE_FILE": combined}
+    (report, report_kwargs), = seen
+    assert report[report.index("report"):] == ["report", "--fail-under=100"]
+    assert report_kwargs["env"] == {"COVERAGE_FILE": combined}
+
+
+def test_the_coverage_gate_fails_when_a_combine_fails(monkeypatch, tmp_path):
+    monkeypatch.setattr(testing, "run", lambda *a, **k: (1, "Couldn't combine"))
+    monkeypatch.setattr(testing, "check", lambda *a, **k: pytest.fail("nothing to report"))
+    _data_file(monkeypatch, tmp_path, "tests")
+
+    ok, out = testing.gate_coverage(core.Ctx(stage="pre-push", files=None))
+
+    assert not ok
+    assert "coverage combine failed (exit 1)" in out
+    assert "Couldn't combine" in out
+
+
+def test_the_coverage_gate_ignores_the_data_an_earlier_run_left_for_a_gate_that_did_not_run(monkeypatch, tmp_path):
+    """SKIP=e2e-qdrant must not let last week's cluster run cover the code of today's tree."""
+    ran = []
+    monkeypatch.setattr(testing, "run", lambda argv, **k: ran.append(argv) or (0, ""))
+    monkeypatch.setattr(testing, "check", lambda *a, **k: (True, ""))
+    started = time.time() - 60
+    tests_file = _data_file(monkeypatch, tmp_path, "tests", mtime=started + 30)
+    _data_file(monkeypatch, tmp_path, "e2e-qdrant", mtime=started - 86400)
+
+    assert testing.gate_coverage(core.Ctx(stage="pre-push", files=None, started=started)) == (True, "")
+
+    assert ran[0][ran[0].index("combine"):] == ["combine", "--keep", str(tests_file)]
+
+
+def test_the_coverage_gate_fails_with_nothing_from_this_run_and_says_what_was_old(monkeypatch, tmp_path):
+    monkeypatch.setattr(testing, "run", lambda *a, **k: pytest.fail("nothing to combine"))
+    monkeypatch.setattr(testing, "check", lambda *a, **k: pytest.fail("nothing to report"))
+    started = time.time() - 60
+    _data_file(monkeypatch, tmp_path, "tests", mtime=started - 5)
+
+    ok, out = testing.gate_coverage(core.Ctx(stage="pre-push", files=None, started=started))
+
+    assert not ok
+    assert "no coverage data from this run" in out
+    assert "the data of tests is from an earlier run" in out
+
+
+def test_a_coverage_gate_run_by_hand_takes_the_data_there_is(monkeypatch, tmp_path):
+    ran = []
+    monkeypatch.setattr(testing, "run", lambda argv, **k: ran.append(argv) or (0, ""))
+    monkeypatch.setattr(testing, "check", lambda *a, **k: (True, ""))
+    tests_file = _data_file(monkeypatch, tmp_path, "tests", mtime=1)
+
+    assert testing.gate_coverage(core.Ctx(stage="manual", files=None)) == (True, "")
+
+    assert ran[0][ran[0].index("combine"):] == ["combine", "--keep", str(tests_file)]
+
+
+def test_the_coverage_gate_fails_with_no_data_at_all(monkeypatch, tmp_path):
+    monkeypatch.setattr(core, "ROOT", tmp_path)
+
+    ok, out = testing.gate_coverage(core.Ctx(stage="manual", files=None))
+
+    assert not ok
+    assert "no coverage data from this run" in out
+    assert "`tests` and `e2e-qdrant` write it" in out
+
+
+def test_the_gates_that_run_side_by_side_write_their_coverage_to_files_of_their_own(monkeypatch):
+    """Two pytest runs that appended to one data file would race; each gate erases and fills a file that only it writes."""
+    erased, collected = {}, {}
+
+    def fake_run(argv, **kwargs):
+        erased[argv[-1]] = kwargs["env"]["COVERAGE_FILE"]
+        return 0, ""
+
+    def fake_check(argv, **kwargs):
+        collected[tuple(argv)] = kwargs["env"]["COVERAGE_FILE"]
+        return True, ""
+
+    monkeypatch.setattr(testing, "docker_ready", lambda: True)
+    monkeypatch.setattr(testing, "run", fake_run)
+    monkeypatch.setattr(testing, "check_tests", fake_check)
+
+    for gate in (testing.gate_tests, testing.gate_e2e_qdrant):
+        erased.clear()
+        collected.clear()
+        gate(core.Ctx(stage="pre-push", files=None))
+        (argv,) = collected
+        (own,) = set(collected.values())
+        assert "--cov-append" not in argv
+        assert set(erased.values()) == {own}  # it erased its own data file, nobody else's
+        assert Path(own).parent.parent.name == ".coverage-data"
+    assert testing.coverage_file("tests") != testing.coverage_file("e2e-qdrant")
+    assert testing.coverage_file().parent == testing.coverage_file("tests").parent.parent  # [tool.coverage.run] data_file

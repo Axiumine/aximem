@@ -272,7 +272,7 @@ uv run pytest tests/cluster -m cluster
 ```
 
 The fixtures start the three containers and a network, wait for the cluster to form, and remove everything at the end. The
-`e2e-qdrant` gate runs this suite and appends its coverage, so the `coverage` gate cannot pass on a machine without Docker if
+`e2e-qdrant` gate runs this suite and writes its coverage to a data file of its own that `coverage` combines with the one of `tests`, so the `coverage` gate cannot pass on a machine without Docker if
 code only the cluster run reaches is left untested.
 
 #### Backup and recovery tests

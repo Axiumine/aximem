@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from . import core
 from .core import (
     SUITES,
     Ctx,
@@ -65,6 +66,11 @@ TIMED_OUT_EXIT_CODE = 124
 # engine.plan) as links, so that a mutant writes and removes in the mirror and the cache of the user stays as it was.
 MODELS_DIR = "models"
 SMALL_FILE_BYTES = 1 << 20
+# Where the coverage data goes ([tool.coverage.run] data_file is ``.coverage-data/.coverage``). The gates that run suites write
+# their own data file there, in a directory of their own, so that two of them can run at the same time (a shared file
+# would be appended to by both); ``coverage`` combines them into the file the configuration names.
+COVERAGE_DIR = ".coverage-data"
+COVERAGE_GATES = ("tests", "e2e-qdrant")
 
 
 def check_tests(argv: list[str], **kwargs: Any) -> tuple[bool, str]:
@@ -95,11 +101,24 @@ def gate_tests_fast(ctx: Ctx) -> tuple[bool, str]:
     return check_tests([*venv_tool("pytest"), "tests/integration", "-x", *PYTEST], timeout=TESTS_TIMEOUT_SECONDS)
 
 
+def coverage_file(gate: str | None = None) -> Path:
+    """The coverage data file of a gate of ``COVERAGE_GATES``, or (without a gate) the combined one the configuration names."""
+    base = core.ROOT / COVERAGE_DIR
+    return base / ".coverage" if gate is None else base / gate / ".coverage"
+
+
+def coverage_env(gate: str) -> dict[str, str]:
+    """The environment that makes a pytest run (and the subprocesses it measures) write its coverage into the file of ``gate``."""
+    return {"COVERAGE_FILE": str(coverage_file(gate))}
+
+
 def gate_tests(_ctx: Ctx) -> tuple[bool, str]:
     """Architecture + integration + end-to-end on a single Qdrant node, collecting branch coverage."""
-    run([*venv_tool("coverage"), "erase"])
+    env = coverage_env("tests")
+    run([*venv_tool("coverage"), "erase"], env=env)
     return check_tests(
         [*venv_tool("pytest"), *SUITES, *PYTEST, "--cov", "--cov-branch", "--cov-report=", "--cov-fail-under=0"],
+        env=env,
         timeout=TESTS_TIMEOUT_SECONDS,
     )
 
@@ -111,15 +130,44 @@ def gate_e2e_qdrant(_ctx: Ctx) -> tuple[bool, str]:
             "no Docker daemon answers: the cluster e2e starts three Qdrant nodes and is never skipped "
             "(start Docker, or leave the gate out on purpose with SKIP=e2e-qdrant)",
         )
+    env = coverage_env("e2e-qdrant")
+    run([*venv_tool("coverage"), "erase"], env=env)
     return check_tests(
         [*venv_tool("pytest"), "tests/cluster", "-m", "cluster", *PYTEST,
-         "--cov", "--cov-branch", "--cov-append", "--cov-report=", "--cov-fail-under=0"],
+         "--cov", "--cov-branch", "--cov-report=", "--cov-fail-under=0"],
+        env=env,
         timeout=E2E_QDRANT_TIMEOUT_SECONDS,
     )
 
 
-def gate_coverage(_ctx: Ctx) -> tuple[bool, str]:
-    return check([*venv_tool("coverage"), "report", "--fail-under=100"])
+def coverage_written_since(started: float | None) -> tuple[list[Path], list[str]]:
+    """The data files of ``COVERAGE_GATES`` that exist and were written since ``started``, and the gates whose file is older.
+
+    Without a start (a gate run by hand) every file there is counts.
+    """
+    written = {gate: coverage_file(gate) for gate in COVERAGE_GATES if coverage_file(gate).is_file()}
+    old = [gate for gate, path in written.items() if started is not None and path.stat().st_mtime < started]
+    return [path for gate, path in written.items() if gate not in old], old
+
+
+def gate_coverage(ctx: Ctx) -> tuple[bool, str]:
+    """Combine the data of ``tests`` and ``e2e-qdrant`` and demand every line and branch.
+
+    In a stage only the data written since the stage began counts: what an earlier run left in a gate's directory belongs
+    to other code, and a gate that was left out (``SKIP``) must not be covered by its old data.
+    """
+    fresh, old = coverage_written_since(ctx.started)
+    if not fresh:
+        earlier = f" (the data of {', '.join(old)} is from an earlier run and is ignored)" if old else ""
+        return False, (
+            f"no coverage data from this run{earlier}: `{'` and `'.join(COVERAGE_GATES)}` write it, so run them first "
+            "(a gate left out with SKIP or ONLY leaves coverage nothing to read)"
+        )
+    env = {"COVERAGE_FILE": str(coverage_file())}
+    code, out = run([*venv_tool("coverage"), "combine", "--keep", *map(str, fresh)], env=env)
+    if code != 0:
+        return False, f"coverage combine failed (exit {code}):\n{out}"
+    return check([*venv_tool("coverage"), "report", "--fail-under=100"], env=env)
 
 
 def gate_memray(_ctx: Ctx) -> tuple[bool, str]:
