@@ -345,6 +345,15 @@ without the mark, with the commit that landed it, in the commit that lands it.
   passed it) and hardens the cleanup of unused snapshots under a partial selection. The snapshot format is unchanged: the 8 snapshots
   of `-m snapshot` pass with no file rewritten.
 
+### Fixed
+
+- **A refusal that names the embedder which made the vectors names it in a fixed order.** `Qdrant collection ... holds vectors made with
+  provider TensorRT, model ..., dimensions 384, precision fp32, but the settings describe ...` was built in the order in which the server
+  returned the record of the collection. A single node keeps the order of the keys; a cluster does not, so the same refusal read
+  differently from one run to the next (the tests that compare it with the text found it on the LAN cluster). The message now names
+  `provider`, `model`, `dimensions`, `precision` and `gateway`, in the order `embedder_identity` writes them, and any other key after them,
+  sorted.
+
 ### Removed
 
 - **GitNexus** (owner decision 2026-12-07): the `gitnexus` quality gate (`gate_gitnexus` in `scripts/quality/security.py`, its
