@@ -127,10 +127,11 @@ that names a collection, an alias or a snapshot outside the prefixes the process
 the run the collections of killed runs whose prefix is older than 12 hours, and nothing else; and it removes the collections of
 every prefix of the run at the end. A subprocess that a test starts is not behind that guard; it gets the prefix of its test through
 its settings, as before. **What a cluster behind one address cannot do (measured 2026-12-09, the GPU/Qdrant selection of `tests/integration` and `tests/e2e`
-against the three-node LAN cluster).** 2,321 tests pass; 12 tests of 6 files cannot: a snapshot is made on one node, and the request
+against the three-node LAN cluster).** 2,321 tests pass; 11 tests of 5 files cannot: a snapshot is made on one node, and the request
 that downloads, lists or deletes it can reach another one (HTTP 404), so the backup and restore tests need a node of their own
-(`test_cli_operator_commands.py`, `test_qdrant_pool.py`, `tests/e2e/test_backup_restore_e2e.py`,
-`test_storage_backup_and_permissions_e2e.py`, `test_harness_server.py`, `test_standalone_e2e.py`). The selection took 29.6 minutes,
+(`test_cli_operator_commands.py` 2, `test_qdrant_pool.py` 1, `tests/e2e/test_backup_restore_e2e.py` 4,
+`tests/e2e/test_storage_backup_and_permissions_e2e.py` 3), and the standalone test (`tests/e2e/test_standalone_e2e.py`) lets its server
+connect to loopback only, by design, so its Qdrant must be on this host. The selection took 29.6 minutes,
 against about 5 on a local node, because every collection a test makes goes through the consensus of three nodes. Until the suites
 have a single-node server on the LAN, a machine that runs the whole of them sets `AXIMEM_TEST_QDRANT_DOCKER=1`.
 The cluster suite never uses the LAN server: it stops, kills and starts nodes, so the `e2e-qdrant` gate clears

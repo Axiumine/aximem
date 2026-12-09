@@ -173,9 +173,11 @@ without the mark, with the commit that landed it, in the commit that lands it.
   collections of every prefix of the run at the end. The `e2e-qdrant` gate (clusters that the tests stop, kill and start) clears the
   settings and keeps using Docker. The integration tests see stand-ins for the two settings, so a test of a gate cannot read or print
   the real ones.
-  Run against the three-node LAN cluster, the GPU/Qdrant selection passes 2,321 tests and fails 12 that need a node of their own (the snapshots
-  of a backup are made on one node and the next request reaches another) in 29.6 minutes instead of about 5; the tests that made
+  Run against the three-node LAN cluster, the GPU/Qdrant selection passes 2,321 tests and fails 11 that need a node of their own (the snapshots
+  of a backup are made on one node and the next request reaches another; the standalone test allows loopback connections only) in 29.6 minutes instead of about 5; the tests that made
   collections without the shard count of the settings now pass it (`own_layout()`), so they hold on any server.
+  The throwaway server of the harness leaves its collections on an https server (its clean-up ignored `SSL_CERT_FILE`): it now follows the
+  environment for a node that is not on this host, and the guard counts its prefix as the run's, so its collections are dropped at the end.
 
 - **A commit of documents alone runs only the integration tests that read them.** `tests-fast` ran all of `tests/integration` whenever a staged
   file was code, a test, or one of `TEST_INPUTS` (`docs/`, `README.md`, `CHANGELOG.md`, `.env.example`, `release-superseded.json`,

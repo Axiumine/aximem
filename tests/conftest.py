@@ -170,6 +170,22 @@ def embedding_spy(tensorrt_embedder):
 # collections of its own (re-embedding, snapshots, the schema) uses ``isolated_qdrant``.
 
 
+@contextlib.contextmanager
+def _throwaway_servers_register_their_prefix():
+    """The throwaway server of the harness makes collections under a prefix of its own: it is the run's, so it is cleaned up."""
+    from test_harness.server import ThrowawayAximem
+
+    original = ThrowawayAximem.__init__
+
+    def registering(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        qdrant_guard.register(self.collection_prefix)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ThrowawayAximem, "__init__", registering)
+        yield
+
+
 @pytest.fixture(scope="session")
 def qdrant_server():
     """The Qdrant node of this test process, started once and removed at the end.
@@ -182,6 +198,7 @@ def qdrant_server():
     with contextlib.ExitStack() as guard:
         if not server.container:
             guard.enter_context(qdrant_guard.install(server.url))
+            guard.enter_context(_throwaway_servers_register_their_prefix())
             qdrant_guard.sweep_stale(server.url, server.api_key)
         prefix = unique_prefix()
         yield server, prefix

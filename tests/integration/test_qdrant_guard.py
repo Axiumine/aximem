@@ -212,3 +212,14 @@ def test_a_name_that_only_looks_like_a_run_is_not_stale():
     assert not qdrant_guard.stale("AXT00000000ABCDEF_live", NOW)  # upper case
     assert not qdrant_guard.stale("xaxt00000000abcdef_live", NOW)
     assert qdrant_guard.stale("axt00000000abcdef_live", NOW)
+
+
+def test_a_prefix_that_other_code_of_the_run_made_is_the_runs_too(own):
+    harness_prefix = "harness0123456789"  # the throwaway server of the harness: 'harness' and ten hex digits
+
+    assert refusal_for("DELETE", f"/collections/{harness_prefix}_memories")
+    qdrant_guard.register(harness_prefix)
+
+    assert refusal_for("DELETE", f"/collections/{harness_prefix}_memories") == ""
+    assert refusal_for("DELETE", f"/collections/{harness_prefix[:-1]}x_memories")  # one digit apart is another run's
+    assert refusal_for("DELETE", f"/collections/{own}_memories") == ""  # and the prefixes of the first kind still count

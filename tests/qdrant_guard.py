@@ -41,6 +41,7 @@ READING = frozenset({"GET", "HEAD"})
 ALIAS_KEYS = ("collection_name", "alias_name", "new_alias_name", "old_alias_name")
 
 OWN_PREFIXES: set[str] = set()
+_prefix_lengths: set[int] = set()
 _guarded_hosts: set[str] = set()
 _suspended = 0
 
@@ -52,14 +53,22 @@ class ForeignCollection(RuntimeError):  # noqa: N818 - a refusal of the guard, n
 def new_prefix(now: float | None = None) -> str:
     """A collection prefix no other run uses and that ``sweep_stale`` can tell from anything else on a server."""
     began = int(time.time() if now is None else now)
-    prefix = f"{PREFIX_START}{began:08x}{uuid.uuid4().hex[:6]}"
+    return register(f"{PREFIX_START}{began:08x}{uuid.uuid4().hex[:6]}")
+
+
+def register(prefix: str) -> str:
+    """Make ``prefix`` one of the run: the guard lets requests name it, and the end of the run removes its collections.
+
+    The throwaway server of the harness picks a prefix of its own (``harness`` + 10 hex digits), in the process of the test.
+    """
     OWN_PREFIXES.add(prefix)
+    _prefix_lengths.add(len(prefix))
     return prefix
 
 
 def is_own(name: str) -> bool:
-    """Whether a collection or alias name begins with a prefix that this process made (every prefix has the same length)."""
-    return name[:PREFIX_LENGTH] in OWN_PREFIXES
+    """Whether a collection or alias name begins with a prefix that this process made or registered."""
+    return any(name[:length] in OWN_PREFIXES for length in _prefix_lengths)
 
 
 def _alias_actions(body: bytes) -> list[str]:
