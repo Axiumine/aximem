@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 Giovanni Manzoni
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# The GitHub Actions runner of Axiumine/aximem on this PC. Written by install-runner.sh from this template; do not edit the
+# installed copy. See docs/ci-runner.md for what it can and cannot reach and how to turn it off.
+[Unit]
+Description=Aximem CI runner (GitHub Actions, GPU and LAN Qdrant), locked down
+Documentation=https://github.com/Axiumine/aximem/blob/main/docs/ci-runner.md
+After=network-online.target aximem-ci-guard.service
+Wants=network-online.target
+# No guard, no runner: the unit does not start without the egress table, and stops when the guard stops.
+Requires=aximem-ci-guard.service
+RequiresMountsFor=@STATE@
+
+[Service]
+Type=simple
+@SANDBOX@
+# Fail closed if the table has been flushed since the guard unit ran (the "+" runs this one line as root).
+ExecStartPre=+/usr/local/libexec/aximem-ci/guard.sh check
+# pasta makes a user and network namespace for everything below it and carries its traffic as the runner user, which is what the
+# nft table and IPAddressDeny match. setpriv drops every capability of the process inside that namespace.
+ExecStart=/usr/bin/pasta --quiet --config-net -4 --no-map-gw -t none -u none -T none -U none -- /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all -- /usr/bin/bash /usr/local/libexec/aximem-ci/run-runner.sh
+Restart=always
+RestartSec=15
+# 78: the runner is not registered; restarting would not change that.
+RestartPreventExitStatus=78
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target

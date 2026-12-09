@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Giovanni Manzoni
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Registers (or removes) the runner. Started by install-runner.sh, which writes the one-time token to
+# /run/aximem-ci/registration.env (root only, a tmpfs) for the length of this unit and deletes it afterwards.
+[Unit]
+Description=Register the Aximem CI runner with GitHub (one-time)
+After=network-online.target aximem-ci-guard.service
+Requires=aximem-ci-guard.service
+RequiresMountsFor=@STATE@
+
+[Service]
+Type=oneshot
+@SANDBOX@
+EnvironmentFile=/run/aximem-ci/registration.env
+ExecStartPre=+/usr/local/libexec/aximem-ci/guard.sh check
+ExecStart=/usr/bin/pasta --quiet --config-net -4 --no-map-gw -t none -u none -T none -U none -- /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all -- /usr/bin/bash /usr/local/libexec/aximem-ci/register.sh
+TimeoutStartSec=180

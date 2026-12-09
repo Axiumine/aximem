@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Giovanni Manzoni
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# The connectivity proof of the CI runner (H.4): check-runner.sh run with exactly the sandbox and the network of a job.
+# `sudo systemctl start aximem-ci-check` or scripts/runner/check-runner.sh starts it; the result is in the journal.
+[Unit]
+Description=Check what the Aximem CI runner can and cannot reach
+After=network-online.target aximem-ci-guard.service
+Requires=aximem-ci-guard.service
+RequiresMountsFor=@STATE@
+
+[Service]
+Type=oneshot
+@SANDBOX@
+ExecStartPre=+/usr/local/libexec/aximem-ci/guard.sh check
+ExecStart=/usr/bin/pasta --quiet --config-net -4 --no-map-gw -t none -u none -T none -U none -- /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all -- /usr/bin/bash /usr/local/libexec/aximem-ci/check-runner.sh --inside
+TimeoutStartSec=300
