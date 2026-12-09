@@ -615,8 +615,10 @@ mutation gates) described in
 The `pre-push` hook is the GPU gate: hosted GitHub Actions runners have no GPU and run only the static checks, so the
 integration, end-to-end and cluster suites, the 100 % coverage gate, the memory budgets and
 Qodana run on the machine that pushes, and a push is refused when one fails or when the machine has no NVIDIA GPU or no
-Docker daemon. The maintainer's own GPU machine also runs the GPU checks as a self-hosted runner for pull requests from
-branches of this repository ([docs/ci-runner.md](docs/ci-runner.md)).
+Docker daemon.
+
+The maintainer's own GPU machine also runs the GPU checks as a self-hosted runner for pull requests from branches of
+this repository ([docs/ci-runner.md](docs/ci-runner.md)).
 
 Before changing code, read the [architecture overview](architecture.md).
 
