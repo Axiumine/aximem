@@ -3,6 +3,7 @@
 
 """Fixtures shared by every test suite."""
 
+import contextlib
 import os
 import shutil
 import uuid
@@ -11,7 +12,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.config.settings import settings
-from tests import CONFIG_HOME
+from tests import CONFIG_HOME, qdrant_guard
 from tests.embedding_doubles import spy_on
 from tests.hardware_markers import mark_hardware
 from tests.memory_budget_support import (
@@ -171,14 +172,24 @@ def embedding_spy(tensorrt_embedder):
 
 @pytest.fixture(scope="session")
 def qdrant_server():
-    """The Qdrant node of this test process, started once and removed at the end."""
+    """The Qdrant node of this test process, started once and removed at the end.
+
+    A server that is not ours (``AXIMEM_TEST_QDRANT_URL``) is shared with live collections: the guard of
+    ``tests/qdrant_guard.py`` keeps this process to its own prefixes, the leftovers of killed runs are removed first, and the
+    collections of every prefix this process made are removed at the end.
+    """
     server = start_single_node()
-    prefix = unique_prefix()
-    yield server, prefix
-    if server.container:
-        stop(server.container)
-    else:
-        drop_prefix(server.url, server.api_key, prefix)
+    with contextlib.ExitStack() as guard:
+        if not server.container:
+            guard.enter_context(qdrant_guard.install(server.url))
+            qdrant_guard.sweep_stale(server.url, server.api_key)
+        prefix = unique_prefix()
+        yield server, prefix
+        if server.container:
+            stop(server.container)
+        else:
+            for own in sorted(qdrant_guard.OWN_PREFIXES):
+                drop_prefix(server.url, server.api_key, own)
 
 
 def _point_settings_at(monkeypatch, server: QdrantServer, prefix: str) -> None:

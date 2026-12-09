@@ -160,6 +160,23 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Changed
 
+- **The gates run the suites on the Qdrant server of the LAN, never start Docker for it on that machine, and the tests cannot touch
+  anything on it but their own collections.** `snapshots`, `tests-fast`, `tests`, `memray` and `mutation` read
+  `AXIMEM_TEST_QDRANT_URL` and `AXIMEM_TEST_QDRANT_API_KEY` from the process environment, then from the git-ignored `.env`, pass them
+  to pytest through its environment (never a command line, never printed) and fail with the cause when they are missing, instead of
+  starting a container; a contributor with no server sets `AXIMEM_TEST_QDRANT_DOCKER=1` to get the throwaway node through Docker, as
+  before. An `https` server gets `SSL_CERT_FILE` set to the certificate bundle of the machine when the user has not set it (httpx
+  trusts certifi's bundle, not the system store; verification stays on). The server holds live collections (Aximem, Semantica), so
+  `tests/qdrant_guard.py` refuses, before it is sent, any HTTP request of the test process to that server that names a collection,
+  an alias or a snapshot outside the prefixes of the run, or that changes the cluster; prefixes now look like `axt` + start time in
+  hex + 6 random digits (`unique_prefix()`); the collections of killed runs older than 12 hours are removed at the start, and the
+  collections of every prefix of the run at the end. The `e2e-qdrant` gate (clusters that the tests stop, kill and start) clears the
+  settings and keeps using Docker. The integration tests see stand-ins for the two settings, so a test of a gate cannot read or print
+  the real ones.
+  Run against the three-node LAN cluster, the GPU/Qdrant selection passes 2,321 tests and fails 12 that need a node of their own (the snapshots
+  of a backup are made on one node and the next request reaches another) in 29.6 minutes instead of about 5; the tests that made
+  collections without the shard count of the settings now pass it (`own_layout()`), so they hold on any server.
+
 - **A commit of documents alone runs only the integration tests that read them.** `tests-fast` ran all of `tests/integration` whenever a staged
   file was code, a test, or one of `TEST_INPUTS` (`docs/`, `README.md`, `CHANGELOG.md`, `.env.example`, `release-superseded.json`,
   `.github/`), and the push ran it again. A commit that stages one of those inputs and no Python file or test now runs the test

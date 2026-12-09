@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import ssl
 import tempfile
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -24,6 +25,7 @@ from .core import (
     check,
     docker_ready,
     git_lines,
+    load_dotenv_values,
     run,
     venv_tool,
 )
@@ -81,6 +83,54 @@ LIGHT_TESTS = "not gpu and not qdrant and not cluster"
 LIGHT_WORKERS_MAX = 8
 NO_HARDWARE_ENV = {"CUDA_VISIBLE_DEVICES": "-1", "DOCKER_HOST": "unix:///nonexistent/aximem-no-docker.sock"}
 NO_TESTS_SELECTED_EXIT_CODE = 5
+# The Qdrant server of the suites: the one on the maintainer's LAN, named by these two settings (process environment first, then
+# the git-ignored .env, never printed and never put on a command line). The gates do not start Docker for it on a machine that
+# has the server. A contributor with no server says so with AXIMEM_TEST_QDRANT_DOCKER=1 (in the environment or the .env), and the
+# suites then start a throwaway node through Docker, as before. The cluster suite needs Docker either way (it stops nodes).
+# What a push has to touch to run the cluster suite: the Qdrant layer, the suite and its support, the Qdrant client and the image
+# (the lock), and this gate. The cluster suite adds no line of ``app/`` that the other suites do not cover (measured 2026-12-09:
+# ``tests`` + ``tests-light`` alone reach 100%), so leaving it out of a push that touches none of this lowers no coverage.
+CLUSTER_INPUTS = (
+    "app/repositories/qdrant/", "tests/cluster/", "tests/qdrant_support.py", "tests/qdrant_guard.py", "pyproject.toml", "uv.lock",
+    "scripts/quality/testing.py",
+)
+QDRANT_SETTINGS = ("AXIMEM_TEST_QDRANT_URL", "AXIMEM_TEST_QDRANT_API_KEY")
+QDRANT_DOCKER_SETTING = "AXIMEM_TEST_QDRANT_DOCKER"
+# httpx trusts the bundle of certifi, not the certificate store of the machine, and the certificate of the LAN server comes from
+# the owner's own authority, which the store holds: an https server is given the store's bundle (SSL_CERT_FILE), and
+# verification stays on
+CA_BUNDLES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/cert.pem")
+
+
+def system_ca_bundle() -> str:
+    """The CA bundle of the machine, or an empty string when there is none."""
+    cafile = ssl.get_default_verify_paths().cafile
+    return next((path for path in (cafile, *CA_BUNDLES) if path and Path(path).is_file()), "")
+
+
+def qdrant_environment() -> dict[str, str]:
+    """The variables that point a pytest run at the Qdrant server of the suites, or the cause when there is none.
+
+    The suites of ``tests/integration`` and ``tests/e2e`` (and the budgets of ``memray``, and ``mutation``) run on a real Qdrant
+    node. On this machine that is the server of the LAN, so a gate without ``AXIMEM_TEST_QDRANT_URL`` and
+    ``AXIMEM_TEST_QDRANT_API_KEY`` fails and says where to set them, instead of starting a container.
+    """
+    found = load_dotenv_values((*QDRANT_SETTINGS, QDRANT_DOCKER_SETTING))
+    if found.get(QDRANT_DOCKER_SETTING) == "1":
+        return dict.fromkeys(QDRANT_SETTINGS, "")  # a throwaway node through Docker, chosen on purpose
+    missing = [name for name in QDRANT_SETTINGS if not found.get(name)]
+    if missing:
+        raise MissingToolError(
+            f"{' and '.join(missing)} {'is' if len(missing) == 1 else 'are'} not set: the suites run on the Qdrant server of "
+            "the LAN and the gates start no Docker container for it. Set them in the environment or in the git-ignored .env "
+            f"(a worktree needs its own .env); a machine with no such server sets {QDRANT_DOCKER_SETTING}=1 to get a throwaway "
+            "node through Docker instead.",
+        )
+    environment = {name: found[name] for name in QDRANT_SETTINGS}
+    bundle = system_ca_bundle() if "SSL_CERT_FILE" not in os.environ else ""
+    if bundle and environment["AXIMEM_TEST_QDRANT_URL"].startswith("https://"):
+        environment["SSL_CERT_FILE"] = bundle
+    return environment
 
 
 def check_tests(argv: list[str], **kwargs: Any) -> tuple[bool, str]:
@@ -102,7 +152,7 @@ def gate_architecture(ctx: Ctx) -> tuple[bool, str]:
 def gate_snapshots(ctx: Ctx) -> tuple[bool, str]:
     if ctx.scoped and not (ctx.py_changed(CODE_PREFIXES) or ctx.touches("tests/")):  # a snapshot file is no .py
         raise Skip("no code or test changes")
-    return check_tests([*venv_tool("pytest"), "-m", "snapshot", *PYTEST])
+    return check_tests([*venv_tool("pytest"), "-m", "snapshot", *PYTEST], env=qdrant_environment())
 
 
 def light_workers() -> int:
@@ -132,7 +182,7 @@ def run_in_two_processes(
         *venv_tool("pytest"), *targets, "-m", LIGHT_TESTS, "-n", str(light_workers()), "--dist", "worksteal",
         *PYTEST, *extra, *cov,
     ]
-    heavy_env = coverage_env("tests") if coverage else {}
+    heavy_env = {**qdrant_environment(), **(coverage_env("tests") if coverage else {})}
     light_env = {**NO_HARDWARE_ENV, **(coverage_env("tests-light") if coverage else {})}
     with ThreadPoolExecutor(max_workers=2) as pool:
         heavy = pool.submit(run_half, heavy_argv, heavy_env, timeout, allow_empty=allow_empty)
@@ -174,19 +224,34 @@ def coverage_env(gate: str) -> dict[str, str]:
 
 def gate_tests(_ctx: Ctx) -> tuple[bool, str]:
     """Architecture + integration + end-to-end on a single Qdrant node, collecting branch coverage."""
+    qdrant_environment()  # fail with the cause before anything is erased or started
     for data in ("tests", "tests-light"):
         run([*venv_tool("coverage"), "erase"], env=coverage_env(data))
     return run_in_two_processes(SUITES, [], coverage=True, timeout=TESTS_TIMEOUT_SECONDS)
 
 
-def gate_e2e_qdrant(_ctx: Ctx) -> tuple[bool, str]:
-    """The three-node Qdrant cluster tests (docker): replication, failover, race and fault detectors."""
+def pushed_files() -> list[str]:
+    """The files the push adds to the upstream of the branch (the base of ``mutation`` too)."""
+    return git_lines("diff", "--name-only", "--diff-filter=ACMRD", f"{base_ref()}...HEAD", strict=True)
+
+
+def gate_e2e_qdrant(ctx: Ctx) -> tuple[bool, str]:
+    """The three-node Qdrant cluster tests (docker): replication, failover, race and fault detectors.
+
+    In a push it runs only when the push touches ``CLUSTER_INPUTS``; ``ONLY=e2e-qdrant`` or ``gate e2e-qdrant`` runs it anyway.
+    """
+    named = "e2e-qdrant" in os.environ.get("ONLY", "").replace(" ", "").split(",")
+    if ctx.stage == "pre-push" and not named and not any(f.startswith(CLUSTER_INPUTS) for f in pushed_files()):
+        raise Skip(
+            "the push touches no file of the Qdrant layer or of the cluster suite "
+            f"({', '.join(CLUSTER_INPUTS)}); ONLY=e2e-qdrant runs it anyway",
+        )
     if not docker_ready():
         raise MissingToolError(
             "no Docker daemon answers: the cluster e2e starts three Qdrant nodes and is never skipped "
             "(start Docker, or leave the gate out on purpose with SKIP=e2e-qdrant)",
         )
-    env = coverage_env("e2e-qdrant")
+    env = {**dict.fromkeys(QDRANT_SETTINGS, ""), **coverage_env("e2e-qdrant")}  # its own nodes, never the LAN server
     run([*venv_tool("coverage"), "erase"], env=env)
     return check_tests(
         [*venv_tool("pytest"), "tests/cluster", "-m", "cluster", *PYTEST,
@@ -229,7 +294,7 @@ def gate_coverage(ctx: Ctx) -> tuple[bool, str]:
 def gate_memray(_ctx: Ctx) -> tuple[bool, str]:
     if os.name == "nt":
         raise Skip("memray is not available on Windows")
-    return check_tests([*venv_tool("pytest"), "tests/e2e", "-m", "memory", "--memray", *PYTEST])
+    return check_tests([*venv_tool("pytest"), "tests/e2e", "-m", "memory", "--memray", *PYTEST], env=qdrant_environment())
 
 
 def mutation_targets(ctx: Ctx) -> list[str]:
@@ -328,7 +393,7 @@ def gate_mutation(ctx: Ctx) -> tuple[bool, str]:
     targets = mutation_targets(ctx)
     command = [*venv_tool("mutmut"), "run", "--max-children", str(MUTATION_WORKERS), *targets]
     with private_data_home() as sandbox:
-        code, out = run(command, timeout=timeout, env=sandbox, scrub_git=True, own_session=True)
+        code, out = run(command, timeout=timeout, env={**sandbox, **qdrant_environment()}, scrub_git=True, own_session=True)
     if code == TIMED_OUT_EXIT_CODE:
         return False, (
             f"mutation exceeded {timeout} s over {len(targets)} module patterns and was stopped, "

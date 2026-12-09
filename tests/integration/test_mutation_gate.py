@@ -526,7 +526,8 @@ def test_a_mutation_run_gets_a_data_home_of_its_own_that_holds_a_mirror_of_the_m
 
     assert _gate() == (True, "")
 
-    assert seen["env"] == {"XDG_DATA_HOME": str(seen["home"])}  # nothing else of the environment is touched
+    # nothing else of the environment is touched but the settings of the Qdrant server of the suites
+    assert seen["env"] == {"XDG_DATA_HOME": str(seen["home"]), **testing.qdrant_environment()}
     assert seen["home"].name.startswith("aximem-mutation-data-")
     assert seen["home"] != user_models.parents[1]
     large = lambda name: ("link", str(user_models / name))  # noqa: E731 - the large files stay where they are

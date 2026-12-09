@@ -36,6 +36,23 @@ def pytest_collection_modifyitems(config, items):
         require_docker()
 
 
+STAND_IN_QDRANT_SETTINGS = {
+    "AXIMEM_TEST_QDRANT_URL": "http://qdrant.stand-in.test:6333",
+    "AXIMEM_TEST_QDRANT_API_KEY": "stand-in-key-of-the-tests-of-the-gates",
+}
+
+
+@pytest.fixture(autouse=True)
+def gates_see_stand_ins_for_the_qdrant_settings(request, monkeypatch):
+    """The gates read the Qdrant settings of the machine (its git-ignored .env): a test of a gate must neither depend on them nor
+    print them in a failure. Only a test marked ``real_gate_settings`` (it stubs the reading itself) sees the real function."""
+    if request.node.get_closest_marker("real_gate_settings"):
+        return
+    from scripts.quality import testing
+
+    monkeypatch.setattr(testing, "qdrant_environment", lambda: dict(STAND_IN_QDRANT_SETTINGS))
+
+
 @pytest.fixture(autouse=True)
 def paging_loop_ends_the_test(monkeypatch):
     """Fail the test on its ``SCROLLS_PER_TEST + 1``-th read of a page of points instead of letting a paging loop run on.
