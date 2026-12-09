@@ -15,6 +15,15 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **A `dev` and a `staging` branch, with CodeQL and the pull-request rules for both.** All development lands on `dev`;
+  `staging` and `main` change only through promotion pull requests that the maintainer opens (`dev` to `staging`, `staging` to
+  `main`), and a release is tagged on `main` only. `codeql.yml` now runs on a push to `dev`, `staging` and `main` and on every
+  pull request (it ran for `main` only, while its two checks are required on all three), `scorecard.yml` runs on a push to `main`
+  or `dev` (its job still runs on the default branch only), and `tests/architecture/test_workflows.py` pins both. The README
+  install lines name `main` (`git clone -b main`, `@main`), so an install never gets the unreleased `dev`. `AGENTS.md` has a
+  "Branches" section, and `CONTRIBUTING.md` and `docs/release.md` name `dev` as the branch to start from and to open pull
+  requests into. Dependabot is unchanged: it follows the default branch.
+
 - **An example systemd unit and a guide to run the server as a service** ([docs/systemd.md](docs/systemd.md), files in
   `contrib/systemd/`). `aximem.service` runs `aximem serve --transport http` as a dedicated unprivileged account, with the
   program installed as a uv tool under `/opt/aximem` (outside every home directory), `StateDirectory=aximem` holding the models,
@@ -159,6 +168,62 @@ without the mark, with the commit that landed it, in the commit that lands it.
     embedder's tokens whatever the reranker's tokenizer is).
 
 ### Changed
+
+- **The suites run on a throwaway Qdrant node through Docker, as before, and a server that already runs is an explicit opt-in that the
+  tests cannot hurt.** `snapshots`, `tests-fast`, `tests`, `memray` and `mutation` read `AXIMEM_TEST_QDRANT_URL` and
+  `AXIMEM_TEST_QDRANT_API_KEY` from the process environment, then from the git-ignored `.env`, and pass them to pytest through its
+  environment (never a command line, never printed); with neither of them the suites start their node through Docker, with one of them
+  the gate fails and names the other. An `https` server gets `SSL_CERT_FILE` set to the certificate bundle of the machine when the user
+  has not set it (httpx trusts certifi's bundle, not the system store; verification stays on). Such a server may hold other
+  collections, so `tests/qdrant_guard.py` refuses, before it is sent, any HTTP request of the test process to it that names a
+  collection, an alias or a snapshot outside the prefixes of the run, or that changes the cluster; prefixes now look like `axt` + start
+  time in hex + 6 random digits (`unique_prefix()`); the collections of killed runs older than 12 hours are removed at the start, and
+  the collections of every prefix of the run at the end. The `e2e-qdrant` gate (clusters that the tests stop, kill and start) clears the
+  settings and keeps using Docker. The integration tests see stand-ins for the two settings, so a test of a gate cannot read or print
+  the real ones.
+  A three-node cluster behind one address is not a good server for the suites (measured 2026-12-09): the GPU/Qdrant selection passed 2,321
+  tests and failed 11 that need a node of their own (the snapshots of a backup are made on one node and the next request reaches another;
+  the standalone test allows loopback connections only), in 29.6 minutes instead of about 5; the tests that made collections without the
+  shard count of the settings now pass it (`own_layout()`), so they hold on any server.
+  The throwaway server of the harness leaves its collections on an https server (its clean-up ignored `SSL_CERT_FILE`): it now follows the
+  environment for a node that is not on this host, and the guard counts its prefix as the run's, so its collections are dropped at the end.
+
+- **A commit of documents alone runs only the integration tests that read them.** `tests-fast` ran all of `tests/integration` whenever a staged
+  file was code, a test, or one of `TEST_INPUTS` (`docs/`, `README.md`, `CHANGELOG.md`, `.env.example`, `release-superseded.json`,
+  `.github/`), and the push ran it again. A commit that stages one of those inputs and no Python file or test now runs the test
+  files that read what is staged: `scripts/quality/test_inputs.py` finds them from the source of the tests (a string that names
+  the input, in the file, in a support module it imports to any depth or in a `conftest.py` above it, or a read of the whole tree:
+  `repo_files`, `rglob`, `walk`, `git ls-files`, `uv build`, `git archive`), so a new reader is selected without being listed. For `docs/`
+  that is 24 of 323 test files; for `.github/` 51. Code or test changes still run the whole suite, and the push
+  still runs everything with coverage. `tests/integration/test_test_inputs.py` plants each kind of reader and fails when an entry
+  of `TEST_INPUTS` has none.
+
+- **`tests` and `tests-fast` run the tests that need neither the GPU nor Qdrant on pytest-xdist workers, beside the rest.** Each
+  suite was one pytest process that ran 7,581 integration tests one after the other, though about four in five of them (the 59
+  release-flow files that start bash, git and a fake `gh` and wait on them, the settings, document and gate tests) use neither the
+  GPU nor a Qdrant node, and the process used a tenth of one core of 32. A test is now marked `gpu` or `qdrant` at collection
+  (`tests/hardware_markers.py`) when its fixtures, direct or indirect, build the TensorRT engines or start or use Qdrant (a test
+  that does either without a fixture carries the marker by hand; 46 tests in 6 files did and now do). The marked tests run in one
+  process on the real GPU, in order, as before; the others run on up to 8 xdist workers (`--dist worksteal`) in a process that
+  cannot see the GPU or Docker (`CUDA_VISIBLE_DEVICES=-1`, `DOCKER_HOST` set to a socket that is not there), so a test left
+  unmarked by mistake fails there instead of taking VRAM. Every test is in exactly one of the two selections, and each process
+  writes a data file of its own (`.coverage-data/tests/` and `.coverage-data/tests-light/`) that `coverage` combines with the
+  others. The suite's GPU and Docker preflight now runs only when the selection holds a test that needs them. `pytest-xdist` 3.8.0
+  (MIT; it brings `execnet` 2.1.2, MIT) is pinned in the `dev` group and in `uv.lock`. No test was removed, skipped or loosened.
+
+- **The pre-push gates run side by side where they need nothing of each other.** `tests`, `e2e-qdrant` and `qodana` were three
+  groups one after the other; they are one group now (the suites are pytest processes with a Qdrant node of their own, container
+  names with a random tag and random ports, and one embedder and reranker pair each; Qodana needs Docker and the CPU only), and
+  `coverage` and `memray` follow as one group before `mutation`, the gate that can run for hours, so it still starts only when
+  everything before it passed. Every gate of a group is still waited for and reported, and a failed group stops the stage.
+  `tests` and `e2e-qdrant` no longer share one coverage data file (`e2e-qdrant` used to append to the file `tests` wrote, which two
+  concurrent runs would race on): each erases and writes `.coverage-data/<gate>/.coverage` (`COVERAGE_FILE`), and `coverage` runs
+  `coverage combine --keep` over the files written since the stage began, then `coverage report --fail-under=100` on the combined
+  `.coverage-data/.coverage`. A gate that was left out with `SKIP` or `ONLY` no longer lets its data from an earlier run count (the
+  old `tests` gate erased everything first; the new one erases its own file and `coverage` ignores files older than the stage), and
+  `coverage` with no data from this run fails and says which gate to run. `registry.GPU_PROCESSES` counts the pytest processes
+  each gate holds on the GPU, and a test fails when a group holds more engine pairs than the preflight's budget allows on the
+  24 GiB card. The thresholds, the suites and the tests that each gate selects are unchanged.
 
 - **The size check of a memory counts what the local reranker really reads.** It counted both views of a memory (the embedding text
   and the reranker's labelled text) with the embedder's tokenizer only, against 445 (512 - 64 - 3 special tokens), which holds

@@ -149,7 +149,7 @@ def run_stage(stage: str) -> int:
         print(refusal, file=sys.stderr)
         return 2
     files, removed = stage_files(stage)
-    ctx = Ctx(stage=stage, files=files, removed=removed)
+    ctx = Ctx(stage=stage, files=files, removed=removed, started=time.time())
     if files is not None and not files and not removed:
         print(f"[{stage}] nothing staged; nothing to check")
         return 0

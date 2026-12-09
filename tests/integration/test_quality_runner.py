@@ -268,17 +268,15 @@ def test_test_gates_run_without_the_git_hook_environment(monkeypatch):
 
 def test_the_tests_gate_of_a_push_runs_without_the_git_hook_environment(monkeypatch):
     """A hook in a linked worktree exports GIT_DIR: the suites that build repositories of their own would act on the real one."""
-    seen = {}
+    seen = []
+    monkeypatch.setattr(testing, "run", lambda argv, **kwargs: seen.append((argv, kwargs)) or (0, ""))
 
-    def fake_run(argv, **kwargs):
-        seen.update(kwargs)
-        return 0, ""
-
-    monkeypatch.setattr(testing, "run", lambda *a, **k: (0, ""))
-    monkeypatch.setattr(core, "run", fake_run)
     ok, _ = testing.gate_tests(core.Ctx(stage="pre-push", files=None))
+
     assert ok
-    assert seen["scrub_git"] is True
+    suites = [kwargs for argv, kwargs in seen if "--cov" in argv]
+    assert len(suites) == 2  # the process on the GPU and the process of the xdist workers
+    assert all(kwargs["scrub_git"] is True for kwargs in suites)
 
 
 def test_scrub_git_drops_git_variables_from_the_child_environment(monkeypatch):

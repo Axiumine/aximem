@@ -3,6 +3,7 @@
 
 """Fixtures shared by every test suite."""
 
+import contextlib
 import os
 import shutil
 import uuid
@@ -11,9 +12,12 @@ import pytest
 from pydantic import SecretStr
 
 from app.config.settings import settings
-from tests import CONFIG_HOME
+from tests import CONFIG_HOME, qdrant_guard
 from tests.embedding_doubles import spy_on
-from tests.memory_budget_support import pytest_collection_modifyitems  # noqa: F401 - a pytest hook, found by name
+from tests.hardware_markers import mark_hardware
+from tests.memory_budget_support import (
+    pytest_collection_modifyitems as budgets_inert_without_memray,
+)
 from tests.qdrant_support import (
     QdrantServer,
     drop_prefix,
@@ -21,6 +25,13 @@ from tests.qdrant_support import (
     stop,
     unique_prefix,
 )
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(config, items):
+    """Mark the tests that hold the GPU or Qdrant before ``-m`` selects (see ``tests/hardware_markers.py``), then the budgets."""
+    mark_hardware(items)
+    budgets_inert_without_memray(config, items)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -159,16 +170,43 @@ def embedding_spy(tensorrt_embedder):
 # collections of its own (re-embedding, snapshots, the schema) uses ``isolated_qdrant``.
 
 
+@contextlib.contextmanager
+def _throwaway_servers_register_their_prefix():
+    """The throwaway server of the harness makes collections under a prefix of its own: it is the run's, so it is cleaned up."""
+    from test_harness.server import ThrowawayAximem
+
+    original = ThrowawayAximem.__init__
+
+    def registering(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        qdrant_guard.register(self.collection_prefix)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ThrowawayAximem, "__init__", registering)
+        yield
+
+
 @pytest.fixture(scope="session")
 def qdrant_server():
-    """The Qdrant node of this test process, started once and removed at the end."""
+    """The Qdrant node of this test process, started once and removed at the end.
+
+    A server that is not ours (``AXIMEM_TEST_QDRANT_URL``) is shared with live collections: the guard of
+    ``tests/qdrant_guard.py`` keeps this process to its own prefixes, the leftovers of killed runs are removed first, and the
+    collections of every prefix this process made are removed at the end.
+    """
     server = start_single_node()
-    prefix = unique_prefix()
-    yield server, prefix
-    if server.container:
-        stop(server.container)
-    else:
-        drop_prefix(server.url, server.api_key, prefix)
+    with contextlib.ExitStack() as guard:
+        if not server.container:
+            guard.enter_context(qdrant_guard.install(server.url))
+            guard.enter_context(_throwaway_servers_register_their_prefix())
+            qdrant_guard.sweep_stale(server.url, server.api_key)
+        prefix = unique_prefix()
+        yield server, prefix
+        if server.container:
+            stop(server.container)
+        else:
+            for own in sorted(qdrant_guard.OWN_PREFIXES):
+                drop_prefix(server.url, server.api_key, own)
 
 
 def _point_settings_at(monkeypatch, server: QdrantServer, prefix: str) -> None:
