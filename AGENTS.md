@@ -127,6 +127,11 @@ commit messages or pull request text. The list is local to each clone (`.git/inf
 hooks enforce it. If a hook refuses a commit or push, remove the term; never bypass the guard. Do not copy
 names from files outside this repository into anything you write here: describe the behaviour instead.
 
+## Secrets of the gates
+`QODANA_TOKEN` comes from Infisical when the machine has the `INFISICAL_*` connection (environment, `.env`, or the `.env` of the main
+working tree, so a worktree needs none), else from the environment or the git-ignored `.env`; a connection that is set but unusable
+fails the `qodana` gate with the cause ([docs/quality-gates.md](docs/quality-gates.md), "Secrets"). Nothing else of the gates reads Infisical.
+
 ## Linting
 Ensure that you run ruff following any changes and address any issues raised
 ```bash

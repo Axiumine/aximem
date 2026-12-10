@@ -32,23 +32,25 @@ class EmbedderChangedError(ConflictError):
 
 
 class MemoryTooLongError(ValueError):
-    """A memory has more tokens than the models read, so a create or an edit is refused (nothing is
+    """A memory has more tokens than a model reads, so a create or an edit is refused (nothing is
     stored).
 
     The embedder and the reranker read a fixed window of tokens and drop the rest, so the end of a
-    longer memory could never be found. The message names the count, the limit and what to do (split
-    the memory into linked memories); it is written for the caller. It is a ``ValueError`` so that
-    it reaches an MCP client as it is written.
+    longer memory could never be found. The message names the count, the model whose tokenizer
+    counted it, the limit and what to do (split the memory into linked memories); it is written for
+    the caller. It is a ``ValueError`` so that it reaches an MCP client as it is written.
     """
 
-    def __init__(self, tokens: int, limit: int) -> None:
+    def __init__(self, tokens: int, limit: int, model: str) -> None:
         super().__init__(
-            f"This memory is {tokens} tokens, the limit is {limit}: the models that search read a fixed window of "
-            "tokens and the rest of a longer memory could never be found. Split it into linked "
-            "memories, one concept each.",
+            f"This memory is {tokens} tokens counted with the {model}'s tokenizer, "
+            f"the limit is {limit}: the models that search read a fixed window of tokens and "
+            "the rest of a longer memory could never be found. "
+            "Split it into linked memories, one concept each.",
         )
         self.tokens = tokens
         self.limit = limit
+        self.model = model
 
 
 class InvalidStateTransitionError(Exception):

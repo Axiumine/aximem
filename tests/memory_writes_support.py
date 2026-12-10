@@ -70,9 +70,12 @@ def a_memory(title: str = "Original title", **fields: Any) -> MemoryCreate:
     return MemoryCreate(title=title, **values)
 
 
-def build_world(isolated_stack, embedding_spy):
-    """The repository on a stack of its own behind a store spy, the stack, a tenant, the spy and the embedder."""
-    repo = isolated_stack.memory_repository(embedding_spy)
+def build_world(isolated_stack, embedding_spy, reranker=None):
+    """The repository on a stack of its own behind a store spy, the stack, a tenant, the spy and the embedder.
+
+    ``reranker`` is the reranker the repository is built with: none (reranking off, the default) or a real one.
+    """
+    repo = isolated_stack.memory_repository(embedding_spy, reranker)
     spy = StoreSpy(repo.store, [])
     repo.store = spy
     return repo, isolated_stack, uuid4(), spy, embedding_spy

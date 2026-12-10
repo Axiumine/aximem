@@ -103,16 +103,21 @@ else already knows when to look something up and how to save:
   or a host are found as well as paraphrases (hybrid search). A longer query is cut, and the answer then carries `query_cut`
   with how much was read: ask again with a shorter query.
 - **To save**, run `create_memory`: one concept per memory, always with a `project`, a context, keywords, tags and an
-  importance. A memory is limited by what the search models read (445 tokens by default, about 1,200 characters of technical
-  text): a longer one is refused, never cut, so split it into several memories and tie them together with `link_memories`.
+  importance. A memory is limited by what the search models read: the number of tokens the server enforces, which it tells
+  here (445 with the default models, 444 with `BAAI/bge-reranker-base`, 510 with the embedder alone, none when no tokenizer is
+  local and only the character limits apply; about 1,200 characters of technical text): a longer one is refused, never cut,
+  so split it into several memories and tie them together with `link_memories`.
 - **To change a memory**, `update_memory` edits it by id and `mark_memory_obsolete` retires it, with `superseded_by` naming
   its replacement.
 - **For a note that is rewritten over time**, save it with a `key`: the same project and key stores the new text as the live
   memory and keeps the earlier one as history. The size limit applies to every version.
 - No secrets, passwords or tokens.
 
-The text is `SERVER_INSTRUCTIONS` in [instructions.py](../app/routes/mcp/instructions.py); a test checks that every tool and
-argument it names exists, and that its limit, its query advice and its size advice are the ones the tool descriptions give. A
+The text is built by `server_instructions` in [instructions.py](../app/routes/mcp/instructions.py) once the models have
+loaded, because the size limit depends on which tokenizers the server holds (it is set on the server in `main.lifespan`, and a
+session reads it when it starts); the descriptions of `create_memory` and `update_memory` are built at the same moment, from the
+same limit. A test checks that every tool and argument it names exists, that its limit, its query advice and its size advice are
+the ones the tool descriptions give, and that the number is the one a save is held to. A
 client that does not show server instructions loses nothing but this reminder: the same guidance is in the descriptions of the
 meta-tools.
 
@@ -152,7 +157,7 @@ Create an atomic memory with automatic linking to related memories.
 
 **Parameters:**
 - `title` (required): Short, searchable title (max 200 chars)
-- `content` (required): Memory content - ONE concept, about 1,200 characters of technical text (hard limit 2000 chars). A memory whose text the search models cannot read in full (more than 445 tokens, counted on the longer of the embedding text and the reranker's text) is refused with its count: split it into linked memories
+- `content` (required): Memory content - ONE concept, about 1,200 characters of technical text (hard limit 2000 chars). A memory whose text the search models cannot read in full is refused with its count, the limit and the model that counted (445 tokens counted with the reranker's tokenizer with the default models, 444 with `BAAI/bge-reranker-base`, 510 counted with the embedder's tokenizer when there is no local reranker, no token limit when neither tokenizer is local; the description of the tool and the start-up log line say which): split it into linked memories
 - `importance` (required): Importance score 1-10 (9-10 = foundational, 7-8 = patterns, 5-6 = context)
 - `context` (required): Why the memory matters (max 500 chars)
 - `keywords` (required): Search keywords (max 10, each max 100 chars)
@@ -223,7 +228,7 @@ execute_aximem_tool("create_memory", {"title": "Deploy runbook", "content": "Ste
   of that step a query can still return both. A save that cannot finish that step (a conflict that kept a mark from being
   applied, or replicas that never agree) answers `409` with the id of the memory it stored; the next save under the key
   retires the versions that stayed live.
-- A save under a key is an ordinary create for the size limit: a memory over the models' 445 tokens is refused with `400` (MCP:
+- A save under a key is an ordinary create for the size limit: a memory over the limit the server enforces (445 tokens with the default models) is refused with `400` (MCP:
   the same message) before anything is read or written, so the live version stays live. Every version may be as long as the
   limit. The keyword leg and the vector search return only the live version (they never return an obsolete memory), and an
   export and an import, or a re-embedding copy, keep both the key and the full-text index.

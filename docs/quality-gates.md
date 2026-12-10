@@ -402,8 +402,8 @@ wheel or the sdist.
 | `trivy` | HIGH/CRITICAL vulnerabilities (fixed ones), secrets and misconfigurations (`fs` scan); the binary named by `TRIVY_BIN` or on `PATH`, else the pinned Docker image; fails when neither is available; it skips `mutants/` (mutmut's untracked copy of the project, whose own `uv.lock` holds the old pins until the next mutation run) like `.venv` and `test_harness/runs`; what is done with a finding, and with the ones it does not report, is in [Dependency findings](#dependency-findings) | `trivy.yaml`, `.trivyignore` |
 | `malware` | no locked dependency is a malicious package: `uv.lock` (read with `tomllib`) and the `package-lock.json` of the test harness image are read, and OSV (`POST https://api.osv.dev/v1/querybatch`, ecosystem `PyPI` and `npm`) is asked about every package at its locked version; an id that starts with `MAL-` fails the gate. An unreachable API, a malformed answer and a package from a git, path or URL source (it cannot be asked about) fail it too; nothing passes by not looking. Standard library only. Accepted findings are the entries of `.trivyignore`. See [Malicious dependencies](#malicious-dependencies) | `scripts/quality/malware.py`, `.trivyignore` |
 | `vex` | `security/aximem.openvex.json` is an OpenVEX v0.2.0 document in the shape the specification gives, and every entry of `.trivyignore` still in force has a `not_affected` statement with a justification and an impact statement. Standard library only; reads two local files. See [Vulnerabilities that do not affect Aximem](#vulnerabilities-that-do-not-affect-aximem-vex) | `scripts/quality/vex.py`, `security/aximem.openvex.json`, `.trivyignore` |
-| `qodana` | Qodana Ultimate Plus (`jetbrains/qodana-python`), token from `QODANA_TOKEN`; analyses a `git archive` export of `HEAD` (uncommitted changes are not seen) with `--image`; its `bootstrap` installs the locked environment without `actionlint-py` (an sdist that downloads its binary from GitHub when built; no module imports it, trivy scans it in `uv.lock`), so the bootstrap does not need GitHub; fails when the `qodana` CLI or the token is missing | `qodana.yaml` |
-| `mutation` | mutmut on changed `app/` modules (a mutant whose worker failed outside the tests, "suspicious", is run once more alone before the verdict); survivors above `MUTATION_MAX_SURVIVORS` fail, and so does any targeted mutant that was never tested (whatever the tolerance) and a results listing that cannot be read or holds no mutant; the run gets a data directory of its own (a mirror of the model cache), so no mutant writes in `~/.local/share/aximem`; one run may take 24 h (`MUTATION_TIMEOUT_S`). Runs in every `pre-push`, see below | `[tool.mutmut]` |
+| `qodana` | Qodana Ultimate Plus (`jetbrains/qodana-python`), token from Infisical when this machine has the `INFISICAL_*` connection, else from `QODANA_TOKEN` in the environment or the `.env` (see [Secrets](#secrets)); analyses a `git archive` export of `HEAD` (uncommitted changes are not seen) with `--image`; its `bootstrap` installs the locked environment without `actionlint-py` (an sdist that downloads its binary from GitHub when built; no module imports it, trivy scans it in `uv.lock`), so the bootstrap does not need GitHub; fails when the `qodana` CLI or the token is missing | `qodana.yaml` |
+| `mutation` | mutmut on changed `app/` modules (a mutant whose worker failed outside the tests, "suspicious", is run once more alone, and checked with pytest itself when it breaks the collection of the tests, before the verdict); survivors above `MUTATION_MAX_SURVIVORS` fail, and so does any targeted mutant that was never tested (whatever the tolerance) and a results listing that cannot be read or holds no mutant; the run gets a data directory of its own (a mirror of the model cache), so no mutant writes in `~/.local/share/aximem`; one run may take 24 h (`MUTATION_TIMEOUT_S`). Runs in every `pre-push`, see below | `[tool.mutmut]` |
 
 `radon cc . -a -nc` and `radon mi . -s` work from the repository root and report the same files the
 gates check (`radon.cfg` excludes virtualenvs and generated paths).
@@ -1051,10 +1051,23 @@ that the gate accepts, with an empty comment line between the two tags; put the 
 
 ## Secrets
 
-`QODANA_TOKEN` goes into the git-ignored dotenv file in the repository root (`.env.example` lists the
-key name, commented out, because an empty value counts as set) or the environment. The runner reads only the keys a gate declares, takes the process
-environment first, and never prints them. Qodana runs only on the developer machine and no workflow reads a
-secret. Do not put the token in `qodana.yaml`.
+`QODANA_TOKEN` is the one secret that a gate needs, and it comes from the first of these that has it:
+
+1. **Infisical**, when the machine has the connection of a machine identity: the `INFISICAL_URL`, `INFISICAL_CLIENT_ID`,
+   `INFISICAL_CLIENT_SECRET`, `INFISICAL_PROJECT_ID` and `INFISICAL_ENVIRONMENT` settings that the server reads too (and
+   `INFISICAL_SECRET_PATH`, default `/`). The gate asks the folder for `QODANA_TOKEN` and for nothing else: Infisical is used for
+   this one secret of the gates. The connection is looked up in the process environment, then in the `.env` of the tree, then in
+   the `.env` of the main working tree, so a worktree needs no `.env` and no copy of the token. The identity needs read access to
+   the secret's folder and to secret values.
+2. **The process environment**, then **the git-ignored `.env`** in the repository root (`.env.example` lists the key name,
+   commented out, because an empty value counts as set).
+
+Without any `INFISICAL_*` setting, or when the folder answers and holds no `QODANA_TOKEN`, the gate goes on to the second place.
+When the connection is set but cannot be used (only part of it, the server unreachable, the identity refused) the gate **fails
+with the cause** and does not use the second place: a refused identity has to be seen and mended, not hidden by an old token in
+the `.env`. Nothing the gate prints holds the token, the client secret or what Infisical answered; the token reaches the `qodana` command through its
+environment, never a command-line argument. Qodana runs only on the developer machine and no workflow reads a secret. Do not put
+the token in `qodana.yaml`.
 
 ## Bypassing, deliberately
 

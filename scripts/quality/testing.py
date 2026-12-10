@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import ssl
@@ -48,6 +49,7 @@ TEST_INPUTS = ("docs/", "README.md", "CHANGELOG.md", ".env.example", "release-su
 # outgrew the half hour every other gate gets
 E2E_QDRANT_TIMEOUT_SECONDS = 10800
 SUSPICIOUS_RERUN_SECONDS = 3600  # the cap of the single rerun of the mutants whose worker failed
+SEEN_EXIT_CODES = (1, 2)  # pytest: tests failed, or the collection of the tests failed
 # The integration and end-to-end suites run the real models on a real Qdrant node: 22 to 29 minutes on the maintainer's machine,
 # which left the half hour every other gate gets no margin as soon as another job shared the machine
 TESTS_TIMEOUT_SECONDS = 10800
@@ -390,11 +392,13 @@ def gate_mutation(ctx: Ctx) -> tuple[bool, str]:
         return False, str(exc)
     targets = mutation_targets(ctx)
     command = [*venv_tool("mutmut"), "run", "--max-children", str(MUTATION_WORKERS), *targets]
+    seen: frozenset[str] = frozenset()
     with private_data_home() as sandbox:
         env = {**sandbox, **qdrant_environment()}
         code, out = run(command, timeout=timeout, env=env, scrub_git=True, own_session=True)
         if code == 0:
             rerun_suspicious(targets, env, min(timeout, SUSPICIOUS_RERUN_SECONDS))
+            seen = verify_suspicious(targets, env, min(timeout, SUSPICIOUS_RERUN_SECONDS))
     if code == TIMED_OUT_EXIT_CODE:
         return False, (
             f"mutation exceeded {timeout} s over {len(targets)} module patterns and was stopped, "
@@ -406,7 +410,7 @@ def gate_mutation(ctx: Ctx) -> tuple[bool, str]:
     tail = output_tail(out)
     if code != 0 or "failed to collect stats" in out:
         return False, f"mutmut could not run the test suite (exit {code}):\n{tail}"
-    return mutation_verdict(targets, tolerated, tail)
+    return mutation_verdict(targets, tolerated, tail, seen)
 
 
 def rerun_suspicious(targets: list[str], env: dict[str, str], timeout: int) -> None:
@@ -425,6 +429,47 @@ def rerun_suspicious(targets: list[str], env: dict[str, str], timeout: int) -> N
         run([*venv_tool("mutmut"), "run", "--max-children", "1", *names], timeout=timeout, env=env, scrub_git=True, own_session=True)
 
 
+def function_of(mutant: str) -> str:
+    """The function a mutant belongs to, as the statistics of mutmut name it: the mutant without its ``__mutmut_<n>``."""
+    return mutant.rsplit("__mutmut_", 1)[0]
+
+
+def verify_suspicious(targets: list[str], env: dict[str, str], timeout: int) -> frozenset[str]:
+    """The mutants that stay "suspicious" after the rerun and that the tests of their function do see.
+
+    A mutant that breaks the import of a module that the tests import (a validator, a function that a test module calls
+    while it is collected) ends the pytest run of mutmut with exit code 4, which mutmut cannot tell from a wrong command line:
+    it raises, and the mutant is booked "suspicious" every time. The tests do notice it, since they cannot even be collected.
+    So each one that is still suspicious is checked once with pytest itself, in the sandbox of mutmut with the mutant switched
+    on, over the files of the tests that mutmut mapped to its function (not their ids: an id inside a module that cannot be
+    imported ends pytest with exit code 4, a usage error, whatever the mutant did): failed tests (exit code 1) say that it was
+    seen, and so does an error of collection (2). Tests that pass, none collected, a timeout and anything else leave the mutant
+    suspicious, as before.
+    """
+    code, results = run([*venv_tool("mutmut"), "results", "--all", "true"])
+    if code != 0:
+        return frozenset()
+    names = [name for name, status in mutant_statuses(results, targets).items() if status == "suspicious"]
+    if not names:
+        return frozenset()
+    try:
+        mapped = json.loads((core.ROOT / "mutants" / "mutmut-stats.json").read_text(encoding="utf-8"))["tests_by_mangled_function_name"]
+    except (OSError, ValueError, KeyError):
+        return frozenset()
+    seen = set()
+    for name in names:
+        files = sorted({test.split("::")[0] for test in mapped.get(function_of(name), [])})
+        if not files:
+            continue
+        verdict, _ = run(
+            [*venv_tool("pytest"), *files, "-x", "-q", "-p", "no:cacheprovider"],
+            cwd=core.ROOT / "mutants", env={**env, "MUTANT_UNDER_TEST": name}, timeout=timeout, scrub_git=True, own_session=True,
+        )
+        if verdict in SEEN_EXIT_CODES:
+            seen.add(name)
+    return frozenset(seen)
+
+
 def unusable_listing(code: int, results: str) -> str:
     """Why ``mutmut results`` says nothing about the run, or an empty string when its listing can be trusted.
 
@@ -439,13 +484,13 @@ def unusable_listing(code: int, results: str) -> str:
     return ""
 
 
-def mutation_verdict(targets: list[str], tolerated: int, tail: str) -> tuple[bool, str]:
+def mutation_verdict(targets: list[str], tolerated: int, tail: str, seen: frozenset[str] = frozenset()) -> tuple[bool, str]:
     """What the mutants of the targeted modules say after a run; ``tail`` is the end of the output of that run.
 
     ``mutmut results`` is asked for every status (``--all true``), so that what the gate drops is the killed mutants
     and nothing else: a mutant that was never tested ("not checked") fails whatever ``tolerated`` says, and every other
     status that is not "killed" (survived, timeout, no tests, suspicious, skipped, segfault, caught by type check,
-    interrupted) is a survivor.
+    interrupted) is a survivor, except a "suspicious" mutant that ``seen`` names (``verify_suspicious``).
     """
     code, results = run([*venv_tool("mutmut"), "results", "--all", "true"])
     if problem := unusable_listing(code, results):
@@ -454,7 +499,7 @@ def mutation_verdict(targets: list[str], tolerated: int, tail: str) -> tuple[boo
     untested = [name for name, status in statuses.items() if status == "not checked"]
     if untested:
         return False, f"{len(untested)} targeted mutants were never tested (first: {untested[0]}):\n{tail}"
-    survivors = [f"{name}: {status}" for name, status in statuses.items() if status != "killed"]
+    survivors = [f"{name}: {status}" for name, status in statuses.items() if status != "killed" and name not in seen]
     if len(survivors) > tolerated:
         header = f"{len(survivors)} mutants not killed (tolerated {tolerated}):\n"
         return False, header + "\n".join(survivors[:200])

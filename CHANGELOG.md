@@ -15,6 +15,18 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **The `qodana` gate takes its token from Infisical when the machine is set up for it** (owner decision 2026-12-08: Infisical for
+  the Qodana token only). A machine with the `INFISICAL_*` connection (process environment, `.env`, or the `.env` of the main
+  working tree, so a worktree needs none) asks its Infisical folder for `QODANA_TOKEN` and that answer wins; with no
+  `INFISICAL_*` setting, or when the folder answers and holds no such secret, the token comes from the environment or `.env` as
+  before. A connection that is set but cannot be used (only part of it, the server unreachable, the identity refused) **fails the gate
+  with the cause** and does not fall back: a refused identity has to be seen and mended, not hidden by an old token in the `.env`. The token
+  reaches `qodana` through its environment only, and no message holds the token, the client secret or what the server answered. The
+  SDK trusts the certificate authorities of the machine for that one call (`REQUESTS_CA_BUNDLE`, unless the environment names one),
+  because an Infisical behind a certificate of the owner's own authority fails the handshake otherwise.
+  Nothing else of the quality gates reads Infisical. `scripts/quality/qodana_token.py`; documented under "Secrets" in
+  `docs/quality-gates.md`.
+
 - **A self-hosted GitHub Actions runner on the GPU machine, locked down, and the one workflow that uses it**
   ([docs/ci-runner.md](docs/ci-runner.md)). `.github/workflows/gpu-ci.yml` runs the `tests`, `coverage`, `memray` and `mutation`
   gates (the real TensorRT models and a Qdrant node that each job starts on loopback, which hosted runners cannot do) on pushes to `dev`, `staging` and
@@ -197,6 +209,15 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Changed
 
+- **The `mutation` gate checks a mutant that mutmut keeps booking "suspicious" with pytest itself.** A mutant that breaks the
+  import of a module that the tests import (a validator of a request model, a function that a test module calls while it is
+  collected) ends the pytest run of mutmut with exit code 4, which mutmut cannot tell from a wrong command line: it raises, the
+  mutant is booked "suspicious" on every rerun, and the gate failed on it, though the tests cannot even be collected. A mutant that
+  is still suspicious after its rerun is now run once with pytest in the sandbox of mutmut, over the test files that mutmut mapped to
+  its function (an id inside a module that cannot be imported ends pytest with exit code 4, a usage error), with the mutant switched
+  on: failed tests (exit code 1) or an error of collection (2) count as seen. Tests that
+  pass, none collected, a timeout or any other exit code leave it suspicious, a survivor as before.
+
 - **The `mutation` gate runs a mutant that mutmut booked "suspicious" once more, alone.** "Suspicious" (exit code 35) is a worker that
   failed outside the tests (an exception while it started, a card out of memory beside the other jobs): the first complete runs on the
   maintainer's machine and on the runner each had one to five of them, and every one was killed when it was run alone. After the run the
@@ -267,6 +288,44 @@ without the mark, with the commit that landed it, in the commit that lands it.
   `coverage` with no data from this run fails and says which gate to run. `registry.GPU_PROCESSES` counts the pytest processes
   each gate holds on the GPU, and a test fails when a group holds more engine pairs than the preflight's budget allows on the
   24 GiB card. The thresholds, the suites and the tests that each gate selects are unchanged.
+
+- **The memory size limit that clients are told is the one the server enforces, in every model setup, and no model is held to
+  more than it reads.** The size check held the embedder to the reranker's 445 (512 - 64 - 3) on both texts, and the server
+  instructions and the tool descriptions told 445 whatever the models were, so with `BAAI/bge-reranker-base` (444) or a remote
+  reranker the number a client read and the number a save met could differ, and an embedder that reads 510 tokens was refused
+  at 445. Now each local model checks the text it really reads, counted with its own tokenizer: the embedder counts the
+  embedding text (`build_embedding_text`) against its window less the special tokens of a single text (512 - 2 = 510 for a BERT
+  embedder, read from its tokenizer: `TextWindow.text_special_tokens`), and a local TensorRT reranker counts the labelled memory
+  text (`build_memory_text`) against 512 - `MEMORY_QUERY_RESERVED_TOKENS` - the special tokens of its own pair (445 for a BERT
+  reranker, 444 for XLM-RoBERTa). When reranking is off or remote there is no reranker view; with neither tokenizer local only the
+  character limits apply. One object, `MemorySizeLimit` (`app/utils/token_window.py`), is read by the check, the instructions, the
+  tool descriptions and the log, so the numbers cannot drift apart.
+  - **The server works the limit out at start-up, after its models load, and logs one line**: `memory size limit: 445 tokens,
+    counted with the reranker's tokenizer` (the default models), `... 444 tokens, counted with the reranker's tokenizer`
+    (`BAAI/bge-reranker-base`), `... 510 tokens, counted with the embedder's tokenizer` (no local reranker), or `memory size
+    limit: no token limit, only the character limits apply` (no local tokenizer). Check it on each machine.
+  - **The MCP server instructions and the descriptions of `create_memory` and `update_memory` are built after the models load**,
+    from that limit: they say the reranker's number (the one that decides in practice), the embedder's when there is no local
+    reranker, or that only the character limits apply. They were fixed text built when the module was imported
+    (`SERVER_INSTRUCTIONS`, now `server_instructions(size_limit)` in `app/routes/mcp/instructions.py`; the tool registry takes the
+    limit as an argument). The server object is built first and `main.lifespan` sets `mcp.instructions` once the runtime exists
+    (FastMCP reads it when a session starts, so no client sees the text before it is set). REST and the CLI refuse with the same
+    message, and the local CLI describes the tools from the same limit.
+  - **A refusal names the model that counted**: `This memory is 446 tokens counted with the reranker's tokenizer, the limit is
+    445: ...` (or `... the embedder's tokenizer ...`), with the count and the limit; `MemoryTooLongError` takes the model as a
+    third argument and carries it as `.model`.
+  - **With the default models every outcome is unchanged**: their tokenizers share one vocabulary and the labelled text is never
+    shorter than the embedding text, so the reranker's 445 is always reached before the embedder's 510, with the same count and
+    limit in the refusal (a test sweeps memories of several shapes across both limits and checks the property on hundreds of
+    random memories). What changes is for the other setups: the embedder is no longer refused under 510 tokens when no reranker
+    view applies or the reranker's tokenizer counts it shorter, and the number told matches the refusal.
+  - Tests on the real GPU: a memory exactly at the advertised limit is stored and one token over is refused, with the real
+    composition root and the real lifespan, for the default models, the XLM-RoBERTa reranker, the embedder alone and a remote
+    embedder with no local reranker (`tests/integration/test_memory_size_limit_advertised.py`, `test_memory_token_limit.py`).
+  - **Breaking for code, not for users:** `SERVER_INSTRUCTIONS` and `TOKEN_LIMIT` are gone (use `server_instructions`);
+    `register_all_tools_metadata` and `register_memory_tools_metadata` take a `MemorySizeLimit`; `MemoryTooLongError(tokens, limit,
+    model)`; the embedder adapter has `text_special_tokens` (the `TextWindow` protocol); `Runtime` has `size_limit` and
+    `instructions`.
 
 - **The size check of a memory counts what the local reranker really reads.** It counted both views of a memory (the embedding text
   and the reranker's labelled text) with the embedder's tokenizer only, against 445 (512 - 64 - 3 special tokens), which holds

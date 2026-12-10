@@ -43,7 +43,6 @@ from app.routes.api import (
     memories,
 )
 from app.routes.mcp import meta_tools
-from app.routes.mcp.instructions import SERVER_INSTRUCTIONS
 from app.routes.server_state import AximemMCP
 from app.version import get_version
 
@@ -127,6 +126,9 @@ async def lifespan(app: FastMCP[Any]) -> AsyncIterator[None]:  # noqa: ARG001 - 
         logger.info("REST token cache not used (disabled, or the introspection verifier caches its own answers)")
 
     mcp.registry = runtime.registry
+    # What a client is told about the size of a memory depends on the tokenizers the models brought: the instructions are
+    # built after they loaded and are read when a session starts, which is after the lifespan has run
+    mcp.instructions = runtime.instructions
     mcp._instance_permitted_tools = runtime.permitted_tools  # noqa: SLF001 - state of the server
     mcp._instance_scopes = runtime.instance_scopes  # noqa: SLF001 - state of the server
     logger.info("Registry and scope ceiling attached to FastMCP instance")
@@ -161,7 +163,7 @@ def _auth_provider_or_refusal() -> tuple[AuthProvider | None, AuthConfigError | 
 
 _auth_provider, _auth_refusal = _auth_provider_or_refusal()
 
-mcp = AximemMCP(settings.SERVICE_NAME, lifespan=lifespan, auth=_auth_provider, instructions=SERVER_INSTRUCTIONS)
+mcp = AximemMCP(settings.SERVICE_NAME, lifespan=lifespan, auth=_auth_provider)
 
 
 @mcp.custom_route("/", methods=["GET"])
