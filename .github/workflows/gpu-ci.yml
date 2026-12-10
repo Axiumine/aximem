@@ -96,13 +96,17 @@ jobs:
   gpu-mutation:
     name: gpu mutation (changed modules)
     needs: [gpu-gates]
+    # Only for changes into dev: a promotion into staging or main carries changes that this job already mutated on their way
+    # into dev, and mutating the modules of a whole promotion takes hours for nothing. A job left out by its condition counts as
+    # passed for the ruleset that requires it, so the check stays required.
     if: >-
-      github.event_name == 'push'
+      (github.event_name == 'push'
       || (github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
       && (github.event.action != 'labeled' || github.event.label.name == 'run-gpu')
       && (github.event.pull_request.user.login != 'dependabot[bot]'
-      || contains(github.event.pull_request.labels.*.name, 'run-gpu')))
+      || contains(github.event.pull_request.labels.*.name, 'run-gpu'))))
+      && (github.event.pull_request.base.ref || github.ref_name) == 'dev'
     runs-on: [self-hosted, linux, gpu]
     timeout-minutes: 300
 
