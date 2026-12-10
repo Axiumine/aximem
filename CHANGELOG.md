@@ -17,7 +17,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 - **A self-hosted GitHub Actions runner on the GPU machine, locked down, and the one workflow that uses it**
   ([docs/ci-runner.md](docs/ci-runner.md)). `.github/workflows/gpu-ci.yml` runs the `tests`, `coverage`, `memray` and `mutation`
-  gates (the real TensorRT models and the LAN Qdrant cluster, which hosted runners cannot reach) on pushes to `dev`, `staging` and
+  gates (the real TensorRT models and a Qdrant node that each job starts on loopback, which hosted runners cannot do) on pushes to `dev`, `staging` and
   `main` and on pull requests from branches of this repository, and reports the checks `gpu gates (tests, coverage, memory)` and
   `gpu mutation (changed modules)`; a Dependabot pull request runs only after the label `run-gpu`, a fork never. The runner is a
   dedicated unprivileged user (`aximem-ci`: no login, no sudo, no group) in a hardened systemd unit (`ProtectSystem=strict`,
@@ -25,12 +25,12 @@ without the mark, with the commit that landed it, in the commit that lands it.
   task limits, no capability, `no_new_privs` for the job), started under `pasta` in a network namespace of its own: a job reaches GitHub,
   the package indexes, the Qdrant address on its port and the resolver on port 53, and nothing else of the LAN or of the PC (an nft
   table keyed on the runner's uid, `scripts/runner/guard.sh`, and `IPAddressDeny` in the unit as a second layer; the live services
-  on loopback are not in the namespace at all). The Qdrant key is in a root-owned `0640` file of the runner, not a GitHub
-  secret. `scripts/runner/install-runner.sh` (`install`, `rollback`, `status`, `--dry-run`, a backup of every file it replaces) is
+  on loopback are not in the namespace at all). A job's Qdrant node is the pinned static release binary, started by `scripts/runner/qdrant_node.py`
+  with a key of its own, so that no gate touches the maintainer's cluster and the snapshot tests have a single node. `scripts/runner/install-runner.sh` (`install`, `rollback`, `status`, `--dry-run`, a backup of every file it replaces) is
   run once by the maintainer as root; it pins the runner release by version and SHA-256, never puts the registration token on a
   command line or a disk, and ends with `scripts/runner/check-runner.sh`, the proof of what the runner can and cannot reach.
   `scripts/runner/selftest-network.sh` proves the network rules without root in a model of the LAN, with the real `nft` and `pasta`;
-  `scripts/runner/preflight.py` makes a job wait for free GPU memory and check the Qdrant node before it installs anything. The
+  `scripts/runner/preflight.py` makes a job wait for free GPU memory before it installs anything. The
   node-control cluster tests (they need Docker) and Qodana stay in the manual promotion stage. The maintainer installs it once, with the one command that `docs/ci-runner.md` gives.
 
 - **A `dev` and a `staging` branch, with CodeQL and the pull-request rules for both.** All development lands on `dev`;

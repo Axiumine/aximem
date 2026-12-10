@@ -35,6 +35,7 @@ ALLOWED_COMMANDS = (
     re.compile(r"uv run --frozen python -m scripts\.quality gate [\w-]+"),
     re.compile(r"uv sync --locked --all-extras --dev"),
     re.compile(r"python3 -m scripts\.runner\.preflight"),
+    re.compile(r"python3 -m scripts\.runner\.qdrant_node (start|stop)"),
 )
 # Every condition that keeps a stranger's code off the runner; the same text is on every job.
 GUARDS = (
@@ -215,3 +216,28 @@ def test_the_workflow_asks_for_no_other_action_than_the_three_that_it_needs():
     uses = {step["uses"].split("@")[0] for job in JOBS.values() for step in job["steps"] if "uses" in step}
 
     assert uses == {"actions/checkout", "astral-sh/setup-uv"}
+
+
+def _steps_running(steps, command):
+    return [step for step in steps if step.get("run", "").strip() == command]
+
+
+@pytest.mark.parametrize("job_id", JOB_IDS)
+def test_every_job_runs_its_gates_against_a_node_of_its_own_and_stops_it_whatever_happens(job_id):
+    steps = JOBS[job_id]["steps"]
+    starts = _steps_running(steps, "python3 -m scripts.runner.qdrant_node start")
+    stops = _steps_running(steps, "python3 -m scripts.runner.qdrant_node stop")
+    install = _steps_running(steps, "uv sync --locked --all-extras --dev")
+    gates = [step for step in steps if "scripts.quality gate" in step.get("run", "")]
+
+    assert len(starts) == len(stops) == 1
+    assert steps.index(install[0]) < steps.index(starts[0]) < min(steps.index(gate) for gate in gates)
+    assert stops[0]["if"] == "always()"
+    assert steps[-1] is stops[0]  # after the last gate: no gate runs without its node, and the node never outlives them
+
+
+def test_no_job_is_given_the_address_or_the_key_of_the_cluster_of_the_lan():
+    text = GPU_WORKFLOW.read_text(encoding="utf-8")
+
+    assert "qdrant.gio.lan" not in text
+    assert "AXIMEM_TEST_QDRANT" not in text  # the node of the job writes both settings itself, through the environment file

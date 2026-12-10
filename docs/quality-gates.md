@@ -252,20 +252,19 @@ runner below once it is installed.
 
 ### The self-hosted GPU runner
 
-`gpu-ci.yml` runs on one self-hosted runner, on the owner's GPU machine, which has the GPU and can reach the LAN Qdrant cluster
-that hosted runners cannot. It runs `tests`, `coverage` and `memray` in the job `gpu gates (tests, coverage, memory)` and
+`gpu-ci.yml` runs on one self-hosted runner, on the owner's GPU machine, which has the GPU that hosted runners do not. It runs `tests`, `coverage` and `memray` in the job `gpu gates (tests, coverage, memory)` and
 `mutation` (on the `app/` modules the change touches) in `gpu mutation (changed modules)`, each by its gate name, after a preflight
-that waits for free GPU memory and checks that Qdrant answers. Its checks are required on `staging` and `main` and informational
+that waits for free GPU memory, with a throwaway Qdrant node that the job starts on loopback. Its checks are required on `staging` and `main` and informational
 on `dev`, so that a promotion pull request cannot merge before the full pass. The node-control cluster tests and Qodana stay in the
 manual `stage promotion` and in `pre-push` (they need Docker).
 
-The runner runs code with the Qdrant key in its environment, so the workflow is the narrowest one in the repository:
+The runner runs code on the owner's machine, so the workflow is the narrowest one in the repository:
 `tests/architecture/test_gpu_ci_workflow.py` holds the labels, the events (a push to `dev`, `staging` and `main`; a pull request
 whose head is a branch of this repository; a Dependabot one only with the label `run-gpu`), the guard in the `if` of every job, the
 read-only token with no secret, the pinned actions, the concurrency group (per ref, never cancelling), the absence of Docker, a
 schedule, `pull_request_target` and `workflow_run`, and the gates it may call (`tests`, `coverage`, `memray`, `mutation`, never
-the hosted ones). The runner is a locked-down user in a network namespace that reaches GitHub, the package indexes and the Qdrant
-node and nothing else of the LAN or of the PC. How it is installed, what it can reach, how it is proved, the required checks and
+the hosted ones). The runner is a locked-down user in a network namespace that reaches GitHub, the package indexes and the resolver
+(and the Qdrant address, which the jobs do not use) and nothing else of the LAN or of the PC. How it is installed, what it can reach, how it is proved, the required checks and
 the runbook are in [docs/ci-runner.md](ci-runner.md).
 
 ### The pre-push hook is the GPU gate

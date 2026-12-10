@@ -36,8 +36,8 @@ one; a pull request that widens any of the above fails them, and has to change t
 
 | Job (check name) | Steps | Needs |
 |---|---|---|
-| `gpu gates (tests, coverage, memory)` | preflight (free VRAM, Qdrant answers), `uv sync --locked`, `gate tests`, `gate coverage`, `gate memray` | GPU, the LAN Qdrant |
-| `gpu mutation (changed modules)` | the same preflight and install, then `gate mutation` on the `app/` modules the change touches (left out when it touches none) | GPU, the LAN Qdrant, hours |
+| `gpu gates (tests, coverage, memory)` | preflight (free VRAM), `uv sync --locked`, a Qdrant node of the job, `gate tests`, `gate coverage`, `gate memray` | GPU |
+| `gpu mutation (changed modules)` | the same preflight, install and node, then `gate mutation` on the `app/` modules the change touches (left out when it touches none) | GPU, hours |
 
 What does **not** run there, and stays in the manual `stage promotion` and in `pre-push`:
 
@@ -49,10 +49,21 @@ What does **not** run there, and stays in the manual `stage promotion` and in `p
 * **Qodana** (Docker, and a token from a secrets manager, which the runner must not reach).
 * `e2e-qdrant` (the same Docker cluster), until the faster-gates work splits it.
 
-The jobs use the LAN cluster through `AXIMEM_TEST_QDRANT_URL` and `AXIMEM_TEST_QDRANT_API_KEY`, which the suites already read
-(`tests/qdrant_support.py`); with the URL set they start no Docker. Each run keeps to collections under a prefix of its own and
-deletes them, and the guard that makes a run refuse to touch `aximem_memories*` is the one `tests/qdrant_support.py` gets from
-the faster-gates work: this runner uses it and does not duplicate it.
+### The Qdrant node of a job
+
+The first run on the runner showed that the LAN cluster is the wrong server for the suites: a snapshot belongs to one node and the
+cluster's address answers from any (the backup, restore and standalone tests got 404), the same suites take 30 minutes on it
+instead of 5, and the maintainer decided on 2026-12-09 that no gate touches the cluster. A developer machine gets a throwaway single
+node from Docker; the runner has no Docker and may not have it (see above), so every job starts the same server version as a plain
+process of its own: `python3 -m scripts.runner.qdrant_node start` downloads the static (musl) release binary from GitHub, checks it
+against a SHA-256 pinned in the script, unpacks it without any file owner (the job is root of a user namespace that cannot map
+owners, and a tar that tries fails), and starts it on `127.0.0.1` with a random port and a random API key that live as long as the
+job. It writes `AXIMEM_TEST_QDRANT_URL` and `AXIMEM_TEST_QDRANT_API_KEY` to the job's environment file (the key is masked in the
+log), which is how the gates learn that "a server that already runs" is there (`tests/qdrant_support.py` and its guard, which makes
+a run refuse to touch `aximem_memories*`, are the ones the suites already use). `qdrant_node stop` runs at the end of the job,
+whatever happened, and the runner ends any process of a job that carries its tracking id, so a cancelled job leaves no node behind.
+Raising the Qdrant version means changing `VERSION` and `SHA256` there together with `IMAGE` in `tests/qdrant_support.py`; a test
+fails when they differ.
 
 Until the stage names of the faster-gates work (`stage <name>`) are merged, the workflow calls the gates by name. Moving to the
 stage names is a one-line change per step, and the test that holds the file names the gates, so it will say what to change.
@@ -225,7 +236,11 @@ That is a tripwire, not a wall: the first malicious job already had everything t
 
 ## The Qdrant key
 
-The jobs need `AXIMEM_TEST_QDRANT_URL` and `AXIMEM_TEST_QDRANT_API_KEY`. The repository holds no secret, by policy, so the key is
+**Since the jobs run on a node of their own (above), they no longer use this key**; the installer still takes it, the unit still
+opens its port, and the file below is still read by the runner service, so the key is still in the environment of a job until a
+later install leaves it out (the first hardening below). What follows describes that state.
+
+The runner's service had the settings `AXIMEM_TEST_QDRANT_URL` and `AXIMEM_TEST_QDRANT_API_KEY`. The repository holds no secret, by policy, so the key is
 **not** a GitHub secret. It lives in `/etc/aximem-ci/runner.env` (mode `0640`, `root:aximem-ci`), the `EnvironmentFile` of the
 unit. The installer copies the two values from a file the maintainer names (`--qdrant-env-file`, for example the `.env` of a clone); it
 reads the file with `grep`, never sources it, and never prints the key. A second run keeps the installed file.
@@ -353,8 +368,9 @@ table was flushed (`systemctl restart aximem-ci-guard aximem-ci-runner`; `nft li
 `pasta` could not start (user namespaces disabled or restricted); the PC has no network; the runner is not registered (exit
 status 78 stops the restarts) or was removed at GitHub. Run `sudo scripts/runner/check-runner.sh` to see what a job can reach.
 
-**A job fails in the preflight.** It says why: GPU busy (and who holds it), or Qdrant not reachable or the key refused. Nothing to fix
-in the repository.
+**A job fails in the preflight.** It says why: the GPU is busy (and who holds it). Nothing to fix in the repository. **A job fails in
+`Start a Qdrant node for this job`.** The step prints why: the download from GitHub failed or its SHA-256 differs from the pinned one,
+or the node did not answer in 90 s (the end of its log is printed).
 
 **The disk fills up.** The caches are in `/var/lib/aximem-ci/cache` (uv, the managed Python, Hugging Face models; the TensorRT
 engines are under `data`). The user has no shell, so stop the runner, delete the directory you want, start it:

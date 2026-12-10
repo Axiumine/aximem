@@ -94,7 +94,7 @@ architecture tests and the package and wheel gates, each called by its gate name
 memray, Qodana, mutation) runs in `pre-push` on the developer machine, where a missing GPU or Docker daemon fails the
 push instead of skipping a gate. Commit before pushing: the gates test the working tree.
 
-One workflow is the exception, and only this one: `.github/workflows/gpu-ci.yml` runs the GPU and LAN-Qdrant gates (`tests`,
+One workflow is the exception, and only this one: `.github/workflows/gpu-ci.yml` runs the GPU gates (`tests`,
 `coverage`, `memray`, `mutation`) on the **self-hosted runner** of the owner's GPU machine, and reports the checks
 `gpu gates (tests, coverage, memory)` and `gpu mutation (changed modules)` ([docs/ci-runner.md](docs/ci-runner.md)). The runner is a
 PC with the owner's LAN around it and the repository is public, so the rule is narrow and a test holds each part of it:
@@ -103,7 +103,7 @@ pull request whose head is a branch **of this repository** (a Dependabot one onl
 and no secret, actions pinned by commit, no Docker or container. Never add a second self-hosted workflow or label, a schedule,
 `pull_request_target`, `workflow_run`, a GPU or Docker job to a hosted workflow, or a condition that lets a fork or an unlabelled
 dependency update reach the runner (`tests/architecture/test_workflows.py` and `tests/architecture/test_gpu_ci_workflow.py` fail on
-it). Never put the Qdrant key in a workflow or a repository secret: it lives in a root-owned file of the runner.
+it). Each job starts a Qdrant node of its own on loopback (`scripts/runner/qdrant_node.py`); no job touches the cluster of the LAN. Never put a Qdrant key in a workflow or a repository secret.
 
 ## Branches
 - Start every branch from `dev`, and open every PR into `dev`.

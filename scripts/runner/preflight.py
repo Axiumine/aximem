@@ -1,14 +1,14 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""What a GPU job checks before it starts the heavy gates: the Qdrant settings, the Qdrant node and free GPU memory.
+"""What a GPU job checks before it starts the heavy gates: free GPU memory.
 
 The runner shares one NVIDIA card with the live Aximem service and with other processes of the PC, and the test suites cannot
 run in a card that is full (a TensorRT engine needs about 4.5 GiB per process). This step waits a while for the card to free
 up and then fails with the cause, instead of letting a test fail with an out-of-memory error somewhere inside a suite.
 
-It uses the standard library only, because it runs before the environment of the repository is installed, and it never prints
-the Qdrant key. ``python3 -m scripts.runner.preflight`` from the repository root.
+It uses the standard library only, because it runs before the environment of the repository is installed.
+``python3 -m scripts.runner.preflight`` from the repository root. ``qdrant_status`` is also how ``qdrant_node`` sees that its node is up.
 """
 
 from __future__ import annotations
@@ -23,8 +23,6 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-HTTP_OK = 200
-HTTP_REFUSED_KEY = (401, 403)
 GPU_FIELDS = 4
 APP_FIELDS = 3
 DEFAULT_MIN_FREE_MIB = 6144
@@ -125,24 +123,6 @@ def qdrant_status(url: str, key: str, timeout: float = QDRANT_TIMEOUT_SECONDS) -
         connection.close()
 
 
-def check_qdrant(environment: Mapping[str, str]) -> list[str]:
-    """The problems with the Qdrant settings and node, empty when the node answers 200 with the key."""
-    url = environment.get("AXIMEM_TEST_QDRANT_URL", "")
-    key = environment.get("AXIMEM_TEST_QDRANT_API_KEY", "")
-    if not url or not key:
-        missing = "AXIMEM_TEST_QDRANT_URL or AXIMEM_TEST_QDRANT_API_KEY is not set: /etc/aximem-ci/runner.env is incomplete"
-        return [missing]
-    try:
-        status = qdrant_status(url, key)
-    except OSError as error:
-        return [f"Qdrant at {url} cannot be reached ({error}): check the egress guard of the runner and the node"]
-    if status == HTTP_OK:
-        return []
-    if status in HTTP_REFUSED_KEY:
-        return [f"Qdrant at {url} refuses the key (HTTP {status}): the key in /etc/aximem-ci/runner.env is wrong or rotated"]
-    return [f"Qdrant at {url} answered HTTP {status} on /collections, not 200"]
-
-
 def check_gpu(environment: Mapping[str, str]) -> list[str]:
     """The problems with the card: none when enough memory is free, within the time the job may wait for it."""
     minimum = int(environment.get("AXIMEM_CI_MIN_FREE_VRAM_MIB", DEFAULT_MIN_FREE_MIB))
@@ -164,11 +144,11 @@ def check_gpu(environment: Mapping[str, str]) -> list[str]:
 
 def main(environment: Mapping[str, str] | None = None) -> int:
     environment = os.environ if environment is None else environment
-    problems = [*check_qdrant(environment), *check_gpu(environment)]
+    problems = check_gpu(environment)
     for problem in problems:
         print(f"preflight: {problem}", file=sys.stderr)
     if not problems:
-        print("preflight: Qdrant answers 200 and the GPU has room")
+        print("preflight: the GPU has room")
     return 1 if problems else 0
 
 

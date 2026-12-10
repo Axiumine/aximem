@@ -325,15 +325,14 @@ def fixture_qdrant_url():
     server.server_close()
 
 
-def test_preflight_accepts_a_node_that_answers_200_and_names_the_cause_for_a_wrong_key_a_dead_port_and_missing_settings(qdrant_url):
-    good = {"AXIMEM_TEST_QDRANT_URL": qdrant_url, "AXIMEM_TEST_QDRANT_API_KEY": "good-key"}
-
-    assert preflight.check_qdrant(good) == []
-    assert "refuses the key (HTTP 403)" in preflight.check_qdrant({**good, "AXIMEM_TEST_QDRANT_API_KEY": "old-key"})[0]
-    assert "refuses the key (HTTP 401)" in preflight.check_qdrant({**good, "AXIMEM_TEST_QDRANT_API_KEY": "other"})[0]
-    assert "cannot be reached" in preflight.check_qdrant({**good, "AXIMEM_TEST_QDRANT_URL": "http://127.0.0.1:9"})[0]
-    assert "runner.env" in preflight.check_qdrant({})[0]
-    assert "good-key" not in " ".join(preflight.check_qdrant({**good, "AXIMEM_TEST_QDRANT_URL": "http://127.0.0.1:9"}))
+def test_the_status_of_a_node_is_read_with_the_key_and_a_dead_port_is_an_error(qdrant_url):
+    assert preflight.qdrant_status(qdrant_url, "good-key") == 200
+    assert preflight.qdrant_status(qdrant_url, "old-key") == 403
+    assert preflight.qdrant_status(qdrant_url, "other") == 401
+    with pytest.raises(OSError, match=r"Connection refused|Errno"):
+        preflight.qdrant_status("http://127.0.0.1:9", "good-key")
+    with pytest.raises(OSError, match="not an http or https URL"):
+        preflight.qdrant_status("file:///etc/passwd", "good-key")
 
 
 def test_preflight_waits_for_memory_to_free_up_and_gives_up_with_the_last_reading():
@@ -378,16 +377,14 @@ def test_preflight_reads_the_card_from_nvidia_smi_and_reports_a_busy_card_with_w
     assert preflight.check_gpu({"AXIMEM_CI_MIN_FREE_VRAM_MIB": "1000", "AXIMEM_CI_GPU_WAIT_SECONDS": "0"}) == []
 
 
-def test_preflight_main_fails_with_the_cause_and_succeeds_when_both_are_fine(tmp_path, monkeypatch, qdrant_url, capsys):
+def test_preflight_main_fails_with_the_cause_and_succeeds_when_the_card_has_room(tmp_path, monkeypatch, capsys):
     smi = tmp_path / "nvidia-smi"
     smi.write_text('#!/bin/sh\ncase "$1" in --query-gpu*) echo "card, 24000, 20000, 4000" ;; esac\n')
     smi.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
-    environment = {
-        "AXIMEM_TEST_QDRANT_URL": qdrant_url, "AXIMEM_TEST_QDRANT_API_KEY": "good-key", "AXIMEM_CI_GPU_WAIT_SECONDS": "0",
-    }
+    environment = {"AXIMEM_CI_GPU_WAIT_SECONDS": "0"}
 
     assert preflight.main(environment) == 0
-    assert "Qdrant answers 200 and the GPU has room" in capsys.readouterr().out
-    assert preflight.main({**environment, "AXIMEM_TEST_QDRANT_API_KEY": "nope"}) == 1
-    assert "refuses the key" in capsys.readouterr().err
+    assert "the GPU has room" in capsys.readouterr().out
+    assert preflight.main({**environment, "AXIMEM_CI_MIN_FREE_VRAM_MIB": "30000"}) == 1
+    assert "the GPU is busy" in capsys.readouterr().err
