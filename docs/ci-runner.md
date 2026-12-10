@@ -58,7 +58,8 @@ node from Docker; the runner has no Docker and may not have it (see above), so e
 process of its own: `python3 -m scripts.runner.qdrant_node start` downloads the static (musl) release binary from GitHub, checks it
 against a SHA-256 pinned in the script, unpacks it without any file owner (the job is root of a user namespace that cannot map
 owners, and a tar that tries fails), and starts it on `127.0.0.1` with a random port and a random API key that live as long as the
-job. It writes `AXIMEM_TEST_QDRANT_URL` and `AXIMEM_TEST_QDRANT_API_KEY` to the job's environment file (the key is masked in the
+job. The node keeps its data in memory (`/dev/shm`, as the Docker node of a developer machine does with `--tmpfs`): the suites create
+and drop collections for every test, which takes 0.1 s in memory and 5 s on a disk, so the same run took hours on the first try. It writes `AXIMEM_TEST_QDRANT_URL` and `AXIMEM_TEST_QDRANT_API_KEY` to the job's environment file (the key is masked in the
 log), which is how the gates learn that "a server that already runs" is there (`tests/qdrant_support.py` and its guard, which makes
 a run refuse to touch `aximem_memories*`, are the ones the suites already use). `qdrant_node stop` runs at the end of the job,
 whatever happened, and the runner ends any process of a job that carries its tracking id, so a cancelled job leaves no node behind.

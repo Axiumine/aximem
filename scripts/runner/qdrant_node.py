@@ -11,7 +11,10 @@ to use it, so a job starts the same version of the server as a plain process of 
 The binary is the static (musl) build of the release that ``tests/qdrant_support.py`` pins as an image, downloaded from GitHub
 over https, checked against a SHA-256 that is pinned here and unpacked without a single file owner (the job is root of a user
 namespace that cannot map owners). The node listens on loopback only, with a random port and a random API key that exist for the
-length of the job; the key is masked in the log and never leaves the job's environment file. ``start`` writes
+length of the job; the key is masked in the log and never leaves the job's environment file. Its data lives in memory (``/dev/shm``)
+as the Docker node of a developer machine does (``--tmpfs``): the suites create and drop a set of collections for every test, and
+on a disk the creation of a collection and its payload indexes takes seconds, which made a run 40 times slower (a first run on
+the runner took hours instead of minutes). ``start`` writes
 ``AXIMEM_TEST_QDRANT_URL`` and ``AXIMEM_TEST_QDRANT_API_KEY`` to ``$GITHUB_ENV``, which is how the quality gates learn that "a server
 that already runs" is there; ``stop`` ends the process and removes its directory.
 
@@ -56,6 +59,7 @@ STOP_SECONDS = 15
 LOG_TAIL_LINES = 20
 URL_NAME = "AXIMEM_TEST_QDRANT_URL"
 KEY_NAME = "AXIMEM_TEST_QDRANT_API_KEY"
+MEMORY_DISK = Path("/dev/shm")  # nosec B108  # noqa: S108 - a tmpfs that every user may write: the node makes a directory of its own
 
 
 def node_directory() -> Path:
@@ -111,6 +115,14 @@ def free_port() -> int:
         return int(probe.getsockname()[1])
 
 
+def data_directory(directory: Path) -> Path:
+    """Where the node keeps its data: a directory of its own in memory when ``/dev/shm`` can be written, else beside the node."""
+    if MEMORY_DISK.is_dir() and os.access(MEMORY_DISK, os.W_OK):
+        return Path(tempfile.mkdtemp(prefix="aximem-qdrant-", dir=MEMORY_DISK))  # mode 0700
+    print(f"qdrant_node: {MEMORY_DISK} cannot be written: the node keeps its data on disk, and the suites will be much slower")
+    return directory
+
+
 def node_environment(directory: Path, http_port: int, grpc_port: int, key: str) -> dict[str, str]:
     """The settings of the node, as ``QDRANT__`` variables, and nothing else of the environment of the job."""
     tracked = {"RUNNER_TRACKING_ID": os.environ["RUNNER_TRACKING_ID"]} if "RUNNER_TRACKING_ID" in os.environ else {}
@@ -121,7 +133,7 @@ def node_environment(directory: Path, http_port: int, grpc_port: int, key: str) 
         "QDRANT__SERVICE__HTTP_PORT": str(http_port),
         "QDRANT__SERVICE__GRPC_PORT": str(grpc_port),
         "QDRANT__SERVICE__API_KEY": key,
-        "QDRANT__STORAGE__STORAGE_PATH": str(directory / "storage"),
+        "QDRANT__STORAGE__STORAGE_PATH": str(directory / "storage"),  # ``directory`` is where ``data_directory`` said
         "QDRANT__STORAGE__SNAPSHOTS_PATH": str(directory / "snapshots"),
         "QDRANT__TELEMETRY_DISABLED": "true",
         "QDRANT__LOG_LEVEL": "WARN",
@@ -174,11 +186,13 @@ def start() -> int:
     archive.unlink()
     http_port, grpc_port, key = free_port(), free_port(), secrets.token_urlsafe(32)
     url = f"http://127.0.0.1:{http_port}"
+    data = data_directory(directory)
+    (directory / "data").write_text(str(data), encoding="utf-8")  # where stop finds it again
     with (directory / "qdrant.log").open("wb") as log:
         process = subprocess.Popen(  # nosec B603  # noqa: S603 - the pinned binary, no shell, an environment of its own
             [str(binary)],
             cwd=directory,
-            env=node_environment(directory, http_port, grpc_port, key),
+            env=node_environment(data, http_port, grpc_port, key),
             stdin=subprocess.DEVNULL,
             stdout=log,
             stderr=subprocess.STDOUT,
@@ -228,6 +242,11 @@ def stop() -> int:
         if not process_gone(pid):
             with contextlib.suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGKILL)
+    data_file = directory / "data"
+    if data_file.exists():
+        data = Path(data_file.read_text(encoding="utf-8"))
+        if data != directory and data.parent == MEMORY_DISK:
+            shutil.rmtree(data, ignore_errors=True)
     shutil.rmtree(directory, ignore_errors=True)
     print("qdrant_node: stopped")
     return 0

@@ -26,7 +26,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   the package indexes, the Qdrant address on its port and the resolver on port 53, and nothing else of the LAN or of the PC (an nft
   table keyed on the runner's uid, `scripts/runner/guard.sh`, and `IPAddressDeny` in the unit as a second layer; the live services
   on loopback are not in the namespace at all). A job's Qdrant node is the pinned static release binary, started by `scripts/runner/qdrant_node.py`
-  with a key of its own, so that no gate touches the maintainer's cluster and the snapshot tests have a single node. `scripts/runner/install-runner.sh` (`install`, `rollback`, `status`, `--dry-run`, a backup of every file it replaces) is
+  with a key of its own and its data in memory, so that no gate touches the maintainer's cluster and the snapshot tests have a single node. `scripts/runner/install-runner.sh` (`install`, `rollback`, `status`, `--dry-run`, a backup of every file it replaces) is
   run once by the maintainer as root; it pins the runner release by version and SHA-256, never puts the registration token on a
   command line or a disk, and ends with `scripts/runner/check-runner.sh`, the proof of what the runner can and cannot reach.
   `scripts/runner/selftest-network.sh` proves the network rules without root in a model of the LAN, with the real `nft` and `pasta`;

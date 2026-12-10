@@ -81,8 +81,23 @@ def test_the_node_gets_its_own_settings_and_nothing_of_the_environment_of_the_jo
     assert environment["QDRANT__SERVICE__HOST"] == "127.0.0.1"
     assert environment["QDRANT__SERVICE__API_KEY"] == "node-key"
     assert environment["RUNNER_TRACKING_ID"] == "github_1234"  # the runner ends the node with the job
+    assert environment["QDRANT__STORAGE__STORAGE_PATH"] == str(tmp_path / "storage")
     assert "the-key-of-the-lan-cluster" not in " ".join(environment.values())
     assert not [name for name in environment if name.startswith("AXIMEM_")]
+
+
+def test_the_data_of_the_node_is_in_memory_when_it_can_be_and_beside_the_node_when_it_cannot(tmp_path, monkeypatch, capsys):
+    memory = tmp_path / "shm"
+    memory.mkdir()
+    monkeypatch.setattr(qdrant_node, "MEMORY_DISK", memory)
+
+    data = qdrant_node.data_directory(tmp_path / "node")
+
+    assert data.parent == memory
+    assert data.stat().st_mode & 0o777 == 0o700
+    monkeypatch.setattr(qdrant_node, "MEMORY_DISK", tmp_path / "no-such-directory")
+    assert qdrant_node.data_directory(tmp_path / "node") == tmp_path / "node"
+    assert "much slower" in capsys.readouterr().out
 
 
 def test_the_binary_is_unpacked_without_the_owner_that_the_archive_names(tmp_path):
@@ -156,9 +171,18 @@ def test_a_download_with_another_digest_or_over_plain_http_is_refused_and_leaves
         qdrant_node.download("http://github.com/x.tgz", target, "0" * 64)
 
 
+@pytest.fixture(name="memory")
+def fixture_memory(tmp_path, monkeypatch):
+    """A stand-in for /dev/shm that the test can look into."""
+    memory = tmp_path / "shm"
+    memory.mkdir()
+    monkeypatch.setattr(qdrant_node, "MEMORY_DISK", memory)
+    return memory
+
+
 # The module leaves the node running on purpose when ``start`` returns: dropping the handle of a running process is its design.
 @pytest.mark.filterwarnings("ignore::ResourceWarning", "ignore::pytest.PytestUnraisableExceptionWarning")
-def test_start_runs_the_node_and_hands_the_next_steps_its_url_and_a_masked_key_and_stop_ends_it(job, monkeypatch, capsys):
+def test_start_runs_the_node_and_hands_the_next_steps_its_url_and_a_masked_key(job, memory, monkeypatch, capsys):
     serve_archive(monkeypatch, archive_of(FAKE_NODE))
 
     assert qdrant_node.start() == 0
@@ -170,12 +194,22 @@ def test_start_runs_the_node_and_hands_the_next_steps_its_url_and_a_masked_key_a
     assert f"::add-mask::{key}" in out
     assert key not in out.replace(f"::add-mask::{key}", "")  # printed once, to be masked, and nowhere else
     assert "the-key-of-the-lan-cluster" not in job.read_text()
+    os.kill(int((qdrant_node.node_directory() / "pid").read_text()), 0)  # it runs
+    assert len(list(memory.iterdir())) == 1  # its data directory, in memory
+    qdrant_node.stop()
+
+
+@pytest.mark.filterwarnings("ignore::ResourceWarning", "ignore::pytest.PytestUnraisableExceptionWarning")
+def test_stop_ends_the_node_and_removes_its_directory_and_its_data(job, memory, monkeypatch):
+    del job
+    serve_archive(monkeypatch, archive_of(FAKE_NODE))
+    assert qdrant_node.start() == 0
     pid = int((qdrant_node.node_directory() / "pid").read_text())
-    os.kill(pid, 0)  # it runs
 
     assert qdrant_node.stop() == 0
 
     assert not qdrant_node.node_directory().exists()
+    assert not list(memory.iterdir())  # the data of the node is gone with it
     assert qdrant_node.process_gone(pid)
 
 
