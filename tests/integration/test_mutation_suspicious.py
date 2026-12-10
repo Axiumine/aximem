@@ -33,7 +33,7 @@ def _gate_with(monkeypatch, tmp_path, listings, pytest_exit=None, stats=None):
 
 SUSPICIOUS = "x:\n    app.utils.a.x_f__mutmut_1: suspicious\n    app.utils.a.x_g__mutmut_2: killed\n"
 KILLED = "x:\n    app.utils.a.x_f__mutmut_1: killed\n    app.utils.a.x_g__mutmut_2: killed\n"
-MAPPED = {"app.utils.a.x_f": ["tests/integration/test_a.py::test_f"]}
+MAPPED = {"app.utils.a.x_f": ["tests/integration/test_a.py::test_f", "tests/integration/test_a.py::test_g[1]"]}
 
 
 def test_a_mutant_whose_worker_failed_is_run_once_more_alone_and_counts_as_killed_when_it_is_then(monkeypatch, tmp_path):
@@ -53,7 +53,7 @@ def test_a_mutant_that_breaks_the_collection_of_the_tests_counts_as_seen_when_py
     checks = [(argv, kwargs) for argv, kwargs in commands if "pytest" in argv[0]]
     assert len(checks) == 1
     argv, kwargs = checks[0]
-    assert argv[1:] == ["tests/integration/test_a.py::test_f", "-x", "-q", "-p", "no:cacheprovider"]
+    assert argv[1:] == ["tests/integration/test_a.py", "-x", "-q", "-p", "no:cacheprovider"]  # the file, not the id of the test
     assert kwargs["env"]["MUTANT_UNDER_TEST"] == "app.utils.a.x_f__mutmut_1"
     assert kwargs["cwd"] == tmp_path / "mutants"
 

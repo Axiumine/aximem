@@ -213,8 +213,9 @@ without the mark, with the commit that landed it, in the commit that lands it.
   import of a module that the tests import (a validator of a request model, a function that a test module calls while it is
   collected) ends the pytest run of mutmut with exit code 4, which mutmut cannot tell from a wrong command line: it raises, the
   mutant is booked "suspicious" on every rerun, and the gate failed on it, though the tests cannot even be collected. A mutant that
-  is still suspicious after its rerun is now run once with pytest in the sandbox of mutmut, over the tests that mutmut mapped to
-  its function, with the mutant switched on: failed tests (exit code 1) or an error of collection (2) count as seen. Tests that
+  is still suspicious after its rerun is now run once with pytest in the sandbox of mutmut, over the test files that mutmut mapped to
+  its function (an id inside a module that cannot be imported ends pytest with exit code 4, a usage error), with the mutant switched
+  on: failed tests (exit code 1) or an error of collection (2) count as seen. Tests that
   pass, none collected, a timeout or any other exit code leave it suspicious, a survivor as before.
 
 - **The `mutation` gate runs a mutant that mutmut booked "suspicious" once more, alone.** "Suspicious" (exit code 35) is a worker that
