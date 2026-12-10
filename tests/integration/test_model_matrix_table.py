@@ -27,6 +27,8 @@ from tests.models import support
 SLUGS = model_fixtures.slugs()
 EMBEDDERS = support.fixture_slugs("embedder")
 DEFAULTS = {"BAAI/bge-small-en-v1.5": "embedder", "Xenova/ms-marco-MiniLM-L-12-v2": "reranker"}
+# The fields of a line of the table that a fixture is compared with here (the others are read from the files or the engine)
+DECLARED = ("pooling", "normalize", "query_prefix", "document_prefix", "matryoshka_dims", "truncation_layer_norm", "logits")
 
 
 def test_the_two_default_models_are_in_the_matrix():
@@ -54,12 +56,20 @@ def test_a_fixture_is_complete_named_after_its_model_and_pinned_to_the_revision_
 
 
 @pytest.mark.parametrize("slug", SLUGS)
-def test_the_profile_of_a_fixture_is_the_one_the_code_resolves_for_the_model(slug):
+def test_what_the_table_declares_for_a_model_is_what_its_fixture_says(slug):
+    """A line of the table holds what the files of a model do not say; the fixture holds what its files and its card say.
+
+    The window and the width the engine reads are not compared here: the model's own window is capped, and the width is
+    read from the engine. The whole resolved profile is compared with the fixture on the GPU (``tests/models``).
+    """
     fixture = model_fixtures.load(slug)
+    entry = SUPPORTED_MODELS.get(fixture["repository"])
+    declared = {} if entry is None else {
+        name: getattr(entry, name) for name in DECLARED
+        if getattr(entry, name, None) != getattr(profile_for("a/default"), name, None)
+    }
 
-    resolved = profile_for(fixture["repository"], fixture["revision"])
-
-    assert support.profile_differences(fixture["profile"], resolved) == {}
+    assert support.profile_differences({name: fixture["profile"][name] for name in declared}, entry) == {}
 
 
 @pytest.mark.parametrize("slug", EMBEDDERS)
