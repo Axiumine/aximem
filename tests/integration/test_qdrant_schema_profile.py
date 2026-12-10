@@ -25,6 +25,7 @@ from app.repositories.qdrant.schema import (
     EMBEDDER_KEY,
     LEGACY_EMBEDDER_KEY,
     QdrantSchema,
+    Written,
     _describe_identity,
     _identity_differences,
     embedder_identity,
@@ -247,6 +248,12 @@ def test_a_revision_counts_only_when_both_sides_name_one(recorded, wanted):
 @pytest.mark.parametrize("not_a_record", ["garbage", None, 7, ["provider"]])
 def test_a_record_that_cannot_be_read_differs_from_every_embedder(not_a_record):
     assert _identity_differences(not_a_record, WANTED) == ["the record of the embedder cannot be read"]
+
+
+def test_the_keys_nobody_named_follow_in_the_order_of_their_names_whatever_their_type():
+    assert _describe_identity({10: "a", "provider": "gateway", 9: "b", "alpha": "c"}) == (
+        "provider gateway, 10 a, 9 b, alpha c"
+    )
 
 
 def test_a_prefix_is_shown_in_quotes_so_that_an_empty_one_and_a_trailing_space_can_be_seen():
@@ -519,8 +526,30 @@ async def test_a_write_is_refused_by_a_generation_that_records_no_profile_once_a
     generation = await live_with_metadata(pool, schema, {EMBEDDER_KEY: identity_before_profiles(schema.dimensions)})
     monkeypatch.setattr(settings, "EMBEDDING_POOLING", "mean")
 
+    with pytest.raises(EmbedderChangedError) as refused:
+        await QdrantSchema(pool, schema.names).writable_generation(written=Written.MEMORY)
+
+    assert str(refused.value) == (
+        f"The memory collection {generation} now holds vectors made with "
+        "provider TensorRT, model BAAI/bge-small-en-v1.5, dimensions 384, precision fp32, pooling cls, "
+        "query_prefix '', document_prefix '', but this server embeds with "
+        "provider TensorRT, model BAAI/bge-small-en-v1.5, dimensions 384, precision fp32, pooling mean, "
+        "query_prefix '', document_prefix '': `aximem re-embed` switched the memories to another embedder while the "
+        "server was running. The write was made just before the switch, into the previous collection, and "
+        "`aximem re-embed` may or may not have carried it into the new one: look for the memory before repeating "
+        "the request. Restart the server with the settings of the new embedder (and stop every server before the "
+        "next `aximem re-embed`)"
+    )
+
+
+async def test_a_write_is_refused_by_a_generation_that_records_nothing_once_a_setting_changes(schema, pool, monkeypatch):
+    generation = await live_with_metadata(pool, schema, {})
+    monkeypatch.setattr(settings, "EMBEDDING_QUERY_PREFIX", "query: ")
+
     with pytest.raises(EmbedderChangedError, match=f"The memory collection {generation} now holds vectors made with"):
         await QdrantSchema(pool, schema.names).writable_generation()
+    monkeypatch.setattr(settings, "EMBEDDING_QUERY_PREFIX", "")
+    assert await QdrantSchema(pool, schema.names).writable_generation() == generation
 
 
 # ---- re-embed writes the new profile -----------------------------------------------------------------------------------------

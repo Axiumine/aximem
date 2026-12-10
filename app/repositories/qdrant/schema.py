@@ -141,9 +141,7 @@ def _describe_identity(identity: Any) -> str:
 
 
 def _shown(value: Any) -> str:
-    if value is _ABSENT:
-        return "not set"
-    return repr(value) if isinstance(value, str) else str(value)
+    return "not set" if value is _ABSENT else repr(value)
 
 
 def _identity_differences(claimed: Any, wanted: dict[str, Any]) -> list[str]:
