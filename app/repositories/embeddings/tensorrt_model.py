@@ -12,6 +12,11 @@ Later starts re-hash the files and refuse to continue when one no longer matches
 a damaged or replaced file cannot silently change what the engine is built from. Files that are
 already present (for example copied onto an offline host) are never downloaded.
 
+The small files that say how a model is used (``METADATA_FILES``: its configuration and, for a
+sentence-transformers model, its pooling and prompts) are fetched from the repository of the model
+itself, in the call that had to download a model file and in no other, and only when the repository
+has them. They are read, never executed, and are held to the manifest like the other files.
+
 The supported models are pinned: a Hugging Face revision and the SHA-256 of each file, which a
 fetched or copied file must match. Any other repository still loads, at revision ``main``, with a
 warning at every start that it is not in the supported list and untested.
@@ -30,7 +35,7 @@ from pathlib import Path
 
 import httpx
 from huggingface_hub import hf_hub_download
-from huggingface_hub.errors import HfHubHTTPError
+from huggingface_hub.errors import HfHubHTTPError, RemoteEntryNotFoundError
 from tokenizers import Tokenizer
 
 from app.exceptions import TensorRTStartupError
@@ -45,6 +50,16 @@ ONNX_DATA_FILE = f"onnx/{DATA_LOCATION}"
 TOKENIZER_FILE = "tokenizer.json"
 MANIFEST_FILE = "manifest.json"
 MAX_SEQUENCE = MODEL_WINDOW
+# What a model says about itself when its repository has it (pooling, prompts): read, never run
+METADATA_FILES = (
+    "config.json",
+    "tokenizer_config.json",
+    "modules.json",
+    "1_Pooling/config.json",
+    "config_sentence_transformers.json",
+    "sentence_bert_config.json",
+)
+METADATA_MAX_BYTES = 1 << 20  # a configuration file is a few kilobytes; a larger one is not kept
 # What the pad token is called when the tokenizer file does not say: ``[PAD]`` in the BERT family (WordPiece), ``<pad>`` in
 # RoBERTa and XLM-RoBERTa (SentencePiece). The first one the tokenizer knows is the pad token.
 PAD_TOKENS = ("[PAD]", "<pad>")
@@ -58,6 +73,7 @@ PINNED_REVISIONS = {
     "Xenova/bge-small-en-v1.5": "ea104dacec62c0de699686887e3f920caeb4f3e3",
     "BAAI/bge-base-en-v1.5": "a5beb1e3e68b9ab74eb54cfd186867f64f240e1a",
     "Xenova/e5-small-v2": "02af79985278377e65c724a76275707cb0333c70",
+    "intfloat/e5-small-v2": "02af79985278377e65c724a76275707cb0333c70",
     "intfloat/e5-base-v2": "f52bf8ec8c7124536f0efb74aca902b2995e5bcd",
     "intfloat/multilingual-e5-small": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
     "nomic-ai/nomic-embed-text-v1.5": "e9b6763023c676ca8431644204f50c2b100d9aab",
@@ -90,6 +106,10 @@ PINNED_SHA256: dict[str, dict[str, str]] = {
         TOKENIZER_FILE: "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
     },
     "Xenova/e5-small-v2": {
+        ONNX_FILE: "b2a43b66f7f9b6f29643a21340ad7c03d2d91e6bd5d43429a77799a9ee880eb0",
+        TOKENIZER_FILE: "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+    },
+    "intfloat/e5-small-v2": {
         ONNX_FILE: "b2a43b66f7f9b6f29643a21340ad7c03d2d91e6bd5d43429a77799a9ee880eb0",
         TOKENIZER_FILE: "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
     },
@@ -138,6 +158,14 @@ PINNED_SHA256: dict[str, dict[str, str]] = {
         TOKENIZER_FILE: "2aea6ff4701d063e7e029b6be695a1659f2caaa2ae4fb0e8b18285818271becd",
     },
 }
+# Models whose ONNX export is not in their own repository: the mirror that the graph, the tokenizer
+# and the weights come from. The directory and the pins are the model's, the metadata is its own.
+ONNX_SOURCES = {
+    "intfloat/e5-small-v2": "Xenova/e5-small-v2",
+    "BAAI/bge-reranker-v2-m3": "onnx-community/bge-reranker-v2-m3-ONNX",
+}
+# The revision of the model's own repository (its metadata), which is not the mirror's revision
+PINNED_METADATA_REVISIONS = {"intfloat/e5-small-v2": "ffb93f3bd4047442299a41ebb6fa998a38507c52"}
 _REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)?")
 
 
@@ -278,13 +306,16 @@ def _revision(repository: str) -> str:
     return PINNED_REVISIONS.get(repository, "main")
 
 
-def _download(repository: str, root: Path, names: list[str]) -> None:
-    """Fetch each of ``names`` that is not in ``root`` yet."""
+def _download(repository: str, root: Path, names: list[str]) -> list[str]:
+    """Fetch each of ``names`` that is not in ``root`` yet from the repository that holds the ONNX
+    export of ``repository``; return the names that were fetched."""
+    source = ONNX_SOURCES.get(repository, repository)
+    fetched = []
     for name in (name for name in names if not (root / name).is_file()):
-        logger.info(f"Fetching {name} of {repository} from Hugging Face into {root}")
+        logger.info(f"Fetching {name} of {source} from Hugging Face into {root}")
         try:
             hf_hub_download(
-                repo_id=repository,
+                repo_id=source,
                 filename=name,
                 revision=PINNED_REVISIONS.get(repository),
                 local_dir=root,
@@ -292,14 +323,47 @@ def _download(repository: str, root: Path, names: list[str]) -> None:
         except (HfHubHTTPError, httpx.HTTPError, OSError, ValueError) as exc:
             raise TensorRTStartupError(
                 "model-unavailable",
-                f"cannot fetch {name} of {repository} from Hugging Face ({type(exc).__name__}: {exc}). "
+                f"cannot fetch {name} of {source} from Hugging Face ({type(exc).__name__}: {exc}). "
                 f"Check the network, or copy the file to {root / name} by hand.",
             ) from exc
+        fetched.append(name)
+    return fetched
+
+
+def _fetch_metadata(repository: str, root: Path) -> None:
+    """Fetch the metadata files that the repository of the model has and ``root`` has not.
+
+    A file that the repository does not have is nothing to report. One that cannot be fetched is
+    reported and the model is used without it; one that is too large for a configuration file is
+    removed.
+    """
+    revision = (
+        PINNED_METADATA_REVISIONS.get(repository)
+        if repository in ONNX_SOURCES
+        else PINNED_REVISIONS.get(repository)
+    )
+    for name in (name for name in METADATA_FILES if not (root / name).is_file()):
+        logger.info(f"Looking for {name} of {repository} on Hugging Face")
+        try:
+            hf_hub_download(repo_id=repository, filename=name, revision=revision, local_dir=root)
+        except RemoteEntryNotFoundError:
+            continue
+        except (HfHubHTTPError, httpx.HTTPError, OSError, ValueError) as exc:
+            logger.warning(
+                f"cannot fetch {name} of {repository} from Hugging Face ({type(exc).__name__}: "
+                f"{exc}); the model is used without it",
+            )
+            continue
+        if (root / name).stat().st_size > METADATA_MAX_BYTES:
+            (root / name).unlink()
+            logger.warning(f"{name} of {repository} is over {METADATA_MAX_BYTES} bytes, removed")
 
 
 def _record(manifest: Path, repository: str, digests: dict[str, str]) -> None:
     """Write the manifest in one step, so a process that starts at the same moment never reads half of it."""
     record = {"repository": repository, "revision": _revision(repository), "sha256": digests}
+    if repository in ONNX_SOURCES:
+        record["source"] = ONNX_SOURCES[repository]
     scratch = manifest.with_name(f"{manifest.name}.{os.getpid()}.tmp")
     try:
         scratch.write_text(json.dumps(record, indent=2, sort_keys=True))
@@ -328,13 +392,18 @@ def _recorded_digests(manifest: Path) -> dict[str, str]:
         ) from exc
 
 
-def _check_record(root: Path, digests: dict[str, str]) -> bool:
-    """Refuse a file that no longer matches the manifest; True when there is a manifest."""
+def _check_record(root: Path, digests: dict[str, str], optional: dict[str, str]) -> bool:
+    """Refuse a file that no longer matches the manifest; True when there is a manifest.
+
+    Every file of ``digests`` must be in the manifest and match it. A file of ``optional`` need not
+    be (a manifest written before the metadata was fetched does not hold it), but one that is must.
+    """
     manifest = root / MANIFEST_FILE
     if not manifest.is_file():
         return False
     recorded = _recorded_digests(manifest)
     changed = [name for name, digest in digests.items() if recorded.get(name) != digest]
+    changed += [name for name, digest in optional.items() if recorded.get(name, digest) != digest]
     if changed:
         raise TensorRTStartupError(
             "model-unavailable",
@@ -381,10 +450,12 @@ def _check_pins(repository: str, root: Path, digests: dict[str, str]) -> None:
         )
 
 
-def _verify(repository: str, root: Path, digests: dict[str, str]) -> bool:
+def _verify(
+    repository: str, root: Path, digests: dict[str, str], optional: dict[str, str] | None = None,
+) -> bool:
     """Check ``digests`` against the pins and the manifest; True when the manifest holds them."""
     _check_pins(repository, root, digests)
-    return _check_record(root, digests)
+    return _check_record(root, digests, optional or {})
 
 
 def _hashes(root: Path, names: list[str]) -> dict[str, str]:
@@ -411,14 +482,17 @@ def fetch_model(
             "revision main, which can change, and nothing proves that it works.",
         )
     names = [ONNX_FILE, TOKENIZER_FILE]
-    _download(repository, root, names)
+    fetched = _download(repository, root, names)
     digests = _hashes(root, names)
     _verify(repository, root, digests)
     data = _data_files(root / ONNX_FILE, root)
-    _download(repository, root, data)
+    fetched += _download(repository, root, data)
     digests |= _hashes(root, data)
-    if not _verify(repository, root, digests):
-        _record(root / MANIFEST_FILE, repository, digests)
+    if fetched:
+        _fetch_metadata(repository, root)
+    optional = _hashes(root, [name for name in METADATA_FILES if (root / name).is_file()])
+    if not _verify(repository, root, digests, optional):
+        _record(root / MANIFEST_FILE, repository, digests | optional)
     return ModelFiles(
         root / ONNX_FILE,
         root / TOKENIZER_FILE,

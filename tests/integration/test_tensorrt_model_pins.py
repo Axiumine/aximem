@@ -82,6 +82,11 @@ SUPPORTED = {
         "b2a43b66f7f9b6f29643a21340ad7c03d2d91e6bd5d43429a77799a9ee880eb0",
         "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
     ),
+    "intfloat/e5-small-v2": (
+        "02af79985278377e65c724a76275707cb0333c70",
+        "b2a43b66f7f9b6f29643a21340ad7c03d2d91e6bd5d43429a77799a9ee880eb0",
+        "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+    ),
     "intfloat/e5-base-v2": (
         "f52bf8ec8c7124536f0efb74aca902b2995e5bcd",
         "157f97ef1957d34f52efa26f8031371bf9043acc45460cec7ebe94631ac0e96b",

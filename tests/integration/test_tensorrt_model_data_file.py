@@ -65,7 +65,7 @@ def test_a_graph_that_names_the_data_file_gets_it_fetched_after_the_other_two_an
     files = fetch_model(REPOSITORY, tmp_path)
 
     names = (ONNX_FILE, TOKENIZER_FILE, ONNX_DATA_FILE)
-    assert hub.requests == [{"repo_id": REPOSITORY, "filename": name, "revision": revision, "local_dir": root} for name in names]
+    assert hub.fetched == [{"repo_id": REPOSITORY, "filename": name, "revision": revision, "local_dir": root} for name in names]
     assert files == ModelFiles(
         root / ONNX_FILE, root / TOKENIZER_FILE, SPLIT_DIGESTS[ONNX_FILE], root, root / ONNX_DATA_FILE, SPLIT_DIGESTS[ONNX_DATA_FILE],
     )
@@ -83,7 +83,7 @@ def test_a_model_with_all_its_weights_in_the_graph_has_no_data_file_and_none_is_
     files = fetch_model(REPOSITORY, tmp_path)
 
     assert (files.onnx_data, files.onnx_data_sha256) == (None, None)
-    assert [request["filename"] for request in hub.requests] == [ONNX_FILE, TOKENIZER_FILE]
+    assert [request["filename"] for request in hub.fetched] == [ONNX_FILE, TOKENIZER_FILE]
 
 
 def test_a_data_file_that_is_already_there_is_never_fetched_and_is_hashed(offline_split_model, monkeypatch):
@@ -104,7 +104,7 @@ def test_only_the_data_file_is_fetched_when_it_is_the_one_that_is_missing(offlin
 
     fetch_model(REPOSITORY, model_dir)
 
-    assert [request["filename"] for request in hub.requests] == [ONNX_DATA_FILE]
+    assert [request["filename"] for request in hub.fetched] == [ONNX_DATA_FILE]
     assert (root / ONNX_DATA_FILE).read_bytes() == SPLIT_CONTENT[ONNX_DATA_FILE]
 
 

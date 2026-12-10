@@ -153,7 +153,7 @@ def test_both_files_are_fetched_at_the_pinned_revision_into_the_model_directory(
 
     files = fetch_model(REPOSITORY, tmp_path)
 
-    assert hub.requests == [
+    assert hub.fetched == [
         {"repo_id": REPOSITORY, "filename": name, "revision": revision, "local_dir": root} for name in (ONNX_FILE, TOKENIZER_FILE)
     ]
     assert files == ModelFiles(root / ONNX_FILE, root / TOKENIZER_FILE, DIGESTS[ONNX_FILE], root)
@@ -170,7 +170,7 @@ def test_only_the_file_that_is_missing_is_fetched(offline_model, monkeypatch):
 
     fetch_model(REPOSITORY, model_dir)
 
-    assert [request["filename"] for request in hub.requests] == [ONNX_FILE]
+    assert [request["filename"] for request in hub.fetched] == [ONNX_FILE]
 
 
 def test_files_that_are_present_are_never_fetched(offline_model, monkeypatch):
