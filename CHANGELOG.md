@@ -197,6 +197,12 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Changed
 
+- **The `mutation` gate runs a mutant that mutmut booked "suspicious" once more, alone.** "Suspicious" (exit code 35) is a worker that
+  failed outside the tests (an exception while it started, a card out of memory beside the other jobs): the first complete runs on the
+  maintainer's machine and on the runner each had one to five of them, and every one was killed when it was run alone. After the run the
+  gate lists the suspicious mutants of the targeted modules and runs them again with one worker (at most one hour); a mutant that is
+  still suspicious, or that survives, is a survivor as before, and `MUTATION_MAX_SURVIVORS` is unchanged.
+
 - **The rule "no self-hosted runner" is now "exactly one, and this one".** `AGENTS.md`, `CONTRIBUTING.md`, `README.md`,
   `docs/quality-gates.md` and `docs/contributors.md` said that hosted CI is the only CI and that a self-hosted runner, a GPU job or
   a Docker job in `.github/workflows` is forbidden. They now say that `gpu-ci.yml` is the one self-hosted workflow, with fixed
