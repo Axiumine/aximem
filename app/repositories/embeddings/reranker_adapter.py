@@ -16,6 +16,12 @@ class RerankAdapter(Protocol):
                      query: str,
                      documents: list[str],
     ) -> list[tuple[int, float]]:
+        """The index and score of every document, best first.
+
+        Only the order is a contract. A score is on the scale of the model that gave it (a logit
+        for the local cross-encoders, whatever a remote service reports), so callers never compare
+        it with a number of their own.
+        """
         ...
 
 @runtime_checkable
