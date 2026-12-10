@@ -326,11 +326,12 @@ def test_existing_file_keeps_its_permissions(tmp_path, mode):
 
 
 @posix_only
-@pytest.mark.skipif(os.name == "posix" and os.geteuid() == 0, reason="root ignores file modes")
 def test_read_only_env_file_is_not_silently_replaced(tmp_path):
     env_file = tmp_path / ".env"
     env_file.write_text(ORIGINAL, encoding="utf-8")
     env_file.chmod(0o400)
+    if os.access(env_file, os.W_OK):  # asked of the process, not of its user id: root without the capability obeys the mode
+        pytest.skip("this process ignores file modes (root that holds CAP_DAC_OVERRIDE)")
 
     with pytest.raises(PermissionError):
         auth_commands.upsert_env_var(env_file, "AXIMEM_SERVER", "http://new:2/mcp")
