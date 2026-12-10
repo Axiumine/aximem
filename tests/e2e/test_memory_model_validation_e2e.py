@@ -402,7 +402,7 @@ class TestMemoryTokenLimit:
                         {"memory_id": created.data["id"], "content": at_the_limit["content"] + " ok"})
 
     async def test_the_number_a_client_is_told_is_the_limit_it_meets(self, mcp_client, tensorrt_embedder):
-        told = mcp_client.initialize_result.instructions
+        told = mcp_client.instructions
         documented = (await mcp_client.call_tool("how_to_use_aximem_tool", {"tool_name": "create_memory"})).data["description"]
 
         assert "at most 445 tokens, counted with the reranker's tokenizer" in told

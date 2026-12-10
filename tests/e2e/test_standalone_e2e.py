@@ -268,7 +268,7 @@ async def test_the_whole_memory_workflow_runs_with_only_the_gpu_and_the_model_fi
 
     async with Client(f"{base_url}/mcp", auth=TOKEN) as client:
         # the server tells a client how to use it with its initialize answer
-        assert "at most 445 tokens, counted with the reranker's tokenizer" in client.initialize_result.instructions
+        assert "at most 445 tokens, counted with the reranker's tokenizer" in client.instructions
         # create: the second backup memory is similar enough to be linked to the first automatically
         first = await create(client, "Backup policy v1", BACKUP_V1, ["policy", "backup", "tenant"])
         second = await create(client, "Backup policy v2", BACKUP_V2, ["policy", "backup", "daily"])

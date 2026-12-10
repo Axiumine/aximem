@@ -211,7 +211,7 @@ async def test_a_client_is_told_the_limit_of_the_runtime_when_it_connects(setup,
     caplog.set_level(logging.INFO, logger="app.bootstrap")
 
     async with Client(main.mcp) as client:
-        instructions = client.initialize_result.instructions
+        instructions = client.instructions
         documented = (await client.call_tool("how_to_use_aximem_tool", {"tool_name": "create_memory"})).data["description"]
 
     assert instructions == server_instructions(setup.limit)
@@ -224,7 +224,7 @@ async def test_a_client_that_was_told_the_limit_meets_it_over_mcp(counted_setup,
     fits, over = a_memory_of(counted_setup, enforced), a_memory_of(counted_setup, enforced + 1)
 
     async with Client(main.mcp) as client:
-        assert told_number(client.initialize_result.instructions) == enforced
+        assert told_number(client.instructions) == enforced
         saved = await client.call_tool(
             "execute_aximem_tool", {"tool_name": "create_memory", "arguments": fits.model_dump(exclude_none=True)},
         )
