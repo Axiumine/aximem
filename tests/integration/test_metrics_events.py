@@ -146,7 +146,7 @@ def answer_as(how: str | None, tenant: str) -> JSONResponse:
         case "internal":
             return JSONResponse({"error": "broken"}, status_code=500)
         case "too-long":
-            raise MemoryTooLongError(500, LIMIT)
+            raise MemoryTooLongError(500, LIMIT, "reranker")
         case "broken":
             raise RuntimeError("secret detail of the server")
         case _:
@@ -161,6 +161,7 @@ def server(memory_repository, tensorrt_embedder, metrics):
         registry=registry,
         memory_service=MemoryService(memory_repository),
         re_embedding_service=ReEmbeddingService(memory_repository, tensorrt_embedder),
+        size_limit=memory_repository.size_limit(),
     )
     mcp = AximemMCP("metrics-rest")
     mcp.registry = registry

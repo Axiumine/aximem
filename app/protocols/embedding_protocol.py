@@ -37,3 +37,15 @@ class TokenCounting(Protocol):
         """The tokens of each text, in full and without the special tokens ``[CLS]`` and
         ``[SEP]``."""
         ...
+
+
+@runtime_checkable
+class TextWindow(TokenCounting, Protocol):
+    """What an embeddings adapter adds when the server holds the tokenizer of its model: the special
+    tokens the model puts around the one text it reads, which its window has to hold as well.
+
+    The local TensorRT embedder has it. A remote provider has no tokenizer here, so nothing can be said.
+    """
+
+    # The tokens the model adds around a single text: 2 for a BERT model ([CLS] and [SEP])
+    text_special_tokens: int

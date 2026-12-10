@@ -3,10 +3,17 @@
 # SPDX-License-Identifier: AGPL-3.0-only AND MIT
 
 """State and helpers shared by the mixins behind QdrantMemoryRepository"""
+from collections.abc import Callable
+from dataclasses import dataclass
 from uuid import UUID
 
-from app.models.memory_models import Memory
-from app.protocols.embedding_protocol import EmbeddingsAdapter, TokenCounting
+from app.config.settings import settings
+from app.models.memory_models import Memory, MemoryCreate
+from app.protocols.embedding_protocol import (
+    EmbeddingsAdapter,
+    TextWindow,
+    TokenCounting,
+)
 from app.protocols.metrics_protocol import NO_METRICS, Metrics
 from app.repositories.embeddings.reranker_adapter import PairWindow, RerankAdapter
 from app.repositories.qdrant.payloads import memory_from_point
@@ -19,6 +26,14 @@ from app.repositories.qdrant.store import (
     any_of,
     equals,
     is_empty,
+)
+from app.utils.embedding_helpers import build_embedding_text, build_memory_text
+from app.utils.token_window import (
+    EMBEDDER,
+    RERANKER,
+    MemorySizeLimit,
+    embedder_token_limit,
+    memory_token_limit,
 )
 
 # Attempts an edit or an obsolete toggle makes while concurrent writers keep changing the same memory
@@ -34,6 +49,22 @@ def key_scope(key: str, project: str | None) -> Where:
     """
     where = Where().also(equals("key", key))
     return where.also(equals("project", project) if project else is_empty("project"))
+
+
+@dataclass(frozen=True)
+class SizeView:
+    """What one local model reads of a memory, and how much of it fits: the text it reads, counted
+    with the tokenizer of that model, against the limit that model leaves."""
+
+    model: str  # ``EMBEDDER`` or ``RERANKER``: the name a refusal gives
+    limit: int  # the most tokens (no special tokens) of the text that the model reads in full
+    reads: Callable[[MemoryCreate], str]  # the text of a memory that this model reads
+    counter: TokenCounting  # the model's own tokenizer
+
+    def tokens(self, memory: MemoryCreate) -> int:
+        """How many tokens the text this model reads of ``memory`` has, in the model's own tokens."""
+        [tokens] = self.counter.count_tokens([self.reads(memory)])
+        return tokens
 
 
 class QdrantMemoryBase:
@@ -55,11 +86,31 @@ class QdrantMemoryBase:
         self.metrics = metrics
         # Only an embedder whose tokenizer the server holds (the local TensorRT model) can say how
         # many tokens a memory has
-        self.token_counter: TokenCounting | None = (
-            embedding_adapter if isinstance(embedding_adapter, TokenCounting) else None
+        self.token_counter: TextWindow | None = (
+            embedding_adapter if isinstance(embedding_adapter, TextWindow) else None
         )
         # Likewise the reranker: only a local one has a tokenizer here, and it is not always the embedder's
         self.pair_window: PairWindow | None = rerank_adapter if isinstance(rerank_adapter, PairWindow) else None
+
+    def size_views(self) -> list[SizeView]:
+        """The view of each local model that counts a memory: the embedder (the embedding text, against its
+        window less the special tokens of a single text) and the reranker (the labelled text, against its
+        window less the room kept for a query and the special tokens of a pair). A model whose tokenizer the
+        server does not hold (a remote provider, a reranker that is off) has none."""
+        views: list[SizeView] = []
+        if self.token_counter is not None:
+            limit = embedder_token_limit(self.token_counter.text_special_tokens)
+            views.append(SizeView(EMBEDDER, limit, build_embedding_text, self.token_counter))
+        if self.pair_window is not None:
+            limit = memory_token_limit(settings.MEMORY_QUERY_RESERVED_TOKENS, self.pair_window.pair_special_tokens)
+            views.append(SizeView(RERANKER, limit, build_memory_text, self.pair_window))
+        return views
+
+    def size_limit(self) -> MemorySizeLimit:
+        """The size limit this repository enforces on every save, as the instructions, the tool descriptions and
+        the start-up log line tell it. It is read from the very views the size check counts with."""
+        limits = {view.model: view.limit for view in self.size_views()}
+        return MemorySizeLimit(embedder=limits.get(EMBEDDER), reranker=limits.get(RERANKER))
 
     @property
     def memories(self) -> str:

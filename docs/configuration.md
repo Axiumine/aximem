@@ -605,22 +605,26 @@ one later does not make memories that were stored under the old limit unreadable
 - **Description**: Maximum characters for memory content, a first and cheap check
 - **Rationale**: Enforces single-concept atomic memories (Zettelkasten principle)
 - **Note**: The real limit is in tokens (see `MEMORY_QUERY_RESERVED_TOKENS`): about 1,200 characters of technical text.
-  For longer content, split it into several atomic memories and link them
+  For longer content, split it into several atomic memories and link them. With no local tokenizer (a remote embedder and
+  no local reranker) this character limit, and the ones of the other fields, are the only size limits
 - **Example**: `MEMORY_CONTENT_MAX_LENGTH=2000`
 
 ### `MEMORY_QUERY_RESERVED_TOKENS`
 - **Default**: `64` (0 to 508)
-- **Description**: Tokens of the 512-token window of the embedder and the reranker that are kept for the reranker's query
-  when a memory is checked for size. A memory may have 512 minus this value minus the special tokens of the reranker's pair
-  (3 for a BERT reranker): 445 tokens by default
-- **Effect**: `create_memory` and `update_memory` refuse a memory over that count (the longer of the embedding text and the
-  reranker's text, counted with the embedder's tokenizer, and the reranker's text counted again with the local reranker's own
-  tokenizer, against its own number of special tokens: 444 with `BAAI/bge-reranker-base`), naming the count and the limit.
-  Raising the value shrinks the memories that are accepted and keeps more of a long query in the reranker; it never makes the
-  reranker cut a memory
+- **Description**: Tokens of the 512-token window of the local reranker that are kept for its query when a memory is
+  checked for size. A memory may have 512 minus this value minus the special tokens of the reranker's pair (3 for a BERT
+  reranker, 4 for XLM-RoBERTa), counted with the reranker's own tokenizer: 445 tokens with the default models and this
+  default, 444 with `BAAI/bge-reranker-base`
+- **Effect**: `create_memory` and `update_memory` refuse a memory over that count, naming the model that counted (`counted
+  with the reranker's tokenizer`), the count and the limit. The embedder has a limit of its own that this value does not
+  touch: its window less the 2 special tokens of a single text (510), counted on the embedding text. The number clients are
+  told in the server instructions and the tool descriptions is the reranker's when the server holds its tokenizer, else the
+  embedder's, else none (only the character limits apply), and the start-up log line `memory size limit: ...` says which,
+  once the models have loaded. Raising the value shrinks the memories that are accepted and keeps more of a long query in the
+  reranker; it never makes the reranker cut a memory
 - **Applies to**: each model whose tokenizer the server holds (`EMBEDDING_PROVIDER=TensorRT` and `RERANKING_PROVIDER=TensorRT`;
-  the server holds no tokenizer for a remote provider); see
-  [GPU models](gpu-models.md#the-size-of-a-memory)
+  the server holds no tokenizer for a remote provider, so there is no view of it, and with reranking off there is no reranker
+  view); see [GPU models](gpu-models.md#the-size-of-a-memory), which lists the expected number for each setup
 - **Example**: `MEMORY_QUERY_RESERVED_TOKENS=64`
 
 ### `MEMORY_CONTEXT_MAX_LENGTH`

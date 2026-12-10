@@ -30,6 +30,7 @@ from app.routes.mcp.tool_metadata_registry import (
     register_simplified_tool,
 )
 from app.routes.mcp.tool_registry import ToolRegistry
+from tests.token_limit_support import DEFAULT_SIZE_LIMIT
 
 LOGGER = "app.routes.mcp.tool_metadata_registry"
 MEMORY_ID = UUID("018f2c3e-0000-7000-8000-000000000042")
@@ -77,7 +78,7 @@ def registered(monkeypatch):
         register_simplified_tool(**kwargs)
 
     monkeypatch.setattr(tool_metadata_registry, "register_simplified_tool", record)
-    register_memory_tools_metadata(registry, adapters)
+    register_memory_tools_metadata(registry, adapters, DEFAULT_SIZE_LIMIT)
     return SimpleNamespace(registry=registry, adapters=adapters, calls=calls)
 
 
@@ -181,7 +182,9 @@ def test_a_tool_keeps_every_field_that_it_is_registered_with():
 def test_registering_the_memory_tools_logs_how_many_were_registered(caplog):
     caplog.set_level(logging.INFO, logger=LOGGER)
 
-    register_memory_tools_metadata(ToolRegistry(), create_memory_adapters(SimpleNamespace(), SimpleNamespace()))
+    register_memory_tools_metadata(
+        ToolRegistry(), create_memory_adapters(SimpleNamespace(), SimpleNamespace()), DEFAULT_SIZE_LIMIT,
+    )
 
     assert [record.getMessage() for record in caplog.records if record.name == LOGGER] == ["Registered 10 memory tools"]
 
@@ -205,7 +208,7 @@ async def test_registering_everything_wires_each_service_into_the_tools_and_logs
     re_embedding_service = _RecordingReEmbeddingService()
     context = SimpleNamespace(fastmcp=SimpleNamespace(auth=None, trusted_local=True))
 
-    register_all_tools_metadata(registry, _RecordingMemoryService(), re_embedding_service)
+    register_all_tools_metadata(registry, _RecordingMemoryService(), re_embedding_service, DEFAULT_SIZE_LIMIT)
 
     fetched = await registry.execute("get_memory", {"memory_id": str(MEMORY_ID)}, ctx=context)
     rebuilt = await registry.execute("rebuild_embeddings", {"project": "aximem"}, ctx=context)

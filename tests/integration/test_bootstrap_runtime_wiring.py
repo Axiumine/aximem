@@ -109,6 +109,7 @@ async def test_the_runtime_says_each_step_of_its_start_in_order(
         assert lines[3].startswith("GPU memory with the embedder and reranker loaded: ")
         assert lines[4:] == [
             "Qdrant collections ready",
+            "memory size limit: 445 tokens, counted with the reranker's tokenizer",  # once the models and the repository exist
             f"Tool registration complete: {len(runtime.registry.list_all_tools())} tools across {len(categories)} categories",
             f"Categories: {categories}",
             f"Scoped permissions: scopes=['*'], permitted_tools={len(runtime.permitted_tools)}",
