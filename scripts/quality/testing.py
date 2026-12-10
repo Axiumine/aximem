@@ -441,8 +441,10 @@ def verify_suspicious(targets: list[str], env: dict[str, str], timeout: int) -> 
     while it is collected) ends the pytest run of mutmut with exit code 4, which mutmut cannot tell from a wrong command line:
     it raises, and the mutant is booked "suspicious" every time. The tests do notice it, since they cannot even be collected.
     So each one that is still suspicious is checked once with pytest itself, in the sandbox of mutmut with the mutant switched
-    on, over the tests that mutmut mapped to its function: failed tests (exit code 1) or an error of collection (2) say that it
-    was seen. Tests that pass, none collected, a timeout and anything else leave the mutant suspicious, as before.
+    on, over the files of the tests that mutmut mapped to its function (not their ids: an id inside a module that cannot be
+    imported ends pytest with exit code 4, a usage error, whatever the mutant did): failed tests (exit code 1) say that it was
+    seen, and so does an error of collection (2). Tests that pass, none collected, a timeout and anything else leave the mutant
+    suspicious, as before.
     """
     code, results = run([*venv_tool("mutmut"), "results", "--all", "true"])
     if code != 0:
@@ -456,11 +458,11 @@ def verify_suspicious(targets: list[str], env: dict[str, str], timeout: int) -> 
         return frozenset()
     seen = set()
     for name in names:
-        tests = mapped.get(function_of(name), [])
-        if not tests:
+        files = sorted({test.split("::")[0] for test in mapped.get(function_of(name), [])})
+        if not files:
             continue
         verdict, _ = run(
-            [*venv_tool("pytest"), *tests, "-x", "-q", "-p", "no:cacheprovider"],
+            [*venv_tool("pytest"), *files, "-x", "-q", "-p", "no:cacheprovider"],
             cwd=core.ROOT / "mutants", env={**env, "MUTANT_UNDER_TEST": name}, timeout=timeout, scrub_git=True, own_session=True,
         )
         if verdict in SEEN_EXIT_CODES:
