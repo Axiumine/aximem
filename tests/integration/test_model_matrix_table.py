@@ -20,7 +20,7 @@ from app.config.settings import Settings
 from app.repositories.embeddings.supported_models import SUPPORTED_MODELS, profile_for
 from app.repositories.embeddings.tensorrt_model import PINNED_REVISIONS
 from scripts import gen_model_table, record_model_fixture
-from scripts.model_reference import cut, pick_score, pool
+from scripts.model_reference import cut, pick_score, pool, tokenizer_facts
 from tests import model_fixtures
 from tests.models import support
 
@@ -390,3 +390,20 @@ def test_the_cut_vectors_are_written_one_line_for_each_width():
     assert written.splitlines() == [
         "{", '  "profile": {},', '  "matryoshka": {', '    "256": [[0.1], [0.2]],', '    "128": [[0.3]]', "  },", '  "limit": 1', "}",
     ]
+
+
+def test_the_special_tokens_are_counted_on_a_tokenizer_that_pads_and_cuts_at_a_fixed_length(tmp_path):
+    from tokenizers.processors import TemplateProcessing
+
+    vocabulary = {"[UNK]": 0, "[PAD]": 1, "[CLS]": 2, "[SEP]": 3, "hello": 4, "world": 5, "good": 6, "bye": 7}
+    tokenizer = Tokenizer(WordLevel(vocabulary, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = Whitespace()
+    tokenizer.post_processor = TemplateProcessing(
+        single="[CLS] $A [SEP]", pair="[CLS] $A [SEP] $B:1 [SEP]:1", special_tokens=[("[CLS]", 2), ("[SEP]", 3)],
+    )
+    tokenizer.enable_padding(length=128, pad_id=1, pad_token="[PAD]")
+    tokenizer.enable_truncation(max_length=128)
+    path = tmp_path / "tokenizer.json"
+    tokenizer.save(str(path))
+
+    assert tokenizer_facts(path) == {"pad_token": "[PAD]", "pad_id": 1, "single_special_tokens": 2, "pair_special_tokens": 3}

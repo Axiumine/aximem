@@ -176,6 +176,8 @@ def tokenizer_facts(path: Path) -> dict[str, Any]:
     real encodings (not read from ``num_special_tokens_to_add``, which the application asks)."""
     tokenizer = Tokenizer.from_file(str(path))
     pad = pad_token_of(path, tokenizer)
+    tokenizer.no_padding()  # a file may pad to a fixed length (128) and cut at it: both would hide the tokens
+    tokenizer.no_truncation()
     sample = "hello world"
     single = tokenizer.encode(sample).ids
     pair = tokenizer.encode(sample, "good bye").ids
