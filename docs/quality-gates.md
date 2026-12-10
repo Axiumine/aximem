@@ -1062,9 +1062,10 @@ that the gate accepts, with an empty comment line between the two tags; put the 
 2. **The process environment**, then **the git-ignored `.env`** in the repository root (`.env.example` lists the key name,
    commented out, because an empty value counts as set).
 
-When Infisical is configured but cannot answer (unreachable, the identity refused, the folder holds no `QODANA_TOKEN`, only part
-of the connection is set), the gate goes on to the second place, and says why only if that has no token either. Nothing the gate
-prints holds the token, the client secret or what Infisical answered; the token reaches the `qodana` command through its
+Without any `INFISICAL_*` setting, or when the folder answers and holds no `QODANA_TOKEN`, the gate goes on to the second place.
+When the connection is set but cannot be used (only part of it, the server unreachable, the identity refused) the gate **fails
+with the cause** and does not use the second place: a refused identity has to be seen and mended, not hidden by an old token in
+the `.env`. Nothing the gate prints holds the token, the client secret or what Infisical answered; the token reaches the `qodana` command through its
 environment, never a command-line argument. Qodana runs only on the developer machine and no workflow reads a secret. Do not put
 the token in `qodana.yaml`.
 
