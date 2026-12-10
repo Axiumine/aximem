@@ -15,6 +15,16 @@ import tempfile
 CONFIG_HOME = tempfile.mkdtemp(prefix="aximem-config-")
 os.environ["XDG_CONFIG_HOME"] = CONFIG_HOME
 
+# The connection to Infisical (the INFISICAL_* settings) belongs to a machine, not to a test: a ``.env`` that names it (the main tree of the
+# maintainer's clone does, for the ``qodana`` gate) would make every test that starts the real server contact Infisical and fail the
+# handshake. A value in the process environment outranks the ``.env`` of the settings, so each setting is given its default here, before
+# any ``app`` module is imported, and the servers that the tests start inherit it. The tests of Infisical set what they need themselves.
+INFISICAL_DEFAULTS = {
+    "INFISICAL_URL": "", "INFISICAL_CLIENT_ID": "", "INFISICAL_CLIENT_SECRET": "", "INFISICAL_PROJECT_ID": "",
+    "INFISICAL_ENVIRONMENT": "", "INFISICAL_SECRET_PATH": "/", "INFISICAL_TIMEOUT_SECONDS": "30",
+}
+os.environ.update(INFISICAL_DEFAULTS)
+
 if "MUTANT_UNDER_TEST" in os.environ:
     # ``app.config.settings`` builds the settings when it is imported, and the conftest imports it before any test runs.
     # A mutant under which that import raises would end the pytest session with exit code 4, which mutmut books as a
