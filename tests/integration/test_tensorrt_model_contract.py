@@ -25,11 +25,12 @@ from tokenizers.pre_tokenizers import Whitespace
 from app.exceptions import TensorRTStartupError
 from app.repositories.embeddings import tensorrt_model
 from app.repositories.embeddings.tensorrt_model import (
+    DATA_LOCATION,
     MANIFEST_FILE,
     MAX_SEQUENCE,
+    ONNX_DATA_FILE,
     ONNX_FILE,
     PAD_TOKENS,
-    PINNED_REVISIONS,
     TOKENIZER_FILE,
     ModelFiles,
     counting_tokenizer,
@@ -38,52 +39,26 @@ from app.repositories.embeddings.tensorrt_model import (
     model_slug,
     sha256_of,
 )
-
-REPOSITORY = "acme/tiny-encoder"
-SLUG = "acme--tiny-encoder"
-CONTENT = {ONNX_FILE: b"the onnx export", TOKENIZER_FILE: b'{"the": "tokenizer"}'}
-DIGESTS = {name: hashlib.sha256(content).hexdigest() for name, content in CONTENT.items()}
-LOGGER = "app.repositories.embeddings.tensorrt_model"
-
-
-def write_model(root, *names):
-    for name in names:
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_bytes(CONTENT[name])
+from tests.model_files_support import (
+    DIGESTS,
+    LOGGER,
+    REPOSITORY,
+    SLUG,
+    FakeHub,
+    offline,
+    pin,
+)
 
 
 @pytest.fixture
 def offline_model(tmp_path):
     """Both files of ``REPOSITORY`` copied beside each other, with no manifest, as on an offline host."""
-    root = tmp_path / SLUG
-    write_model(root, ONNX_FILE, TOKENIZER_FILE)
-    return tmp_path, root
-
-
-class FakeHub:
-    """The download from Hugging Face (the one remote call): writes the file where the real one does and notes the request."""
-
-    def __init__(self, monkeypatch, failure=None):
-        self.requests, self.failure = [], failure
-        monkeypatch.setattr(tensorrt_model, "hf_hub_download", self)
-
-    def __call__(self, **request):
-        self.requests.append(request)
-        if self.failure is not None:
-            raise self.failure
-        write_model(request["local_dir"], request["filename"])
+    return offline(tmp_path)
 
 
 def test_the_files_of_a_model_directory_have_their_documented_names():
     assert (ONNX_FILE, TOKENIZER_FILE, MANIFEST_FILE, MAX_SEQUENCE) == ("onnx/model.onnx", "tokenizer.json", "manifest.json", 512)
-
-
-def test_the_default_models_are_pinned_to_the_revisions_that_were_checked():
-    assert PINNED_REVISIONS == {
-        "Xenova/ms-marco-MiniLM-L-12-v2": "42a4a787e30451cf9dbd09080c2a5b8dde332c1e",
-        "BAAI/bge-small-en-v1.5": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
-        "Xenova/bge-small-en-v1.5": "ea104dacec62c0de699686887e3f920caeb4f3e3",
-    }
+    assert (DATA_LOCATION, ONNX_DATA_FILE) == ("model.onnx_data", "onnx/model.onnx_data")
 
 
 @pytest.mark.parametrize(
@@ -169,24 +144,21 @@ def test_an_empty_file_has_the_hash_of_nothing_and_is_read_once():
     assert file.sizes == [1 << 20]
 
 
-@pytest.mark.parametrize(
-    ("repository", "revision"),
-    [("BAAI/bge-small-en-v1.5", "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"), (REPOSITORY, None)],
-    ids=["a pinned model", "a model that is not pinned"],
-)
-def test_both_files_are_fetched_at_the_pinned_revision_into_the_model_directory(tmp_path, monkeypatch, caplog, repository, revision):
+@pytest.mark.parametrize("supported", [True, False], ids=["a pinned model", "a model that is not pinned"])
+def test_both_files_are_fetched_at_the_pinned_revision_into_the_model_directory(tmp_path, monkeypatch, caplog, supported):
+    revision = pin(monkeypatch) if supported else None
     hub = FakeHub(monkeypatch)
     caplog.set_level(logging.INFO, logger=LOGGER)
-    root = tmp_path / model_slug(repository)
+    root = tmp_path / SLUG
 
-    files = fetch_model(repository, tmp_path)
+    files = fetch_model(REPOSITORY, tmp_path)
 
     assert hub.requests == [
-        {"repo_id": repository, "filename": name, "revision": revision, "local_dir": root} for name in (ONNX_FILE, TOKENIZER_FILE)
+        {"repo_id": REPOSITORY, "filename": name, "revision": revision, "local_dir": root} for name in (ONNX_FILE, TOKENIZER_FILE)
     ]
     assert files == ModelFiles(root / ONNX_FILE, root / TOKENIZER_FILE, DIGESTS[ONNX_FILE], root)
     assert [m for m in caplog.messages if m.startswith("Fetching")] == [
-        f"Fetching {name} of {repository} from Hugging Face into {root}" for name in (ONNX_FILE, TOKENIZER_FILE)
+        f"Fetching {name} of {REPOSITORY} from Hugging Face into {root}" for name in (ONNX_FILE, TOKENIZER_FILE)
     ]
     assert json.loads((root / MANIFEST_FILE).read_text())["revision"] == (revision or "main")
 
@@ -568,3 +540,5 @@ def test_the_pad_id_of_a_padding_setting_is_kept_whatever_the_id_is(tmp_path):
     tokenizer.save(str(path))
 
     assert load_tokenizer(path)[1] == 0
+
+

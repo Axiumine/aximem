@@ -31,6 +31,7 @@ from app.repositories.embeddings.gateway_adapter import GatewayEmbeddingsAdapter
 from app.repositories.embeddings.model_profile import ModelProfile
 from app.repositories.embeddings.supported_models import profile_for
 from app.repositories.embeddings.tensorrt_embedder import TensorRTEmbedder
+from app.repositories.embeddings.tensorrt_model import ModelFiles
 from app.routes.cli.remote_executor import RemoteExecutor
 from scripts.quality import registry
 from test_harness.report import ReportIssue, ReportStep, WalkthroughReport
@@ -66,6 +67,12 @@ Settings.EMBEDDING_POOLING
 Settings.EMBEDDING_QUERY_PREFIX
 Settings.EMBEDDING_DOCUMENT_PREFIX
 Settings.MODEL_WINDOW_CAP
+
+# --- the files of a model with external data (tensorrt_model.py) ------------------------------------
+# ``onnx_data`` and ``onnx_data_sha256`` are what the embedder and the reranker pass on to ``open_engine`` (as
+# ``data_sha256``) for a model whose weights are in ``onnx/model.onnx_data``; the name leaves this group when they do.
+ModelFiles.onnx_data
+ModelFiles.onnx_data_sha256
 
 # --- pydantic-settings hook, called by BaseSettings when it builds the sources ---------------
 # settings_customise_sources keeps the working directory's settings file from naming the CLI's server (SR-1).
