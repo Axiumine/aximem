@@ -396,16 +396,23 @@ def test_a_setting_for_the_pooling_is_enough_when_the_files_leave_only_that_unsa
     assert resolved(tmp_path, files, "owner/unknown", pooling="mean").profile.pooling == "mean"
 
 
-def test_a_window_the_profile_cannot_hold_is_refused_with_the_file_that_gave_it(tmp_path):
-    files = {**BGE_FILES, "sentence_bert_config.json": {"max_seq_length": 4}}
+@pytest.mark.parametrize("limit", [1, 4, 7])  # a limit of 1 is a whole number in range, so it is a limit; 8 is the least a profile holds
+def test_a_window_the_profile_cannot_hold_is_refused_with_the_file_that_gave_it(tmp_path, limit):
+    files = {**BGE_FILES, "sentence_bert_config.json": {"max_seq_length": limit}}
 
     with pytest.raises(TensorRTStartupError) as refused:
         resolved(tmp_path, files)
 
     assert refused.value.cause == "model-unsupported"
     assert str(refused.value) == (
-        f"{BGE} cannot be used: window must be at least 8 tokens (sentence_bert_config.json gives 4)"
+        f"{BGE} cannot be used: window must be at least 8 tokens (sentence_bert_config.json gives {limit})"
     )
+
+
+def test_the_smallest_window_a_profile_holds_is_accepted(tmp_path):
+    files = {**BGE_FILES, "sentence_bert_config.json": {"max_seq_length": 8}}
+
+    assert resolved(tmp_path, files).profile.window == 8
 
 
 # ---- what cannot be read ----
