@@ -38,6 +38,8 @@ ALLOWED_COMMANDS = (
     re.compile(r"python3 -m scripts\.runner\.qdrant_node (start|stop)"),
 )
 # Every condition that keeps a stranger's code off the runner; the same text is on every job.
+# The extra condition of the mutation job: the base branch of a pull request, or the branch of a push, is dev.
+DEV_ONLY = "(github.event.pull_request.base.ref || github.ref_name) == 'dev'"
 GUARDS = (
     "github.event_name == 'push'",
     "github.event.pull_request.head.repo.full_name == github.repository",
@@ -124,8 +126,17 @@ def test_every_job_keeps_the_code_of_forks_and_of_unreviewed_dependency_updates_
         assert guard in condition, f"{job_id}: the condition lacks {guard!r}"
 
 
-def test_both_jobs_have_the_same_condition_so_that_neither_can_run_alone():
-    assert len({_normalized(job["if"]) for job in JOBS.values()}) == 1
+def test_the_mutation_job_has_the_condition_of_the_gates_job_and_only_adds_that_it_runs_for_dev():
+    gates = _normalized(JOBS["gpu-gates"]["if"])
+
+    assert _normalized(JOBS["gpu-mutation"]["if"]) == f"({gates}) && {DEV_ONLY}"
+
+
+def test_the_mutation_job_is_left_out_for_a_promotion_into_staging_or_main_and_the_gates_job_is_not():
+    # A job left out by its condition counts as passed for the ruleset that requires its check; the gates job has no such clause.
+    assert DEV_ONLY not in _normalized(JOBS["gpu-gates"]["if"])
+    assert "'staging'" not in _normalized(JOBS["gpu-mutation"]["if"])
+    assert "'main'" not in _normalized(JOBS["gpu-mutation"]["if"])
 
 
 def test_the_token_is_read_only_and_no_job_asks_for_more_or_for_a_secret():

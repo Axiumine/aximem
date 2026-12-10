@@ -39,6 +39,11 @@ one; a pull request that widens any of the above fails them, and has to change t
 | `gpu gates (tests, coverage, memory)` | preflight (free VRAM), `uv sync --locked`, a Qdrant node of the job, `gate tests`, `gate coverage`, `gate memray` | GPU |
 | `gpu mutation (changed modules)` | the same preflight, install and node, then `gate mutation` on the `app/` modules the change touches (left out when it touches none) | GPU, hours |
 
+The mutation job runs only for a change into `dev`. A promotion into `staging` or `main` carries changes that the job already
+mutated on their way into `dev`, and mutating the modules of a whole promotion takes hours for nothing, so the job's condition
+leaves it out there. The check stays required on `staging` and `main`: a job that its condition leaves out counts as passed for the
+ruleset. The gates job runs for every target.
+
 What does **not** run there, and stays in the manual `stage promotion` and in `pre-push`:
 
 * **The node-control tests** (`tests/cluster`: stop, kill and start Qdrant nodes). They need Docker, and Docker for the runner user
