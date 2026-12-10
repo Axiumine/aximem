@@ -24,22 +24,25 @@ from app.repositories.embeddings.tensorrt_runtime import (
 )
 
 MIN_SEQUENCE = 2  # a batch is never padded to fewer tokens than this
-MAX_SEQUENCE = 512  # the window of both models; a longer text is cut (embedder) or refused (memory) before the engine
+MAX_SEQUENCE = 512  # the window of the default models, and of an engine built for no other
+LAYER_NORM_EPSILON = 1e-5  # torch's default, added to the variance so that it is never divided by
 
 
-def engine_profile(max_batch: int, *, typical: tuple[int, int]) -> OptimizationProfile:
-    """The shapes an engine is built for: 1 to ``max_batch`` rows of 2 to 512 tokens, tuned for
-    ``typical`` rows by tokens.
+def engine_profile(
+    max_batch: int, *, typical: tuple[int, int], window: int = MAX_SEQUENCE,
+) -> OptimizationProfile:
+    """The shapes an engine is built for: 1 to ``max_batch`` rows of 2 to ``window`` tokens
+    (512 unless the model's window is another), tuned for ``typical`` rows by tokens.
 
     The largest batch is the lever on GPU memory: an execution context reserves the activations of
-    the largest shape. The tuned-for batch never exceeds it, so a small ``max_batch`` yields a valid
-    profile.
+    the largest shape. The tuned-for batch and token count never exceed it, so a small
+    ``max_batch`` or a small window yields a valid profile.
     """
     batch, tokens = typical
     return OptimizationProfile(
         min_shape=(1, MIN_SEQUENCE),
-        opt_shape=(min(batch, max_batch), tokens),
-        max_shape=(max_batch, MAX_SEQUENCE),
+        opt_shape=(min(batch, max_batch), min(tokens, window)),
+        max_shape=(max_batch, window),
     )
 
 
@@ -77,6 +80,14 @@ def ensure_finite(values: np.ndarray, role: str, what: str) -> None:
     """Refuse results that are not numbers: a healthy fp32 model never produces them."""
     if not np.isfinite(values).all():
         raise TensorRTError(f"the TensorRT {role} produced non-finite {what}")
+
+
+def layer_norm(rows: np.ndarray) -> np.ndarray:
+    """Each row centred on its mean and divided by its spread, as torch's ``layer_norm`` does it
+    without weights (the nomic-embed-text-v1.5 card calls it before cutting a vector)."""
+    centred = rows - rows.mean(axis=1, keepdims=True)
+    scaled: np.ndarray = centred / np.sqrt(centred.var(axis=1, keepdims=True) + LAYER_NORM_EPSILON)
+    return scaled
 
 
 def pad_batch(encodings: list[Any], pad_id: int, minimum: int) -> dict[str, np.ndarray]:

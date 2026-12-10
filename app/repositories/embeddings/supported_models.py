@@ -3,14 +3,67 @@
 
 """The models whose profile the server knows, each proved by the model matrix, and the lookup.
 
-The table starts empty: until a model is added, every repository gets the default profile
-(today's behaviour). A model that has no metadata of its own and is not here is refused at start
-with the missing field named.
+A line holds what the model's own files do not say: the prefixes of the e5 and nomic models are
+only on their cards, a mirror of a model (``Xenova/...``) has none of the sentence-transformers
+files, and the widths a Matryoshka model may be cut to are on its card as well. What a model's
+files do say (its pooling, its normalisation, its prompts, its window) wins over the line. A model
+that has no metadata of its own and is not here is refused at start with the missing field named.
 """
 from app.repositories.embeddings.model_profile import ModelProfile
 
+# The sizes of the BGE v1.5 and e5 families and the width of the vector of each
+BGE_SIZES = {"small": 384, "base": 768, "large": 1024}
+E5_SIZES = {"small": 384, "base": 768, "large": 1024}
+# The widths the nomic-embed-text-v1.5 card cuts its vector to
+NOMIC_WIDTHS = (768, 512, 256, 128, 64)
+
+
+def _bge(repository: str, dims: int) -> ModelProfile:
+    """A BGE v1.5 model: CLS pooling, normalised, no prefix (the instruction is optional)."""
+    return ModelProfile(repository=repository, native_dims=dims)
+
+
+def _e5(repository: str, dims: int) -> ModelProfile:
+    """An e5 model: mean pooling, normalised, ``query: `` and ``passage: `` before the texts."""
+    return ModelProfile(
+        repository=repository,
+        pooling="mean",
+        query_prefix="query: ",
+        document_prefix="passage: ",
+        native_dims=dims,
+    )
+
+
+def _nomic(repository: str) -> ModelProfile:
+    """nomic-embed-text-v1.5: mean pooling, its two prefixes, and a vector that can be cut."""
+    return ModelProfile(
+        repository=repository,
+        pooling="mean",
+        normalize=False,
+        query_prefix="search_query: ",
+        document_prefix="search_document: ",
+        window=2048,
+        native_dims=768,
+        matryoshka_dims=NOMIC_WIDTHS,
+        truncation_layer_norm=True,
+    )
+
+
+def _table() -> dict[str, ModelProfile]:
+    """The lines of the table, by repository."""
+    lines = [
+        *(_bge(f"BAAI/bge-{size}-en-v1.5", dims) for size, dims in BGE_SIZES.items()),
+        _bge("Xenova/bge-small-en-v1.5", BGE_SIZES["small"]),
+        *(_e5(f"intfloat/e5-{size}-v2", dims) for size, dims in E5_SIZES.items()),
+        *(_e5(f"intfloat/multilingual-e5-{size}", dims) for size, dims in E5_SIZES.items()),
+        _e5("Xenova/e5-small-v2", E5_SIZES["small"]),
+        _nomic("nomic-ai/nomic-embed-text-v1.5"),
+    ]
+    return {line.repository: line for line in lines}
+
+
 # The repository (as EMBEDDING_MODEL or RERANKING_MODEL names it) -> its profile
-SUPPORTED_MODELS: dict[str, ModelProfile] = {}
+SUPPORTED_MODELS: dict[str, ModelProfile] = _table()
 
 
 def profile_for(repository: str, revision: str | None = None) -> ModelProfile:
