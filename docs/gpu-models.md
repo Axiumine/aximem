@@ -99,31 +99,47 @@ model or width change ([embedding migration](embedding_migration.md)).
 Both models read at most 512 tokens (`MAX_SEQUENCE` in `tensorrt_model.py`, which is `MODEL_WINDOW` in
 `app/utils/token_window.py`) and drop the rest. Technical notes run at about 3 characters per token, so the
 character limits alone do not keep a memory inside the window. `create_memory` and `update_memory` therefore count the
-memory with the tokenizer of each model that reads it (`TensorRTEmbeddingsAdapter.count_tokens` and
+memory with the tokenizer of each local model that reads it (`TensorRTEmbeddingsAdapter.count_tokens` and
 `TensorRTRerankAdapter.count_tokens`, each a copy of the model's tokenizer that does not truncate) and refuse one that is
-too long:
+too long. Each model checks the text it really reads, against what it leaves:
 
-| Quantity | Value |
-|---|---|
-| Window both models read | 512 tokens |
-| Special tokens of the pair the reranker reads | 3 for a BERT reranker (`[CLS]` query `[SEP]` memory `[SEP]`, the default), 4 for an XLM-RoBERTa one (`<s>` query `</s></s>` memory `</s>`); the reranker's own tokenizer says |
-| Tokens reserved for the reranker's query (`MEMORY_QUERY_RESERVED_TOKENS`) | 64 by default |
-| **Memory limit** = 512 - reserved - special tokens of the pair | **445 tokens** with the default models, **444** with `BAAI/bge-reranker-base` |
+| Model | Counts | Limit |
+|---|---|---|
+| Embedder | The embedding text (`build_embedding_text`: title, content, context, keywords and tags) | 512 minus the special tokens around a single text (`[CLS]` text `[SEP]`) = **510** for a BERT embedder |
+| Local TensorRT reranker | The labelled memory text (`build_memory_text`: the same fields with a label before each, about 11 to 20 tokens more), with its own tokenizer | 512 minus the tokens reserved for its query (`MEMORY_QUERY_RESERVED_TOKENS`, 64 by default) minus the special tokens of its own pair: 3 for a BERT reranker (`[CLS]` query `[SEP]` memory `[SEP]`, the default), 4 for an XLM-RoBERTa one (`<s>` query `</s></s>` memory `</s>`); the tokenizer says |
 
-Each view of a memory is counted with its own model's tokenizer and held to its own limit. The embedder's tokenizer counts
-two texts: the embedding text (`build_embedding_text`: title, content, context, keywords and tags) and the reranker's text
-(`build_memory_text`: the same fields with a label before each, about 11 to 20 tokens more), both against 445. A local
-TensorRT reranker then counts the reranker's text again with its own tokenizer, against 512 minus the reserve minus the
-special tokens of its own pair. With the default reranker, which shares the embedder's vocabulary, that count is the one
-already taken and nothing changes; with an XLM-RoBERTa reranker (SentencePiece) the same text can be up to about a fifth
-more tokens and the pair has one more special token, so a memory that the embedder reads whole can still be too long for the
-reranker, and the refusal says so with the reranker's own count and limit. The refusal names the view that goes furthest
-over its limit. The reranker's text is nearly always the longer, so it decides. The refusal is a `MemoryTooLongError`
-("N tokens, the limit is M, split it into linked memories"): nothing is embedded or stored. An edit that leaves the text
-alone is not refused, so a memory stored before the limit existed can still be edited. A model whose tokenizer the server
-does not hold has no count: only the character limits apply to the view of a remote embeddings provider (an
-`EMBEDDING_PROVIDER` that is not `TensorRT`) and of `RERANKING_PROVIDER=HTTP`. The limit that the MCP server instructions and
-the tool descriptions give (445) is the one of the default models; with another reranker the exact limit is in the refusal.
+When reranking is off, or `RERANKING_PROVIDER=HTTP`, there is no reranker view; a remote embeddings provider (an
+`EMBEDDING_PROVIDER` that is not `TensorRT`) has no embedder view either, because the server holds neither tokenizer.
+The server finds out which tokenizers it holds once its models have loaded and computes the limit from them. The number
+that clients are told (in the MCP server instructions and in the descriptions of `create_memory` and `update_memory`,
+which are built at that moment too) is the one the server enforces: the reranker's when it counts, since the reranker
+leaves the least room and so decides in practice; the embedder's when it is the only local model; and when neither
+tokenizer is local, no number at all, because then only the character limits apply.
+
+| Setup | Limit that is told and enforced | Counted with |
+|---|---|---|
+| Default models (bge-small embedder, MiniLM reranker) | **445 tokens** (512 - 64 - 3) | the reranker's tokenizer |
+| `RERANKING_MODEL=BAAI/bge-reranker-base` (XLM-RoBERTa) | **444 tokens** (512 - 64 - 4) | the reranker's tokenizer |
+| Reranking off, or `RERANKING_PROVIDER=HTTP`, with the local embedder | **510 tokens** (512 - 2) | the embedder's tokenizer |
+| Remote embedder and no local reranker | No token limit: only the character limits apply | none |
+
+The start-up log says which of these a machine is in, in one line, once the models have loaded: for example
+`memory size limit: 445 tokens, counted with the reranker's tokenizer`, or `memory size limit: no token limit, only the
+character limits apply`. Check that line on each machine: it confirms the number that its clients are told. A different
+`MEMORY_QUERY_RESERVED_TOKENS` or reranker changes the number, and the line follows it.
+
+A memory is refused when the text of any local model has more tokens than that model's limit, and the refusal names the
+model whose tokenizer counted, the count and the limit (`MemoryTooLongError`): "This memory is 446 tokens counted with
+the reranker's tokenizer, the limit is 445: ... Split it into linked memories". When more than one view is over, the view
+that goes furthest over its limit is reported. Nothing is embedded or stored. An edit that leaves the text alone is not
+refused, so a memory stored before the limit existed can still be edited.
+
+With the default models the embedder's own limit (510) never decides: its tokenizer is the reranker's, and the labelled
+text the reranker reads has every token of the embedding text and the labels besides, so it is never shorter, and the
+reranker's 445 is reached first. Every memory is therefore accepted or refused exactly as before the embedder had a limit
+of its own, with the same count and limit in the refusal (a test sweeps memories of several shapes across both limits to
+prove it). The embedder's 510 matters when the reranker's tokenizer counts fewer tokens than the embedder's for the same
+text (an XLM-RoBERTa reranker on Chinese text), or when there is no reranker view.
 
 This rule is about the two ML models. The tokenizer has no weights and runs no inference, so counting tokens does not
 bring a CPU model path back.
@@ -435,8 +451,8 @@ MIT) works the same way, because the pad token, the special tokens of a pair and
 (see [The reranker](#the-reranker)). What a reranker needs: `onnx/model.onnx` in fp32 with one logit per pair, and a
 `tokenizer.json` that has a pad token (`[PAD]` or `<pad>`, or a `padding` setting). Changing the reranker needs no
 re-embedding, because it does not touch the stored vectors, but it changes the size limit of a memory when its pair has
-another number of special tokens (444 instead of 445 for `BAAI/bge-reranker-base`), and a memory stored under the old limit
-stays editable, as always. The embedder finds its pad token the same way, but it is still fed `input_ids`, `attention_mask`
+another number of special tokens (444 instead of 445 for `BAAI/bge-reranker-base`; the start-up log line and the server
+instructions follow it), and a memory stored under the old limit stays editable, as always. The embedder finds its pad token the same way, but it is still fed `input_ids`, `attention_mask`
 and `token_type_ids` and must be a model whose first token carries the embedding, as the bge models define it.
 
 ### Troubleshooting

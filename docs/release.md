@@ -1,6 +1,7 @@
 # Releasing Aximem
 
-Aximem ships to one place, PyPI, by trusted publishing. A version is one tag, `v<version>`, and the route is:
+Aximem ships to one place, PyPI, by trusted publishing. A version is one tag, `v<version>`, and a tag is cut on `main` only, after
+the maintainer promoted `dev` to `staging` and `staging` to `main` (work lands on `dev`; see [AGENTS.md](../AGENTS.md#branches)). The route is:
 
 1. `scripts/release-pypi.sh <version>` on the maintainer's machine builds the version, makes the release commit, carries it
    to `main` in a pull request that GitHub merges with a merge commit once the required checks are green, and tags the merge

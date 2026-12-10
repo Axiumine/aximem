@@ -38,8 +38,8 @@ def spy_on(real: Any) -> MagicMock:
     """The real embedder behind ``AsyncMock`` spies: both entry points record their calls and pass through.
 
     A test injects a fault by assigning ``side_effect`` to one of the two spies, which then replaces
-    the pass-through for that entry point. ``count_tokens`` (how the repository checks the size of a memory) passes
-    through too, when the real embedder has it.
+    the pass-through for that entry point. ``count_tokens`` and ``text_special_tokens`` (how the repository checks the size of
+    a memory) pass through too, when the real embedder has them.
     """
     spy = MagicMock()
     spy.real = real
@@ -47,8 +47,10 @@ def spy_on(real: Any) -> MagicMock:
     spy.generate_embeddings = AsyncMock(wraps=real.generate_embeddings)
     if hasattr(real, "count_tokens"):
         spy.count_tokens = MagicMock(wraps=real.count_tokens)
+        spy.text_special_tokens = real.text_special_tokens  # the special tokens its window has to hold around a text
     else:
         del spy.count_tokens  # a MagicMock would otherwise count as an embedder that can count tokens
+        del spy.text_special_tokens
     return spy
 
 

@@ -99,7 +99,7 @@ does not plan to ([roadmap](docs/roadmap.md#not-planned)): use Semantica for tho
 | Notes and facts that agents save and find again, across sessions and clients | Aximem | Atomic memories, automatic links to similar ones, cross-encoder reranking, results trimmed to a token budget |
 | Many agents or users writing to one store at once | Aximem | Conditional writes (a lost race answers 409, nothing is overwritten), a tenant per credential |
 | Everything on one GPU host, no model service on the network | Aximem | Embedder and reranker run in the server with TensorRT |
-| Every saved word findable (no silent truncation) | Aximem | A memory over the models' 512-token window (445 tokens of text) is refused with its count, never cut, so search reads all of what is stored; the agent splits it into linked memories |
+| Every saved word findable (no silent truncation) | Aximem | A memory over the models' 512-token window (445 tokens of text with the default models; the server says the exact number) is refused with its count, never cut, so search reads all of what is stored; the agent splits it into linked memories |
 | Decision records with reasoning, precedents and causal chains | Semantica | Decision intelligence and provenance are core features |
 | A knowledge graph built from your documents and data (ingest, parse, entities, relations) | Semantica | Ingestion pipelines, entity and relation extraction, ontologies |
 | Reasoning, graph analytics, RDF and property graphs, W3C standards | Semantica | Reasoning engines (Rete, Datalog, SPARQL), graph analytics, polyglot graph storage |
@@ -153,7 +153,7 @@ without a GPU are another `EMBEDDING_PROVIDER` and `RERANKING_PROVIDER=HTTP` or 
 Details: [GPU models](docs/gpu-models.md).
 
 ```bash
-git clone https://github.com/Axiumine/aximem.git
+git clone -b main https://github.com/Axiumine/aximem.git
 cd aximem
 
 # Install dependencies with uv (downloads about 4 GB of TensorRT and CUDA libraries)
@@ -193,10 +193,10 @@ Aximem is installed from a checkout, a Git URL or a built wheel, and from PyPI o
 | PyPI, with uv | `uv tool install --extra-index-url https://pypi.nvidia.com aximem` |
 | PyPI, with pip | `pip install --extra-index-url https://pypi.nvidia.com aximem` |
 | a checkout | `uv tool install .` (uv reads the index from `pyproject.toml`) |
-| a Git URL, with uv | `uv tool install "git+https://github.com/Axiumine/aximem"` (the same) |
+| a Git URL, with uv | `uv tool install "git+https://github.com/Axiumine/aximem@main"` (the same) |
 | a built wheel (`uv build`), with uv | `uv tool install --extra-index-url https://pypi.nvidia.com dist/aximem-*.whl` |
 | a built wheel, with pip | `pip install --extra-index-url https://pypi.nvidia.com dist/aximem-*.whl` |
-| a Git URL, with pip | `pip install --extra-index-url https://pypi.nvidia.com "git+https://github.com/Axiumine/aximem"` |
+| a Git URL, with pip | `pip install --extra-index-url https://pypi.nvidia.com "git+https://github.com/Axiumine/aximem@main"` |
 
 The environment needs Python 3.14. The first `aximem` release will be a release candidate; while PyPI holds no stable release of `aximem`, uv and pip pick it without `--pre`. Without the flag the two placeholders still install, but only while `pypi.nvidia.com` is reachable during the install.
 
@@ -208,7 +208,7 @@ Aximem runs directly on the host; there are no container images or compose files
 - a Qdrant server of version 1.20.0 or newer (the tests run 1.20.3). The server checks the version of every node at start and refuses an older one
 
 ```bash
-git clone https://github.com/Axiumine/aximem.git
+git clone -b main https://github.com/Axiumine/aximem.git
 cd aximem
 uv sync --locked
 
@@ -483,11 +483,11 @@ For vector search and optional cross-encoder reranking, see
 
 **Every word you save can be found.** Small embedding and reranking models read a fixed window of tokens, 512 for the models Aximem runs, and silently ignore the rest. Technical notes are dense: on a real corpus of 294 agent notes we measured about 3 characters per token, so 2,000 characters already come to 650 to 810 tokens, and 168 of the 294 notes (57%) ran past the window. A memory server that accepts such a note stores all of it, but its end can never be found by meaning.
 
-Aximem never accepts a memory it cannot read in full. It counts each memory with the embedder's own tokenizer and refuses one that does not fit, naming the count, so the agent splits it into atomic, linked memories. The reranker always reads the whole memory: when a query and a memory do not fit the window together, the query is shortened, never the memory, and the response says how much of the query each step read. A query longer than the window is shortened, and the response says how much of it each step read.
+Aximem never accepts a memory it cannot read in full. It counts each memory with the tokenizer of each local model that reads it and refuses one that does not fit, naming the model that counted, the count and the limit, so the agent splits it into atomic, linked memories. The reranker always reads the whole memory: when a query and a memory do not fit the window together, the query is shortened, never the memory, and the response says how much of the query each step read. A query longer than the window is shortened, and the response says how much of it each step read.
 
-In numbers: the limit is 445 tokens, the 512-token window minus 64 tokens kept for the reranker's query (`MEMORY_QUERY_RESERVED_TOKENS`) minus the 3 special tokens of a query and memory pair. The count is taken on the longer of the two texts the models read (the embedder's text and the reranker's labelled text), and a local reranker with another tokenizer family (`BAAI/bge-reranker-base`, whose pair has 4 special tokens, so the limit is 444) counts the labelled text again with its own tokenizer; the 2,000-character limit of the content stays as a first, cheap check.
+In numbers, with the default models the limit is **445 tokens**, the 512-token window minus 64 tokens kept for the reranker's query (`MEMORY_QUERY_RESERVED_TOKENS`) minus the 3 special tokens of a query and memory pair, counted with the reranker's tokenizer on the labelled text it reads. With a local reranker of another tokenizer family (`BAAI/bge-reranker-base`, whose pair has 4 special tokens) it is **444**. The embedder checks the embedding text it reads against its own window of 512 minus 2 special tokens (510), which only decides when there is no local reranker or its tokenizer counts fewer tokens. With a remote embedder and no local reranker there is no token limit and only the character limits apply (the 2,000-character limit of the content stays as a first, cheap check in every setup). The server works out which of these it is once its models have loaded, tells clients exactly that number in its instructions and in the descriptions of `create_memory` and `update_memory`, and logs it in one line at start-up (`memory size limit: 445 tokens, counted with the reranker's tokenizer`): look for that line on each machine to confirm it. See [the size of a memory](docs/gpu-models.md#the-size-of-a-memory).
 
-The limit applies to `create_memory` and `update_memory` when the embedder is the local TensorRT model, whose tokenizer the server holds. A remote embeddings provider tokenizes on its own side, so only the character limits apply to it. An edit that leaves the text alone (importance, project) is not refused, so memories stored before the limit existed stay editable. `aximem import` and `re-embed` copy the memories they are given and do not check their size.
+The limit applies to `create_memory` and `update_memory` for each model whose tokenizer the server holds (the local TensorRT embedder and reranker). A remote embeddings provider or reranking service tokenizes on its own side, so only the character limits apply to its view. An edit that leaves the text alone (importance, project) is not refused, so memories stored before the limit existed stay editable. `aximem import` and `re-embed` copy the memories they are given and do not check their size.
 
 A query is not refused, since it is the agent's question and not stored data: `query_memory` answers it, and adds `query_cut` (the query's tokens, how many the embedder read, the fewest the reranker read) and a plain warning, only when something was cut. Keep the query a short phrase, under about 50 words, and put the reason in `query_context`, one sentence.
 
@@ -500,7 +500,7 @@ A query is not refused, since it is the agent's question and not stored data: `q
 ### Key Settings (Optional)
 
 - `MEMORY_TOKEN_BUDGET` – Max tokens for query results (default: `8000`)
-- `MEMORY_QUERY_RESERVED_TOKENS` – Tokens of the models' 512-token window kept for the reranker's query; a memory may have 512 minus this minus the special tokens of the reranker's pair, 3 for a BERT reranker (default: `64`, so 445)
+- `MEMORY_QUERY_RESERVED_TOKENS` – Tokens of the models' 512-token window kept for the reranker's query; a memory may have 512 minus this minus the special tokens of the reranker's pair, 3 for a BERT reranker (default: `64`, so 445; 444 for `BAAI/bge-reranker-base`)
 - `EMBEDDING_PROVIDER` – `TensorRT` (default, in-process on the GPU), `Azure`, `Google`, `OpenAI`, `Ollama` or `gateway`
 - `EMBEDDING_MODEL` – For `TensorRT`, the Hugging Face repository of the ONNX model (default: `BAAI/bge-small-en-v1.5`)
 - `EMBEDDING_DIMENSIONS` – Vector width (default: `384`); checked against the model at startup (`TensorRT`) and against every reply of a remote provider
@@ -612,10 +612,13 @@ gate (lint, shell and workflow lint, type, security, package and wheel, snapshot
 mutation gates) described in
 [docs/quality-gates.md](docs/quality-gates.md), which also explains how to run or bypass a single gate.
 
-The `pre-push` hook is the GPU gate: GitHub Actions runs only the static checks (hosted runners have no GPU, and there is
-no self-hosted runner), so the integration, end-to-end and cluster suites, the 100 % coverage gate, the memory budgets and
+The `pre-push` hook is the GPU gate: hosted GitHub Actions runners have no GPU and run only the static checks, so the
+integration, end-to-end and cluster suites, the 100 % coverage gate, the memory budgets and
 Qodana run on the machine that pushes, and a push is refused when one fails or when the machine has no NVIDIA GPU or no
 Docker daemon.
+
+The maintainer's own GPU machine also runs the GPU checks as a self-hosted runner for pull requests from branches of
+this repository ([docs/ci-runner.md](docs/ci-runner.md)).
 
 Before changing code, read the [architecture overview](architecture.md).
 

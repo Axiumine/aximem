@@ -20,13 +20,37 @@ from qdrant_client import AsyncQdrantClient
 from app.config import logging_config
 from app.services.memory_service import MemoryService
 from tests.gpu_preflight import require_gpu
+from tests.hardware_markers import needs_hardware
 from tests.qdrant_support import SCROLLS_PER_TEST, require_docker
 
 
+@pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
-    """The models run on the NVIDIA GPU and the data lives in Qdrant: without either this run ends, it never skips."""
-    require_gpu()
-    require_docker()
+    """The models run on the NVIDIA GPU and the data lives in Qdrant: without either this run ends, it never skips.
+
+    ``trylast`` puts it after ``-m`` has selected, so a run of the tests that hold neither (``-m "not gpu and not qdrant"``,
+    see ``tests/hardware_markers.py``) is not stopped for a GPU it does not use.
+    """
+    if any(needs_hardware(item) for item in items):
+        require_gpu()
+        require_docker()
+
+
+STAND_IN_QDRANT_SETTINGS = {
+    "AXIMEM_TEST_QDRANT_URL": "http://qdrant.stand-in.test:6333",
+    "AXIMEM_TEST_QDRANT_API_KEY": "stand-in-key-of-the-tests-of-the-gates",
+}
+
+
+@pytest.fixture(autouse=True)
+def gates_see_stand_ins_for_the_qdrant_settings(request, monkeypatch):
+    """The gates read the Qdrant settings of the machine (its git-ignored .env): a test of a gate must neither depend on them nor
+    print them in a failure. Only a test marked ``real_gate_settings`` (it stubs the reading itself) sees the real function."""
+    if request.node.get_closest_marker("real_gate_settings"):
+        return
+    from scripts.quality import testing
+
+    monkeypatch.setattr(testing, "qdrant_environment", lambda: dict(STAND_IN_QDRANT_SETTINGS))
 
 
 @pytest.fixture(autouse=True)

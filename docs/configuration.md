@@ -172,6 +172,48 @@ The library's own `process_*`, `python_gc_*` and `python_info` series are served
 
 ---
 
+## Secrets from Infisical
+
+Optional. Aximem can read its credentials from an [Infisical](https://infisical.com) instance (Cloud or self-hosted)
+with its Python SDK, as a machine identity with Universal Auth. Without the settings below it is never contacted.
+
+| Setting | Meaning |
+|---|---|
+| `INFISICAL_URL` | URL of the instance. `https://`, or `http://` on a loopback address only: the client secret travels to it |
+| `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` | Universal Auth credentials of the machine identity |
+| `INFISICAL_PROJECT_ID` | ID of the project; the identity has to be added to the project |
+| `INFISICAL_ENVIRONMENT` | Slug of the environment (`dev`), not its display name |
+| `INFISICAL_SECRET_PATH` | Folder that holds the secrets (default `/`; subfolders are not read) |
+| `INFISICAL_TIMEOUT_SECONDS` | How long to wait for the instance (default 30) |
+
+Setting any of the URL, client ID, client secret or project ID switches it on; the environment is then required too.
+
+**What is taken.** Only these names, written in Infisical as here: `QDRANT_API_KEY`, `AUTH_STATIC_TOKEN_HASHES` (the same
+JSON text as in a settings file), `FASTMCP_SERVER_AUTH_INTROSPECTION_CLIENT_SECRET`, `SERVER_SSL_KEYFILE_PASSWORD`,
+`AZURE_API_KEY`, `GOOGLE_AI_API_KEY`, `OPENAI_API_KEY`, `GATEWAY_TOKEN` and `RERANKING_API_KEY`. Anything else the folder
+holds is ignored, so Infisical cannot change an address, a mode or a limit.
+
+**Precedence.** A value in Infisical wins over the process environment and the settings files. It replaces the whole
+setting (token hashes are not merged). A name that Infisical does not hold, or holds blank, keeps its local value. A
+secret of the folder wins over one it imports.
+
+**Failure.** Configured and unusable ends the start with `Error: <cause>` and exit code 1: a missing setting, an instance
+that does not answer, refused credentials, a value the identity may not read or one that does not validate. Nothing falls
+back to the local values. No message repeats the URL, a credential or a secret.
+
+**Who reads it.** `serve`, `re-embed`, `backup`, `restore`, `export`, `import`, `qdrant-check` and the tool commands that
+run locally, once per process: a changed secret takes effect at the next start. `--help`, `auth` and the commands sent to
+a remote server do not contact it.
+
+**Private certificate authority.** The SDK trusts the bundle of `certifi`, not the system store. Set
+`REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt` (or your CA file) in the process environment; a line in a
+settings file does not reach it.
+
+A `.env` in the working directory can set `INFISICAL_URL`, as it can `QDRANT_URL`: run local commands only in
+directories whose settings file you trust.
+
+---
+
 ## Qdrant Configuration
 
 Qdrant is the only datastore. It holds the memories, their links and their vectors. Aximem needs Qdrant 1.20.0 or
@@ -605,22 +647,26 @@ one later does not make memories that were stored under the old limit unreadable
 - **Description**: Maximum characters for memory content, a first and cheap check
 - **Rationale**: Enforces single-concept atomic memories (Zettelkasten principle)
 - **Note**: The real limit is in tokens (see `MEMORY_QUERY_RESERVED_TOKENS`): about 1,200 characters of technical text.
-  For longer content, split it into several atomic memories and link them
+  For longer content, split it into several atomic memories and link them. With no local tokenizer (a remote embedder and
+  no local reranker) this character limit, and the ones of the other fields, are the only size limits
 - **Example**: `MEMORY_CONTENT_MAX_LENGTH=2000`
 
 ### `MEMORY_QUERY_RESERVED_TOKENS`
 - **Default**: `64` (0 to 508)
-- **Description**: Tokens of the 512-token window of the embedder and the reranker that are kept for the reranker's query
-  when a memory is checked for size. A memory may have 512 minus this value minus the special tokens of the reranker's pair
-  (3 for a BERT reranker): 445 tokens by default
-- **Effect**: `create_memory` and `update_memory` refuse a memory over that count (the longer of the embedding text and the
-  reranker's text, counted with the embedder's tokenizer, and the reranker's text counted again with the local reranker's own
-  tokenizer, against its own number of special tokens: 444 with `BAAI/bge-reranker-base`), naming the count and the limit.
-  Raising the value shrinks the memories that are accepted and keeps more of a long query in the reranker; it never makes the
-  reranker cut a memory
+- **Description**: Tokens of the 512-token window of the local reranker that are kept for its query when a memory is
+  checked for size. A memory may have 512 minus this value minus the special tokens of the reranker's pair (3 for a BERT
+  reranker, 4 for XLM-RoBERTa), counted with the reranker's own tokenizer: 445 tokens with the default models and this
+  default, 444 with `BAAI/bge-reranker-base`
+- **Effect**: `create_memory` and `update_memory` refuse a memory over that count, naming the model that counted (`counted
+  with the reranker's tokenizer`), the count and the limit. The embedder has a limit of its own that this value does not
+  touch: its window less the 2 special tokens of a single text (510), counted on the embedding text. The number clients are
+  told in the server instructions and the tool descriptions is the reranker's when the server holds its tokenizer, else the
+  embedder's, else none (only the character limits apply), and the start-up log line `memory size limit: ...` says which,
+  once the models have loaded. Raising the value shrinks the memories that are accepted and keeps more of a long query in the
+  reranker; it never makes the reranker cut a memory
 - **Applies to**: each model whose tokenizer the server holds (`EMBEDDING_PROVIDER=TensorRT` and `RERANKING_PROVIDER=TensorRT`;
-  the server holds no tokenizer for a remote provider); see
-  [GPU models](gpu-models.md#the-size-of-a-memory)
+  the server holds no tokenizer for a remote provider, so there is no view of it, and with reranking off there is no reranker
+  view); see [GPU models](gpu-models.md#the-size-of-a-memory), which lists the expected number for each setup
 - **Example**: `MEMORY_QUERY_RESERVED_TOKENS=64`
 
 ### `MEMORY_CONTEXT_MAX_LENGTH`

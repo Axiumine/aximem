@@ -34,6 +34,9 @@ class Ctx:
     env: dict[str, str] = field(default_factory=dict)
     # Staged deletions: nothing to lint in a removed file, but its removal can break what is left (a scoped gate must see it)
     removed: list[str] = field(default_factory=list)
+    # When the stage began (time.time()); None for a single gate run by hand. A gate that reads what an earlier gate of the
+    # same stage wrote (``coverage``) takes only what was written since, never what a run of another day left.
+    started: float | None = None
 
     @property
     def scoped(self) -> bool:
@@ -217,7 +220,12 @@ def removed_files() -> list[str]:
 def load_dotenv_values(keys: tuple[str, ...]) -> dict[str, str]:
     """Return only the requested keys, from the process env first, then the dotenv file."""
     found = {k: os.environ[k] for k in keys if os.environ.get(k)}
-    dotenv = ROOT / ".env"
+    return {**dotenv_values(ROOT / ".env", keys), **found}
+
+
+def dotenv_values(dotenv: Path, keys: tuple[str, ...]) -> dict[str, str]:
+    """Only the requested keys of one dotenv file (none when it does not exist); the first of a duplicated key wins."""
+    found: dict[str, str] = {}
     if dotenv.exists():
         for raw in dotenv.read_text(encoding="utf-8").splitlines():
             line = raw.strip()

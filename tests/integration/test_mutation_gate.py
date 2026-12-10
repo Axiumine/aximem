@@ -410,7 +410,10 @@ def test_the_gate_asks_mutmut_for_every_status_not_for_the_default_listing(monke
 
     assert testing.gate_mutation(core.Ctx(stage="manual", files=None)) == (True, "")
 
-    assert [argv[-3:] for argv in seen if "results" in argv] == [["results", "--all", "true"]]
+    listings = [argv[-3:] for argv in seen if "results" in argv]
+    assert listings
+    # the listing of the verdict, and the one that looks for suspicious mutants: both ask for every status
+    assert all(listing == ["results", "--all", "true"] for listing in listings)
 
 
 def test_a_failed_mutmut_results_fails_the_gate_instead_of_reading_as_no_survivor(monkeypatch):
@@ -526,7 +529,8 @@ def test_a_mutation_run_gets_a_data_home_of_its_own_that_holds_a_mirror_of_the_m
 
     assert _gate() == (True, "")
 
-    assert seen["env"] == {"XDG_DATA_HOME": str(seen["home"])}  # nothing else of the environment is touched
+    # nothing else of the environment is touched but the settings of the Qdrant server of the suites
+    assert seen["env"] == {"XDG_DATA_HOME": str(seen["home"]), **testing.qdrant_environment()}
     assert seen["home"].name.startswith("aximem-mutation-data-")
     assert seen["home"] != user_models.parents[1]
     large = lambda name: ("link", str(user_models / name))  # noqa: E731 - the large files stay where they are

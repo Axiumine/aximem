@@ -38,6 +38,7 @@ from app.routes.mcp.tool_adapters import create_memory_adapters
 from app.routes.mcp.tool_errors import GENERIC_FAILURE, client_error_detail
 from app.routes.mcp.tool_metadata_registry import register_memory_tools_metadata
 from app.routes.mcp.tool_registry import ToolRegistry
+from tests.token_limit_support import DEFAULT_SIZE_LIMIT
 
 SECRET_USER_ID = "7f1c2b9e-0000-4000-8000-00000000abcd"
 LEAK_MARKERS = (
@@ -119,7 +120,7 @@ def _memory_tools_server(error: Exception) -> FastMCP:
     """The mounted surface (the three meta-tools) over memory adapters whose service fails."""
     registry = ToolRegistry()
     register_memory_tools_metadata(
-        registry, create_memory_adapters(_FailingMemoryService(error), SimpleNamespace()),
+        registry, create_memory_adapters(_FailingMemoryService(error), SimpleNamespace()), DEFAULT_SIZE_LIMIT,
     )
     server = FastMCP("memory-tools-error-test")
     server.registry = registry

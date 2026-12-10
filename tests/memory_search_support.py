@@ -58,6 +58,9 @@ class RerankSpy:
     def __init__(self, real: Any):
         self._real = real
         self.calls: list[tuple[str, list[str], list[tuple[int, float]]]] = []
+        # The spy stands in for the production reranker, which holds its own tokenizer: the size check of a memory counts with it
+        self.count_tokens = real.count_tokens
+        self.pair_special_tokens = real.pair_special_tokens
 
     async def rerank(self, query: str, documents: list[str]) -> list[tuple[int, float]]:
         ranked = await self._real.rerank(query=query, documents=documents)

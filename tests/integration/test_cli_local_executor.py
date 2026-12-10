@@ -89,3 +89,14 @@ async def test_list_tools_and_tool_info_expose_registry_metadata(local_executor)
     info = await local_executor.tool_info("query_memory")
     assert info["name"] == "query_memory"
     assert any(param["name"] == "query" for param in info["parameters"])
+
+
+async def test_the_local_cli_describes_the_memory_tools_with_the_limit_the_runtime_enforces(local_executor):
+    """The CLI builds the same runtime as the server, so it tells the same number: 445 with the default models."""
+    documented = await local_executor.tool_info("create_memory")
+    updated = await local_executor.tool_info("update_memory")
+    content = next(parameter for parameter in documented["parameters"] if parameter["name"] == "content")
+
+    assert "a memory over 445 tokens, counted with the reranker's tokenizer, is refused" in documented["description"]
+    assert "a memory over 445 tokens, counted with the reranker's tokenizer, is refused" in content["description"]
+    assert "a memory over 445 tokens, counted with the reranker's tokenizer, is refused" in updated["description"]

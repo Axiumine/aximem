@@ -21,8 +21,9 @@ Aximem on a Mac, send a pull request with an MLX backend:
 * Like the NVIDIA path, it runs the real models: no stub, no test-only embedder, no skipped test
   ([testing philosophy](AGENTS.md#testing-philosophy)).
 * The pull request says which Mac (chip and memory) and which macOS version it was tested on, and shows the test run.
-  Do not add a macOS or self-hosted runner to `.github/workflows`: hosted CI runs only checks that need neither a GPU
-  nor Docker, and `tests/architecture/test_workflows.py` fails on anything else.
+  Do not add a macOS or another self-hosted runner to `.github/workflows`: hosted CI runs only checks that need neither a GPU
+  nor Docker, the one self-hosted workflow (`gpu-ci.yml`, the maintainer's GPU machine, never for a fork) is closed to additions,
+  and `tests/architecture/test_workflows.py` and `tests/architecture/test_gpu_ci_workflow.py` fail on anything else.
 
 The maintainer decides whether to merge it. No other platform is planned or considered.
 
@@ -58,7 +59,7 @@ the [contributors guide](docs/contributors.md).
 
 ## Making a change
 
-1. Fork the repository and branch from `main`.
+1. Fork the repository and branch from `dev`.
 2. Make the change, with tests: integration and end-to-end tests over unit tests, covering the critical workflows
    ([docs/contributors.md](docs/contributors.md)).
 3. Run `uv run python -m scripts.quality gate ruff`, `uv run pytest tests/architecture/` and the tests for the code you touched, for example
@@ -66,7 +67,7 @@ the [contributors guide](docs/contributors.md).
 4. Update [CHANGELOG.md](CHANGELOG.md) and [docs/changes-from-forgetful.md](docs/changes-from-forgetful.md) when the
    change is visible to a user, an MCP client or an operator (tools, REST routes, settings, schema, dependencies,
    supported platforms, quality gates), and the page in [docs/](docs/) or the skill in [skills/](skills/) that describes it.
-5. Open a pull request against `main` that says what changed and why, and links the issue. The maintainer reviews it as
+5. Open a pull request against `dev` that says what changed and why, and links the issue. The maintainer reviews it as
    described in [Code review](#code-review).
 
 The maintainer runs the slow gates (the full suites on a real Qdrant node and a three-node cluster, 100 % coverage, memory
@@ -133,7 +134,7 @@ with" lines are rejected by the `commit-msg` hook; mark AI-written commits with 
 
 ## Code review
 
-Every change from a contributor arrives as a pull request against `main`, and only the maintainer merges it. The pull
+Every change from a contributor arrives as a pull request against `dev`, and only the maintainer merges it. The pull
 request says what changed and why, and links the issue it closes.
 
 **What a reviewer checks.**
@@ -153,17 +154,17 @@ request says what changed and why, and links the issue it closes.
 
 1. the maintainer, who is not its author, has read the change and the open review comments are answered;
 2. the checks `lint (py3.14)`, `smoke-test`, `static (3.14)`, `trivy` and the two CodeQL analyses (`analyze (python)` and
-   `analyze (actions)`) are green on the last commit, and the branch is up to date with `main`;
+   `analyze (actions)`) are green on the last commit, and the branch is up to date with `dev`;
 3. the maintainer has run the slow gates of the `pre-push` hook on the result (see
    [Making a change](#making-a-change)), because CI does not run the tests.
 
 Aximem has one maintainer, so the reading in the first condition is the lead's, and no other maintainer reviews a
 contributor's pull request. The merge is a merge commit, made by the maintainer through GitHub.
 
-The repository rules for `main` enforce the second condition for everyone: deletion and force pushes are blocked, commits
-must be signed, a change reaches `main` only through a pull request, and the pull request cannot be merged before the
+The repository rules for `dev`, `staging` and `main` (the same three, one ruleset each) enforce the second condition for everyone: deletion and force pushes are blocked, commits
+must be signed, a change reaches any of them only through a pull request, and the pull request cannot be merged before the
 checks above are green on its last commit and its branch is up to date. The rules have no bypass actor: nobody can push to
-`main`, the lead and the Admin role included. They do not require an approval, because the lead is the only code owner
+them, the lead and the Admin role included. `staging` and `main` change only by the maintainer's promotion pull requests (see [AGENTS.md](AGENTS.md#branches)). They do not require an approval, because the lead is the only code owner
 and cannot approve their own pull request, so a required approval would stop every change of the maintainer's own. The
 first condition is therefore a practice of the maintainer, not a rule that GitHub enforces. The third cannot be enforced
 either, because the hosted CI has no GPU. The Admin role includes the account @vivi7, which has access but is not a
