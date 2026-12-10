@@ -329,13 +329,30 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
         action="store_true",
         help="do not build the engine: keep the memory of the fixture that is there",
     )
+    parser.add_argument(
+        "--memory-only",
+        action="store_true",
+        help="measure the GPU memory of the engine and write it into the fixture that is there",
+    )
     parser.add_argument("--out", type=Path, default=FIXTURE_DIR, help="the fixture directory")
     return parser.parse_args(argv)
+
+
+def write_memory(path: Path, kind: str, repository: str) -> int:
+    """Measure the engine of a model and write its memory into the fixture that is there."""
+    fixture = json.loads(path.read_text(encoding="utf-8"))
+    width = fixture["profile"].get("native_dims") or 0
+    fixture["gpu_memory_mib"] = measured_gpu_memory_mib(kind, repository, width)
+    path.write_text(dump(fixture), encoding="utf-8")
+    print(f"wrote {path}: {fixture['gpu_memory_mib']} MiB")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse(argv)
     path = args.out / f"{slug_of(args.repository)}.json"
+    if args.memory_only:
+        return write_memory(path, args.kind, args.repository)
     fixture = build_fixture(args.repository, args.kind, args.licence, args.survey)
     if args.no_gpu_memory:
         memory = kept_gpu_memory(path)
