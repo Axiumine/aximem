@@ -15,6 +15,17 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **The `qodana` gate takes its token from Infisical when the machine is set up for it** (owner decision 2026-12-08: Infisical for
+  the Qodana token only). A machine with the `INFISICAL_*` connection (process environment, `.env`, or the `.env` of the main
+  working tree, so a worktree needs none) asks its Infisical folder for `QODANA_TOKEN` and that answer wins; when Infisical is not
+  configured, cannot be reached, refuses the identity or holds no such secret, the token comes from the environment or `.env` as
+  before, and the failure message of a gate with no token at all says where it looked and why Infisical was not used. The token
+  reaches `qodana` through its environment only, and no message holds the token, the client secret or what the server answered. The
+  SDK trusts the certificate authorities of the machine for that one call (`REQUESTS_CA_BUNDLE`, unless the environment names one),
+  because an Infisical behind a certificate of the owner's own authority fails the handshake otherwise.
+  Nothing else of the quality gates reads Infisical. `scripts/quality/qodana_token.py`; documented under "Secrets" in
+  `docs/quality-gates.md`.
+
 - **A self-hosted GitHub Actions runner on the GPU machine, locked down, and the one workflow that uses it**
   ([docs/ci-runner.md](docs/ci-runner.md)). `.github/workflows/gpu-ci.yml` runs the `tests`, `coverage`, `memray` and `mutation`
   gates (the real TensorRT models and a Qdrant node that each job starts on loopback, which hosted runners cannot do) on pushes to `dev`, `staging` and

@@ -220,7 +220,12 @@ def removed_files() -> list[str]:
 def load_dotenv_values(keys: tuple[str, ...]) -> dict[str, str]:
     """Return only the requested keys, from the process env first, then the dotenv file."""
     found = {k: os.environ[k] for k in keys if os.environ.get(k)}
-    dotenv = ROOT / ".env"
+    return {**dotenv_values(ROOT / ".env", keys), **found}
+
+
+def dotenv_values(dotenv: Path, keys: tuple[str, ...]) -> dict[str, str]:
+    """Only the requested keys of one dotenv file (none when it does not exist); the first of a duplicated key wins."""
+    found: dict[str, str] = {}
     if dotenv.exists():
         for raw in dotenv.read_text(encoding="utf-8").splitlines():
             line = raw.strip()
