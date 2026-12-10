@@ -16,8 +16,10 @@ read by the matrix tests, which hold the GPU engine to it. ``kind`` is ``embedde
 The recorder (``scripts/record_model_fixture.py``) writes more, which the matrix tests (``tests/models``) read: ``onnx_sha256``
 (the file the reference was computed from, which the engine must be built from), ``licence`` and ``gpu_memory_mib`` (the
 numbers of the table of supported models), ``tokenizer`` (the pad token and the special tokens a text and a pair take) and, for
-an embedder, a ``query_vector`` in each ``golden`` entry (the reference of the query side, with the query prefix). They are
-optional in the format, so a fixture of the first form is still valid; ``incomplete`` lists what a model of the matrix lacks.
+an embedder, a ``query_vector`` in each ``golden`` entry (the reference of the query side, with the query prefix). A model whose
+weights are in a second file has ``onnx_data_sha256``, and a model that can be cut to narrower widths has ``matryoshka``: for each
+width (a string key) the document-side vectors of the first golden texts, cut to it. They are optional in the format, so a
+fixture of the first form is still valid; ``incomplete`` lists what a model of the matrix lacks.
 """
 import json
 from pathlib import Path
@@ -26,7 +28,8 @@ from typing import Any
 FIXTURE_DIR = Path(__file__).parent / "fixtures" / "models"
 KINDS = ("embedder", "reranker")
 TOP_KEYS = {"slug", "kind", "repository", "revision", "profile", "golden", "pairs", "expected_limit"}
-EXTRA_KEYS = {"onnx_sha256", "licence", "gpu_memory_mib", "tokenizer"}
+REQUIRED_EXTRA_KEYS = {"onnx_sha256", "licence", "gpu_memory_mib", "tokenizer"}
+EXTRA_KEYS = REQUIRED_EXTRA_KEYS | {"onnx_data_sha256", "matryoshka"}
 GOLDEN_KEYS = {"embedder": {"text", "vector"}, "reranker": {"query", "passage", "score"}}
 GOLDEN_EXTRA_KEYS = {"embedder": {"query_vector"}, "reranker": set()}
 TOKENIZER_KEYS = {"pad_token", "pad_id", "single_special_tokens", "pair_special_tokens"}
@@ -50,12 +53,16 @@ def _entry_problems(data: dict[str, Any], kind: str) -> list[str]:
     return found
 
 
+def _is_sha256(value: Any) -> bool:
+    return isinstance(value, str) and len(value) == 64 and set(value) <= set("0123456789abcdef")
+
+
 def _scalar_problems(data: dict[str, Any]) -> list[str]:
-    """What is wrong with the SHA-256, the licence and the GPU memory, which a fixture may hold."""
-    found: list[str] = []
-    sha = data.get("onnx_sha256", "0" * 64)
-    if not (isinstance(sha, str) and len(sha) == 64 and set(sha) <= set("0123456789abcdef")):
-        found.append("onnx_sha256 must be 64 lowercase hexadecimal digits")
+    """What is wrong with the SHA-256s, the licence and the GPU memory, which a fixture may hold."""
+    found: list[str] = [
+        f"{key} must be 64 lowercase hexadecimal digits"
+        for key in ("onnx_sha256", "onnx_data_sha256") if key in data and not _is_sha256(data[key])
+    ]
     licence = data.get("licence", "x")
     if not isinstance(licence, str) or not licence:
         found.append("licence must be a non-empty string")
@@ -76,17 +83,41 @@ def _extra_problems(data: dict[str, Any]) -> list[str]:
         f"golden[{index}] query_vector must be as wide as vector" for index, entry in enumerate(golden)
         if "query_vector" in entry and len(entry["query_vector"]) != len(entry["vector"])
     ]
-    return found
+    return found + _matryoshka_problems(data)
+
+
+def _matryoshka_problems(data: dict[str, Any]) -> list[str]:
+    """What is wrong with the cut vectors of a fixture: a width and a list of vectors that are that wide."""
+    cuts = data.get("matryoshka")
+    if cuts is None:
+        return []
+    if data["kind"] != "embedder" or not isinstance(cuts, dict) or not cuts:
+        return ["matryoshka must be an object with a width for each key, in an embedder"]
+    return [
+        f"matryoshka[{width!r}] must be vectors of that width, no more than the golden texts"
+        for width, rows in cuts.items() if not _cut_is_right(width, rows, len(data["golden"]))
+    ]
+
+
+def _cut_is_right(width: str, rows: Any, texts: int) -> bool:
+    """Whether ``rows`` are vectors of ``width`` (a number as text), not more of them than there are golden texts."""
+    if not (width.isdigit() and isinstance(rows, list) and rows):
+        return False
+    return {len(row) for row in rows} == {int(width)} and len(rows) <= texts
 
 
 def incomplete(data: dict[str, Any]) -> list[str]:
     """What a model of the matrix needs that the format leaves optional and the fixture does not hold."""
-    missing = [f"missing key {key!r}" for key in sorted(EXTRA_KEYS - data.keys())]
+    missing = [f"missing key {key!r}" for key in sorted(REQUIRED_EXTRA_KEYS - data.keys())]
     if data.get("kind") == "embedder":
         missing += [
             f"golden[{index}] has no query_vector"
             for index, entry in enumerate(data.get("golden", [])) if "query_vector" not in entry
         ]
+        profile = data.get("profile", {})
+        narrower = [w for w in profile.get("matryoshka_dims", []) if w < (profile.get("native_dims") or 0)]
+        if narrower and "matryoshka" not in data:
+            missing.append("missing key 'matryoshka' (the profile names narrower widths)")
     return missing
 
 

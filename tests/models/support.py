@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -71,8 +71,13 @@ def cosine(left: list[float] | np.ndarray, right: list[float] | np.ndarray) -> f
 
 
 def resolved_profile(adapter: Any, fixture: dict[str, Any]) -> Any:
-    """The profile an adapter runs with: the one it holds, else the one the code resolves for the repository."""
-    return getattr(adapter, "profile", None) or profile_for(fixture["repository"], fixture["revision"])
+    """The profile an adapter runs with: the one it holds, else the one the code resolves for the repository.
+
+    A reranker that has read the layout of its logits from the engine (``adapter.logits``) says it there.
+    """
+    profile = getattr(adapter, "profile", None) or profile_for(fixture["repository"], fixture["revision"])
+    layout = getattr(adapter, "logits", None)
+    return replace(profile, logits=layout) if isinstance(layout, str) else profile
 
 
 def profile_differences(expected: dict[str, Any], actual: Any) -> dict[str, tuple[Any, Any]]:
@@ -144,9 +149,10 @@ def _build(fixture: dict[str, Any], make: Callable[[], Any]) -> Built:
     return Built(fixture, adapter, lines, (after - before) / 1024**2)
 
 
-def build_embedder(fixture: dict[str, Any]) -> Built:
-    width = fixture["profile"]["native_dims"]
-    return _build(fixture, lambda: TensorRTEmbeddingsAdapter(model=fixture["repository"], dimensions=width))
+def build_embedder(fixture: dict[str, Any], width: int | None = None) -> Built:
+    """The embedder of a model at its native width, or at ``width``."""
+    wide = width or fixture["profile"]["native_dims"]
+    return _build(fixture, lambda: TensorRTEmbeddingsAdapter(model=fixture["repository"], dimensions=wide))
 
 
 def build_reranker(fixture: dict[str, Any]) -> Built:

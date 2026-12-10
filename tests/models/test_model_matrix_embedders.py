@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 from app.config.settings import settings
+from app.exceptions import TensorRTStartupError
 from app.repositories.embeddings.tensorrt_model import (
     PINNED_REVISIONS,
     fetch_model,
@@ -55,12 +56,25 @@ def test_the_engine_builds_and_logs_one_ready_line_that_says_what_was_built(buil
     assert (built.adapter.startup.workers, built.adapter.startup.tf32) == (1, False)
 
 
+def test_an_embedder_that_holds_a_profile_logs_it_once_with_what_the_fixture_says(built):
+    profile = built.fixture["profile"]
+    lines = [line for line in built.log if line.startswith("embedder profile of ")]
+
+    assert len(lines) == (1 if hasattr(built.adapter, "profile") else 0)
+    for line in lines:
+        assert line.startswith(f"embedder profile of {built.fixture['repository']}: pooling {profile['pooling']}, ")
+        assert f"query prefix {profile['query_prefix']!r}, document prefix {profile['document_prefix']!r}, " in line
+        assert f"window {profile['window']} tokens, native width {profile['native_dims']}, " in line
+        assert line.endswith(f"; vectors of {profile['native_dims']}")
+
+
 def test_the_engine_is_built_from_the_file_the_reference_was_computed_from(built):
     fixture = built.fixture
 
     files = fetch_model(fixture["repository"], settings.EMBEDDING_MODEL_DIR, "EMBEDDING_MODEL")
 
     assert files.onnx_sha256 == fixture["onnx_sha256"]
+    assert getattr(files, "onnx_data_sha256", None) == fixture.get("onnx_data_sha256")
     assert fixture["revision"] == PINNED_REVISIONS.get(fixture["repository"], "main")
 
 
@@ -117,6 +131,30 @@ async def test_the_prefixes_are_applied_when_the_model_has_them_and_only_then(bu
         assert sum(reference_differs) >= len(golden) - 1  # the prefix moves every text, a long one perhaps not enough
     else:
         assert not any(reference_differs)
+
+
+async def test_each_width_the_model_can_be_cut_to_gives_the_cpu_reference_and_no_other_is_accepted(built):
+    fixture = built.fixture
+    profile = fixture["profile"]
+    cuts = fixture.get("matryoshka", {})
+    texts = [entry["text"] for entry in fixture["golden"]]
+    wrong = {}
+    for width, rows in cuts.items():
+        narrow = support.build_embedder(fixture, int(width))
+        try:
+            vectors = await narrow.adapter.generate_embeddings(texts[:len(rows)])
+        finally:
+            narrow.close()
+        wrong |= {
+            (width, text[:30]): support.cosine(vector, row) for text, vector, row in zip(texts, vectors, rows, strict=False)
+            if support.cosine(vector, row) < support.COSINE_MIN
+        }
+
+    narrower = sorted((w for w in profile["matryoshka_dims"] if w < profile["native_dims"]), reverse=True)
+    assert sorted(map(int, cuts), reverse=True) == narrower
+    assert wrong == {}
+    with pytest.raises(TensorRTStartupError, match="EMBEDDING_DIMENSIONS"):  # one below the width is no width of the model
+        support.build_embedder(fixture, profile["native_dims"] - 1)
 
 
 async def test_each_query_ranks_its_own_passage_first(built):

@@ -7,6 +7,8 @@
         BAAI/bge-small-en-v1.5 --kind embedder
     uv run python -m scripts.record_model_fixture \\
         Xenova/ms-marco-MiniLM-L-12-v2 --kind reranker --no-gpu-memory
+    uv run python -m scripts.record_model_fixture Xenova/e5-small-v2 --kind embedder \\
+        --survey /path/to/model-survey.json
 
 The model is fetched into the model directory of the settings if it is not there (the same files,
 at the same pinned revision, that the engine is built from), run on the CPU in fp32 by ONNX
@@ -19,9 +21,13 @@ largest batch (so it needs the GPU: run it under the lock of the gates, as above
 matrix by adding its entry to ``SUPPORTED_MODELS`` (a model of the default profile needs none)
 and recording its fixture.
 
-Check what the recorder wrote before committing it: it records the profile that the code
-resolves, so a wrong prefix or a wrong pooling in the table of supported models is recorded as
-it is; the retrieval pairs of the matrix are what catches that.
+The profile is the one that the code resolves, unless ``--survey`` names the survey of the models
+(``drafts/model-survey.json``): then the pooling, the normalisation, the prefixes, the window and
+the width are those that the survey read from the model's own files and card, and the revision is
+the survey's, so the reference does not depend on the table of supported models. The recorder says
+where the table differs, and the matrix tests then fail on the difference until it is fixed.
+Without the survey, check what was written: a wrong prefix or pooling in the table is recorded as
+it is, and only the retrieval pairs of the matrix catch it.
 """
 
 from __future__ import annotations
@@ -56,6 +62,10 @@ DECIMALS = 8
 QUERY_RESERVE = 64
 LISTS_ON_ONE_LINE = ("golden", "pairs")
 MIB = 1024**2
+# The golden texts that a Matryoshka model is also cut to each of its widths on (the document side)
+MATRYOSHKA_TEXTS = 4
+# No window is read above this (MODEL_WINDOW_CAP, whose default keeps today's GPU memory)
+WINDOW_CAP = 512
 
 
 def slug_of(repository: str) -> str:
@@ -85,8 +95,9 @@ def profile_record(profile: Any, graph: list[str], external_data: bool) -> dict[
     return {**record, "input_names": graph, "external_data": external_data}
 
 
-def embedder_entries(files: Any, profile: Any) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
-    """The golden vectors (the document side and the query side of each text) and the pairs."""
+def embedder_entries(files: Any, profile: Any) -> dict[str, Any]:
+    """The golden vectors (the document side and the query side of each text), the pairs and,
+    for a model that can be cut, the vectors of the first texts at each narrower width."""
     reference = EmbedderReference(files.onnx, files.tokenizer, profile)
     golden = [
         {
@@ -96,10 +107,20 @@ def embedder_entries(files: Any, profile: Any) -> tuple[list[dict[str, Any]], li
         }
         for text in [*GOLDEN_TEXTS, LONG_TEXT]
     ]
-    return golden, [{"query": query, "passage": passage} for query, passage in RETRIEVAL_PAIRS]
+    native = len(golden[0]["vector"])
+    widths = sorted((w for w in profile.matryoshka_dims if w < native), reverse=True)
+    cuts = {
+        str(width): [
+            rounded(reference.vector(text, profile.document_prefix, width))
+            for text in GOLDEN_TEXTS[:MATRYOSHKA_TEXTS]
+        ]
+        for width in widths
+    }
+    pairs = [{"query": query, "passage": passage} for query, passage in RETRIEVAL_PAIRS]
+    return {"golden": golden, "pairs": pairs, **({"matryoshka": cuts} if cuts else {})}
 
 
-def reranker_entries(files: Any, profile: Any) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+def reranker_entries(files: Any, profile: Any) -> dict[str, Any]:
     """The golden scores: a relevant and an irrelevant passage for each query, and one passage
     far beyond the window."""
     reference = RerankerReference(files.onnx, files.tokenizer, profile)
@@ -117,7 +138,7 @@ def reranker_entries(files: Any, profile: Any) -> tuple[list[dict[str, Any]], li
         {"query": query, "relevant": relevant, "irrelevant": irrelevant}
         for query, relevant, irrelevant in RELEVANCE_PAIRS
     ]
-    return golden, pairs
+    return {"golden": golden, "pairs": pairs}
 
 
 def expected_limit(kind: str, profile: Any, facts: dict[str, Any], tokenizer: Path) -> int:
@@ -169,7 +190,69 @@ def measured_gpu_memory_mib(kind: str, repository: str, width: int) -> int:
     return math.ceil((after - before) / MIB)
 
 
-def build_fixture(repository: str, kind: str, licence: str | None) -> dict[str, Any]:
+def survey_record(path: Path, repository: str) -> dict[str, Any]:
+    """The record of the survey for the model that ``repository`` names (the id of the ONNX
+    files, which is the id EMBEDDING_MODEL or RERANKING_MODEL takes)."""
+    records = json.loads(path.read_text(encoding="utf-8"))
+    found = [r for r in records if r["onnx_repo"] == repository] or [
+        r for r in records if r["repo"] == repository
+    ]
+    if not found:
+        raise SystemExit(f"{repository} is not in the survey {path}")
+    record: dict[str, Any] = found[0]
+    return record
+
+
+def surveyed_profile(table: Any, record: dict[str, Any], kind: str) -> Any:
+    """The profile of the table with what the survey read from the model's files: the pooling,
+    the normalisation, the prefixes, the window (as far as the cap reads) and the width."""
+    fields: dict[str, Any] = {}
+    if isinstance(record.get("window"), int):
+        fields["window"] = min(record["window"], WINDOW_CAP)
+    if kind == "embedder":
+        prompts = record["prompts"]
+        fields |= {
+            "pooling": record["pooling"],
+            "normalize": record["normalize"],
+            "query_prefix": prompts["query"],
+            "document_prefix": prompts["document"],
+            "native_dims": record["native_dims"],
+        }
+    else:
+        fields["logits"] = record["logits"]
+    return dataclasses.replace(table, **fields)
+
+
+def profile_notes(table: Any, surveyed: Any) -> list[str]:
+    """Where the profile of the table is not the one the survey read."""
+    ours, theirs = dataclasses.asdict(table), dataclasses.asdict(surveyed)
+    return [
+        f"{name}: the table says {ours[name]!r}, the survey says {theirs[name]!r}"
+        for name in ours
+        if name not in ("repository", "revision") and ours[name] != theirs[name]
+    ]
+
+
+def read_survey(
+    survey: Path | None, repository: str, kind: str, profile: Any,
+) -> tuple[Any, str | None, str | None]:
+    """The profile, the revision and the licence that the survey gives the model, each None
+    (the profile as it was) when there is no survey. The notes of where the table differs go to
+    standard error."""
+    if survey is None:
+        return profile, None, None
+    from app.repositories.embeddings.supported_models import profile_for
+
+    record = survey_record(survey, repository)
+    surveyed = surveyed_profile(profile, record, kind)
+    for note in profile_notes(profile_for(repository, record["sha"]), surveyed):
+        sys.stderr.write(f"note: {note}\n")
+    return surveyed, record["sha"], record["licence"].split()[0]
+
+
+def build_fixture(
+    repository: str, kind: str, licence: str | None, survey: Path | None = None,
+) -> dict[str, Any]:
     """The fixture of ``repository`` (an embedder or a reranker): the answers of the CPU
     reference and the facts around them, without the GPU memory."""
     from app.config.settings import settings
@@ -180,38 +263,43 @@ def build_fixture(repository: str, kind: str, licence: str | None) -> dict[str, 
     setting = "EMBEDDING_MODEL" if embedder else "RERANKING_MODEL"
     directory = settings.EMBEDDING_MODEL_DIR if embedder else settings.RERANKING_MODEL_DIR
     revision = PINNED_REVISIONS.get(repository, "main")
-    files = fetch_model(repository, directory, setting)
-    profile = profile_for(repository, revision)
-    golden, pairs = (embedder_entries if embedder else reranker_entries)(files, profile)
+    table = profile_for(repository, revision)
+    profile, sha, declared = read_survey(survey, repository, kind, table)
+    files: Any = fetch_model(repository, directory, setting)
+    data_sha = getattr(files, "onnx_data_sha256", None)  # set when the weights are a second file
+    entries = (embedder_entries if embedder else reranker_entries)(files, profile)
     facts = tokenizer_facts(files.tokenizer)
-    external = (files.directory / "onnx" / "model.onnx_data").is_file()
-    record = profile_record(profile, graph_inputs(files.onnx), external)
+    described = profile_record(profile, graph_inputs(files.onnx), data_sha is not None)
     if embedder:
-        record["native_dims"] = len(golden[0]["vector"])
+        described["native_dims"] = len(entries["golden"][0]["vector"])
     return {
         "slug": slug_of(repository),
         "kind": kind,
         "repository": repository,
-        "revision": revision,
+        "revision": sha or revision,
         "onnx_sha256": files.onnx_sha256,
-        "licence": licence or licence_of(repository),
-        "profile": record,
+        **({"onnx_data_sha256": data_sha} if data_sha else {}),
+        "licence": licence or declared or licence_of(repository),
+        "profile": described,
         "tokenizer": facts,
-        "golden": golden,
-        "pairs": pairs,
+        **entries,
         "expected_limit": expected_limit(kind, profile, facts, files.tokenizer),
     }
 
 
 def dump(fixture: dict[str, Any]) -> str:
-    """The fixture as JSON, with one line for each entry of a list of texts and vectors (a
-    vector on lines of its own would take thousands of them)."""
+    """The fixture as JSON, with one line for each entry of a list of texts and vectors, and for
+    each width of the cut vectors (a vector on lines of its own would take thousands of them)."""
     lines = ["{"]
     for index, (key, value) in enumerate(fixture.items()):
         comma = "," if index < len(fixture) - 1 else ""
         if key in LISTS_ON_ONE_LINE:
             body = ",\n".join(f"    {json.dumps(entry)}" for entry in value)
             lines.append(f"  {json.dumps(key)}: [\n{body}\n  ]{comma}")
+        elif key == "matryoshka":
+            cuts = [f"    {json.dumps(width)}: {json.dumps(rows)}" for width, rows in value.items()]
+            body = ",\n".join(cuts)
+            lines.append(f"  {json.dumps(key)}: {{\n{body}\n  }}{comma}")
         else:
             lines.append(f"  {json.dumps(key)}: {json.dumps(value)}{comma}")
     return "\n".join([*lines, "}"]) + "\n"
@@ -232,7 +320,10 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     )
     parser.add_argument("repository", help="the repository id, as EMBEDDING_MODEL names it")
     parser.add_argument("--kind", choices=("embedder", "reranker"), required=True)
-    parser.add_argument("--licence", help="the licence (default: the one of the Hugging Face card)")
+    parser.add_argument("--licence", help="the licence (default: the survey's, else the HF card)")
+    parser.add_argument(
+        "--survey", type=Path, help="the survey of the models (model-survey.json): its profile",
+    )
     parser.add_argument(
         "--no-gpu-memory",
         action="store_true",
@@ -245,7 +336,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse(argv)
     path = args.out / f"{slug_of(args.repository)}.json"
-    fixture = build_fixture(args.repository, args.kind, args.licence)
+    fixture = build_fixture(args.repository, args.kind, args.licence, args.survey)
     if args.no_gpu_memory:
         memory = kept_gpu_memory(path)
     else:

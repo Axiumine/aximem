@@ -58,6 +58,7 @@ def test_the_engine_is_built_from_the_file_the_reference_was_computed_from(built
     files = fetch_model(fixture["repository"], settings.RERANKING_MODEL_DIR, "RERANKING_MODEL")
 
     assert files.onnx_sha256 == fixture["onnx_sha256"]
+    assert getattr(files, "onnx_data_sha256", None) == fixture.get("onnx_data_sha256")
     assert fixture["revision"] == PINNED_REVISIONS.get(fixture["repository"], "main")
 
 

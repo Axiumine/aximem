@@ -20,7 +20,7 @@ from app.config.settings import Settings
 from app.repositories.embeddings.supported_models import SUPPORTED_MODELS, profile_for
 from app.repositories.embeddings.tensorrt_model import PINNED_REVISIONS
 from scripts import gen_model_table, record_model_fixture
-from scripts.model_reference import pick_score, pool
+from scripts.model_reference import cut, pick_score, pool
 from tests import model_fixtures
 from tests.models import support
 
@@ -295,3 +295,98 @@ def test_a_word_that_is_one_token_is_found_in_the_tokenizer_and_a_memory_of_an_e
 
 def test_the_recorder_keeps_the_room_for_a_query_that_the_server_keeps_by_default():
     assert Settings.model_fields["MEMORY_QUERY_RESERVED_TOKENS"].default == record_model_fixture.QUERY_RESERVE
+
+
+# ---- the survey, the cut vectors and the second file of a model ---------------------------------------------------------------
+
+SURVEY = [
+    {
+        "repo": "intfloat/e5-small-v2", "onnx_repo": "Xenova/e5-small-v2", "sha": "a" * 40, "kind": "embedder",
+        "pooling": "mean", "normalize": True, "prompts": {"query": "query: ", "document": "passage: "}, "window": 512,
+        "native_dims": 384, "logits": "n/a", "licence": "mit", "supported": True,
+    },
+    {
+        "repo": "nomic-ai/nomic-embed-text-v1.5", "onnx_repo": "nomic-ai/nomic-embed-text-v1.5", "sha": "b" * 40,
+        "kind": "embedder", "pooling": "mean", "normalize": False, "window": 2048, "native_dims": 768, "logits": "n/a",
+        "prompts": {"query": "search_query: ", "document": "search_document: "}, "licence": "apache-2.0", "supported": True,
+    },
+    {
+        "repo": "BAAI/bge-reranker-v2-m3", "onnx_repo": "onnx-community/bge-reranker-v2-m3-ONNX", "sha": "c" * 40,
+        "kind": "reranker", "window": 8192, "logits": "single", "prompts": "n/a",
+        "licence": "apache-2.0 (inherited; the mirror declares none)", "supported": True,
+    },
+]
+
+
+def test_the_survey_is_searched_by_the_repository_that_holds_the_onnx_files_and_then_by_the_model_id(tmp_path):
+    path = tmp_path / "survey.json"
+    path.write_text(json.dumps(SURVEY), encoding="utf-8")
+
+    assert record_model_fixture.survey_record(path, "Xenova/e5-small-v2")["repo"] == "intfloat/e5-small-v2"
+    assert record_model_fixture.survey_record(path, "BAAI/bge-reranker-v2-m3")["sha"] == "c" * 40
+    with pytest.raises(SystemExit, match="x/unknown is not in the survey"):
+        record_model_fixture.survey_record(path, "x/unknown")
+
+
+def test_the_profile_of_the_survey_is_the_table_with_what_the_model_files_say_and_the_differences_are_named():
+    table = profile_for("Xenova/e5-small-v2")
+
+    embedder = record_model_fixture.surveyed_profile(table, SURVEY[0], "embedder")
+    reranker = record_model_fixture.surveyed_profile(profile_for("x/rank"), SURVEY[2], "reranker")
+
+    assert (embedder.pooling, embedder.normalize, embedder.query_prefix, embedder.document_prefix) == (
+        "mean", True, "query: ", "passage: ",
+    )
+    assert (embedder.window, embedder.native_dims, reranker.window, reranker.logits) == (512, 384, 512, "single")
+    assert record_model_fixture.profile_notes(table, embedder) == [
+        f"pooling: the table says {table.pooling!r}, the survey says 'mean'",
+        f"query_prefix: the table says {table.query_prefix!r}, the survey says 'query: '",
+        f"document_prefix: the table says {table.document_prefix!r}, the survey says 'passage: '",
+        f"native_dims: the table says {table.native_dims!r}, the survey says 384",
+    ]
+    assert record_model_fixture.profile_notes(embedder, embedder) == []
+
+
+def test_a_vector_is_cut_to_its_first_components_after_the_layer_norm_when_the_card_asks_for_it():
+    pooled = np.array([3.0, 4.0, 12.0, 84.0])
+
+    plain = cut(pooled, 2, layer_norm_first=False)
+    normed = cut(pooled, 2, layer_norm_first=True)
+    centred = pooled - pooled.mean()
+    expected = (centred / np.sqrt(centred.var() + 1e-5))[:2]
+
+    assert plain.tolist() == pytest.approx([0.6, 0.8])
+    assert normed.tolist() == pytest.approx((expected / np.linalg.norm(expected)).tolist())
+    assert np.linalg.norm(normed) == pytest.approx(1.0)
+
+
+def cut_fixture(**changes):
+    fixture = {
+        "slug": "a--b", "kind": "embedder", "repository": "a/b", "revision": "r",
+        "profile": {"matryoshka_dims": [4, 2], "native_dims": 4},
+        "golden": [{"text": "x", "vector": [1, 0, 0, 0], "query_vector": [1, 0, 0, 0]}] * 2,
+        "pairs": [{"query": "q", "passage": "p"}], "expected_limit": 510,
+        "onnx_sha256": "0" * 64, "licence": "mit", "gpu_memory_mib": 1,
+        "tokenizer": {"pad_token": "[PAD]", "pad_id": 0, "single_special_tokens": 2, "pair_special_tokens": 3},
+    }
+    return fixture | changes
+
+
+def test_the_cut_vectors_and_the_second_file_of_a_fixture_follow_the_format_and_a_model_that_can_be_cut_needs_them():
+    good = cut_fixture(matryoshka={"2": [[1, 0], [0, 1]]}, onnx_data_sha256="f" * 64)
+
+    assert model_fixtures.problems(good) == []
+    assert model_fixtures.incomplete(good) == []
+    assert model_fixtures.incomplete(cut_fixture()) == ["missing key 'matryoshka' (the profile names narrower widths)"]
+    assert model_fixtures.problems(cut_fixture(onnx_data_sha256="xyz")) == ["onnx_data_sha256 must be 64 lowercase hexadecimal digits"]
+    for bad in ({"2": [[1, 0, 0]]}, {"two": [[1, 0]]}, {"2": [[1, 0]] * 3}, {"2": []}, {}, []):
+        [problem] = model_fixtures.problems(cut_fixture(matryoshka=bad))
+        assert problem.startswith("matryoshka")
+
+
+def test_the_cut_vectors_are_written_one_line_for_each_width():
+    written = record_model_fixture.dump({"profile": {}, "matryoshka": {"256": [[0.1], [0.2]], "128": [[0.3]]}, "limit": 1})
+
+    assert written.splitlines() == [
+        "{", '  "profile": {},', '  "matryoshka": {', '    "256": [[0.1], [0.2]],', '    "128": [[0.3]]', "  },", '  "limit": 1', "}",
+    ]

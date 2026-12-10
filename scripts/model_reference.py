@@ -89,6 +89,18 @@ def pool(hidden: np.ndarray, mask_row: list[int], pooling: str, normalize: bool)
     return vector
 
 
+def cut(pooled: np.ndarray, width: int, layer_norm_first: bool) -> np.ndarray:
+    """The first ``width`` components of a pooled vector, scaled to length 1: a Matryoshka model
+    is cut like this, after the layer norm without weights (torch's ``layer_norm``, 1e-5) when
+    its card asks for one (nomic-embed-text-v1.5)."""
+    if layer_norm_first:
+        centred = pooled - pooled.mean()
+        pooled = centred / np.sqrt(centred.var() + 1e-5)
+    head: np.ndarray = pooled[:width]
+    unit: np.ndarray = head / np.linalg.norm(head)
+    return unit
+
+
 def pick_score(logits: np.ndarray, layout: str) -> float:
     """The relevance score in the logits of a pair: the only one (``single``), or the second of
     (not relevant, relevant) (``pair``)."""
@@ -105,10 +117,16 @@ class EmbedderReference:
         self.model = OnnxModel(onnx_path)
         self.tokenizer = read_tokenizer(tokenizer_path, profile.window)
 
-    def vector(self, text: str, prefix: str) -> list[float]:
+    def vector(self, text: str, prefix: str, width: int | None = None) -> list[float]:
+        """The vector of ``prefix + text``, cut to ``width`` when that is below the native one."""
         encoding = self.tokenizer.encode(prefix + text)
         hidden = self.model.run(encoding).astype(np.float64)  # tokens by width
-        pooled = pool(hidden, encoding.attention_mask, self.profile.pooling, self.profile.normalize)
+        profile = self.profile
+        if width is not None and width < hidden.shape[1]:
+            pooled = pool(hidden, encoding.attention_mask, profile.pooling, normalize=False)
+            first = getattr(profile, "truncation_layer_norm", False)
+            return [float(value) for value in cut(pooled, width, first)]
+        pooled = pool(hidden, encoding.attention_mask, profile.pooling, profile.normalize)
         return [float(value) for value in pooled]
 
 
