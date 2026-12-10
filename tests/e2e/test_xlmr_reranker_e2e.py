@@ -75,7 +75,7 @@ async def test_a_memory_at_the_limit_is_found_and_a_long_query_reports_what_the_
 
 
 async def test_a_client_is_told_the_limit_of_this_reranker_and_not_the_default_one(mcp_client):
-    told = mcp_client.initialize_result.instructions
+    told = mcp_client.instructions
     documented = (await mcp_client.call_tool("how_to_use_aximem_tool", {"tool_name": "create_memory"})).data["description"]
 
     assert f"at most {LIMIT} tokens, counted with the reranker's tokenizer" in told

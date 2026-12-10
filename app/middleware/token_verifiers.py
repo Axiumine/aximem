@@ -59,14 +59,16 @@ class AudienceIntrospectionVerifier(IntrospectionTokenVerifier):
 
     def __init__(self, *, audience: str | None = None, **options: Any):
         super().__init__(**options)
-        self.audience = audience
+        # Not ``audience``: FastMCP 4 keeps an attribute of that name on the verifier, typed for several audiences, and
+        # this check is its own (an introspection answer whose ``aud`` does not name this server is refused)
+        self.required_audience = audience
 
     async def verify_token(self, token: str) -> AccessToken | None:
         """The access token of an active token meant for this server, or None for any other token."""
         access_token = await super().verify_token(token)
-        if access_token is None or not self.audience:
+        if access_token is None or not self.required_audience:
             return access_token
-        if not audience_matches(access_token.claims.get("aud"), self.audience):
+        if not audience_matches(access_token.claims.get("aud"), self.required_audience):
             # The client id is logged, never the token.
             # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure - client id only
             logger.info("Bearer token rejected for client %s: its audience is not this server", access_token.client_id)

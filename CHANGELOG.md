@@ -211,6 +211,11 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Changed
 
+- **`fastmcp` 4.2.7 (was 3.4.10), Dependabot pull request #4** (`pyproject.toml` and `uv.lock`). FastMCP 4 keeps an attribute named
+  `audience` on its introspection token verifier, typed for one audience or several, so the verifier of Aximem
+  (`AudienceIntrospectionVerifier`) keeps its own check in `required_audience` and no longer overwrites it; nothing a client or an
+  operator sees changes. Tests read `Tool.input_schema` and `Client.instructions`, the names that FastMCP 4 asks for (`inputSchema` is deprecated, and `initialize_result` is empty on a modern connection).
+
 - **The `mutation` gate checks a mutant that mutmut keeps booking "suspicious" with pytest itself.** A mutant that breaks the
   import of a module that the tests import (a validator of a request model, a function that a test module calls while it is
   collected) ends the pytest run of mutmut with exit code 4, which mutmut cannot tell from a wrong command line: it raises, the
