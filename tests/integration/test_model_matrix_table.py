@@ -16,6 +16,7 @@ from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
 from tokenizers.pre_tokenizers import Whitespace
 
+from app.config.settings import Settings
 from app.repositories.embeddings.supported_models import SUPPORTED_MODELS, profile_for
 from app.repositories.embeddings.tensorrt_model import PINNED_REVISIONS
 from scripts import gen_model_table, record_model_fixture
@@ -241,3 +242,56 @@ def test_the_score_of_a_pair_is_the_one_logit_or_the_positive_one_of_two():
     assert pick_score(np.array([[2.5]]), "single") == 2.5
     assert pick_score(np.array([[-1.0, 3.5]]), "pair") == 3.5
     assert pick_score(np.array([[7.0, 1.0]]), "single") == 7.0  # the layout is the profile's, not guessed from the shape
+
+
+# ---- what the matrix tests are built from ----------------------------------------------------------------------------------
+
+
+def test_a_profile_differs_from_the_fixture_by_the_fields_that_are_not_equal_and_a_width_it_does_not_know_yet_is_no_difference():
+    resolved = profile_for("a/b")
+    expected = {
+        "pooling": "cls", "input_names": ["input_ids", "attention_mask", "token_type_ids"], "native_dims": 384,
+        "window": 512, "query_prefix": "",
+    }
+
+    assert support.profile_differences(expected, resolved) == {}
+    assert support.profile_differences(expected | {"pooling": "mean", "query_prefix": "query: "}, resolved) == {
+        "pooling": ("mean", "cls"), "query_prefix": ("query: ", ""),
+    }
+    assert support.profile_differences({"input_names": ["input_ids", "attention_mask"]}, resolved) == {
+        "input_names": (["input_ids", "attention_mask"], ["input_ids", "attention_mask", "token_type_ids"]),
+    }
+
+
+@pytest.mark.parametrize(("measured", "recorded", "within"), [
+    (370.0, 370, True), (444.0, 370, True), (444.1, 370, False), (296.0, 370, True), (295.9, 370, False),
+    (1843.2, 1536, True), (1843.3, 1536, False), (1228.8, 1536, True), (1228.7, 1536, False),
+    (132.0, 100, True), (132.1, 100, False), (68.0, 100, True), (67.9, 100, False),
+])
+def test_the_gpu_memory_of_an_engine_may_differ_from_the_table_by_a_fifth_or_by_32_mebibytes_whichever_is_more(
+    measured, recorded, within,
+):
+    assert support.within_gpu_memory(measured, recorded) is within
+
+
+def test_a_word_that_is_one_token_is_found_in_the_tokenizer_and_a_memory_of_an_exact_size_is_made_with_it():
+    class Counter:
+        def count_tokens(self, texts):  # 'a' is one token, any other word two
+            return [sum(1 if word == "a" else 2 for word in text.split()) for text in texts]
+
+    class WholeWords:
+        def count_tokens(self, texts):
+            return [len(text.split()) for text in texts]
+
+    def reads(memory):
+        return memory.content
+
+    assert support.one_token_word(Counter()) == "a"
+    memory = support.memory_of_size(WholeWords(), 40, reads)
+    assert (memory.content.split()[0], len(memory.content.split())) == ("a", 40)
+    with pytest.raises(AssertionError, match="none of the common words"):
+        support.one_token_word(type("Never", (), {"count_tokens": lambda self, texts: [3 for _ in texts]})())
+
+
+def test_the_recorder_keeps_the_room_for_a_query_that_the_server_keeps_by_default():
+    assert Settings.model_fields["MEMORY_QUERY_RESERVED_TOKENS"].default == record_model_fixture.QUERY_RESERVE
