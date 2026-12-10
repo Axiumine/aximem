@@ -5,9 +5,11 @@
 
 Infisical is used for this one secret and for nothing else of the quality gates. A machine that has the connection of an
 Infisical machine identity (the ``INFISICAL_*`` settings that the server reads too) asks the folder for ``QODANA_TOKEN`` and
-that answer wins; when Infisical is not configured, cannot be reached, refuses the identity or holds no such secret, the token
-comes from the process environment, then from the git-ignored ``.env`` as before. A worktree has no ``.env`` of its own, so the
-connection is also looked up in the ``.env`` of the main working tree, and no token has to be copied into a worktree.
+that answer wins. With no ``INFISICAL_*`` setting at all, or when the folder answers and holds no such secret, the token comes
+from the process environment, then from the git-ignored ``.env`` as before. A connection that is set but cannot be used (only
+part of it, an unreachable server, a refused identity) fails the gate with the cause: it never falls back without saying so.
+A worktree has no ``.env`` of its own, so the connection is also looked up in the ``.env`` of the main working tree, and no
+token has to be copied into a worktree.
 
 No message of this module holds the token, the client secret or what Infisical answered: the adapter that asks (the one
 ``app.repositories.infisical_secrets`` module of the server) words its failures from the kind of the failure alone.
@@ -36,11 +38,16 @@ SOURCE_DOTENV = "the environment or .env"
 
 @dataclass(frozen=True)
 class QodanaToken:
-    """The token (``None`` when there is none), where it came from, and why Infisical was not used (never secret)."""
+    """The token (``None`` when there is none), where it came from, and why the gate cannot go on (never secret).
+
+    ``failure`` is set when Infisical is configured and cannot be used; ``notes`` hold what is worth saying when there is no
+    token at all (the folder answered and holds none).
+    """
 
     value: str | None
     source: str
     notes: tuple[str, ...]
+    failure: str = ""
 
 
 def main_tree_dotenv() -> Path | None:
@@ -102,7 +109,11 @@ def system_certificate_authorities() -> Iterator[None]:
 
 
 def qodana_token() -> QodanaToken:
-    """The token of the gate, Infisical first and the environment or ``.env`` after it, with the reasons for any step down."""
+    """The token of the gate: Infisical when it is configured, else the environment or ``.env``.
+
+    A connection that is set but cannot be used is a failure with its cause, and the environment is not asked then: a
+    refused identity must be seen and mended, not hidden by an old token that happens to be in the ``.env``.
+    """
     from app.exceptions import SecretsUnavailableError
 
     settings = connection_settings()
@@ -110,22 +121,25 @@ def qodana_token() -> QodanaToken:
     if any(name in settings for name in CONNECTION_SETTINGS):
         missing = [name for name in CONNECTION_SETTINGS if name not in settings]
         if missing:
-            notes.append(f"Infisical is only partly configured (set {', '.join(missing)} as well), so it is not asked")
-        else:
-            try:
-                value = _from_infisical(settings)
-            except SecretsUnavailableError as error:
-                notes.append(f"Infisical was not used: {error}")
-            else:
-                if value:
-                    return QodanaToken(value, SOURCE_INFISICAL, ())
-                notes.append(f"Infisical holds no {TOKEN_NAME} in that folder")
+            return QodanaToken(None, "", (), f"Infisical is only partly configured: set {', '.join(missing)} as well (or none of them)")
+        try:
+            value = _from_infisical(settings)
+        except SecretsUnavailableError as error:
+            return QodanaToken(None, "", (), f"{error}")
+        if value:
+            return QodanaToken(value, SOURCE_INFISICAL, ())
+        notes.append(f"Infisical holds no {TOKEN_NAME} in that folder")
     local = core.load_dotenv_values((TOKEN_NAME,)).get(TOKEN_NAME)
     return QodanaToken(local, SOURCE_DOTENV if local else "", tuple(notes))
 
 
 def missing_message(token: QodanaToken) -> str:
-    """What to tell the person when the gate has no token: where it looked and what to do."""
+    """What to tell the person when the gate has no token: why Infisical failed, or where to put the token."""
+    if token.failure:
+        return (
+            f"{token.failure}\n(the {TOKEN_NAME} of the environment or .env is not used while Infisical is configured: "
+            "mend the connection or unset the INFISICAL_* settings)"
+        )
     first = (
         f"{TOKEN_NAME} is not set: put it in the Infisical folder named by the INFISICAL_* settings, "
         "or in the environment, or in the git-ignored .env"

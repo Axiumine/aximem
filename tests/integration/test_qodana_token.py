@@ -56,20 +56,20 @@ def test_without_the_connection_the_environment_and_then_the_dotenv_file_give_th
     assert qodana_token.qodana_token().value == "token-of-the-environment"
 
 
-def test_a_connection_that_is_only_partly_there_is_not_used_and_the_gap_is_named(tmp_path, monkeypatch):
+def test_a_connection_that_is_only_partly_there_fails_the_gate_and_names_the_gap_without_using_the_environment(tmp_path, monkeypatch):
     (tmp_path / ".env").write_text("QODANA_TOKEN=token-of-the-file\n", encoding="utf-8")
     monkeypatch.setenv("INFISICAL_URL", "https://infisical.example")
 
     token = qodana_token.qodana_token()
 
-    assert token.value == "token-of-the-file"
-    assert len(token.notes) == 1
-    assert "only partly configured" in token.notes[0]
-    assert "INFISICAL_CLIENT_ID" in token.notes[0]
-    assert "INFISICAL_URL" not in token.notes[0].split("set ")[1]  # the setting that is there is not asked for
+    assert token.value is None
+    assert "only partly configured" in token.failure
+    assert "INFISICAL_CLIENT_ID" in token.failure
+    assert "INFISICAL_URL" not in token.failure.split("set ")[1]  # the setting that is there is not asked for
+    assert "token-of-the-file" not in qodana_token.missing_message(token)
 
 
-def test_an_infisical_that_refuses_the_identity_falls_back_and_says_why_without_what_it_answered(monkeypatch):
+def test_an_infisical_that_refuses_the_identity_fails_the_gate_with_the_cause_and_never_falls_back(monkeypatch):
     monkeypatch.setenv("QODANA_TOKEN", "token-of-the-environment")
     with FakeInfisical() as fake:
         fake.status = 403
@@ -77,14 +77,16 @@ def test_an_infisical_that_refuses_the_identity_falls_back_and_says_why_without_
 
         token = qodana_token.qodana_token()
 
-    assert token.value == "token-of-the-environment"
-    assert "does not let the machine identity read the project" in token.notes[0]
-    text = " ".join(token.notes)
-    assert SERVER_TEXT not in text
-    assert CLIENT_SECRET not in text
+    assert token.value is None
+    assert "does not let the machine identity read the project" in token.failure
+    message = qodana_token.missing_message(token)
+    assert SERVER_TEXT not in message
+    assert CLIENT_SECRET not in message
+    assert "token-of-the-environment" not in message
+    assert qodana_token.environment_of(token) == {}
 
 
-def test_an_infisical_that_cannot_be_reached_falls_back(monkeypatch):
+def test_an_infisical_that_cannot_be_reached_fails_the_gate_with_the_cause(monkeypatch):
     monkeypatch.setenv("QODANA_TOKEN", "token-of-the-environment")
     with FakeInfisical() as fake:
         connect(monkeypatch, fake)
@@ -92,8 +94,8 @@ def test_an_infisical_that_cannot_be_reached_falls_back(monkeypatch):
 
     token = qodana_token.qodana_token()
 
-    assert token.value == "token-of-the-environment"
-    assert "cannot be reached" in token.notes[0]
+    assert token.value is None
+    assert "cannot be reached" in token.failure
 
 
 @pytest.mark.parametrize("held", [[], [secret("QODANA_TOKEN", "   ")], [secret("OTHER", "value")]], ids=["empty", "blank", "other secret"])
@@ -109,9 +111,8 @@ def test_a_folder_without_a_usable_token_falls_back_and_says_so(monkeypatch, hel
     assert token.notes == ("Infisical holds no QODANA_TOKEN in that folder",)
 
 
-def test_with_no_token_anywhere_the_message_says_where_to_put_it_and_why_infisical_was_not_used(monkeypatch):
+def test_with_no_token_anywhere_the_message_says_where_to_put_it(monkeypatch):
     with FakeInfisical() as fake:
-        fake.status = 401
         connect(monkeypatch, fake)
 
         token = qodana_token.qodana_token()
@@ -120,8 +121,21 @@ def test_with_no_token_anywhere_the_message_says_where_to_put_it_and_why_infisic
     assert qodana_token.environment_of(token) == {}
     message = qodana_token.missing_message(token)
     assert "QODANA_TOKEN is not set" in message
+    assert "Infisical holds no QODANA_TOKEN in that folder" in message
+
+
+def test_the_gate_fails_with_the_cause_when_infisical_is_configured_and_unusable(monkeypatch):
+    monkeypatch.setattr(security.shutil, "which", lambda _name: "/usr/bin/qodana")
+    monkeypatch.setenv("QODANA_TOKEN", "token-of-the-environment")
+    with FakeInfisical() as fake:
+        fake.status = 401
+        connect(monkeypatch, fake)
+
+        ok, message = security.gate_qodana(core.Ctx(stage="pre-push", files=None))
+
+    assert not ok
     assert "refused the client ID and client secret" in message
-    assert CLIENT_SECRET not in message
+    assert "token-of-the-environment" not in message
 
 
 def git(*arguments, cwd):

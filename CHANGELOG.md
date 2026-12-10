@@ -17,9 +17,10 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 - **The `qodana` gate takes its token from Infisical when the machine is set up for it** (owner decision 2026-12-08: Infisical for
   the Qodana token only). A machine with the `INFISICAL_*` connection (process environment, `.env`, or the `.env` of the main
-  working tree, so a worktree needs none) asks its Infisical folder for `QODANA_TOKEN` and that answer wins; when Infisical is not
-  configured, cannot be reached, refuses the identity or holds no such secret, the token comes from the environment or `.env` as
-  before, and the failure message of a gate with no token at all says where it looked and why Infisical was not used. The token
+  working tree, so a worktree needs none) asks its Infisical folder for `QODANA_TOKEN` and that answer wins; with no
+  `INFISICAL_*` setting, or when the folder answers and holds no such secret, the token comes from the environment or `.env` as
+  before. A connection that is set but cannot be used (only part of it, the server unreachable, the identity refused) **fails the gate
+  with the cause** and does not fall back: a refused identity has to be seen and mended, not hidden by an old token in the `.env`. The token
   reaches `qodana` through its environment only, and no message holds the token, the client secret or what the server answered. The
   SDK trusts the certificate authorities of the machine for that one call (`REQUESTS_CA_BUNDLE`, unless the environment names one),
   because an Infisical behind a certificate of the owner's own authority fails the handshake otherwise.
