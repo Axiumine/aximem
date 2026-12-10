@@ -25,8 +25,8 @@ Environment knobs:
     MUTATION_TIMEOUT_S      seconds one mutmut run may take (a positive integer; default 86400, 24 h)
     QUALITY_PUSH_REMOTE     remote of the push (set by the pre-push hook): its main is the base of a branch without an upstream
 
-Secrets such as QODANA_TOKEN are read from the git-ignored .env file by the gates that
-declare them and are never printed.
+QODANA_TOKEN is read from Infisical when the INFISICAL_* settings are present (in the environment, in the git-ignored
+.env, or in the .env of the main working tree), and otherwise from the environment or the .env. A secret is never printed.
 """
 
 from __future__ import annotations
