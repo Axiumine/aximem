@@ -79,7 +79,7 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
                 stored
         """
         views = self.size_views()
-        counted = zip(views, [view.tokens(memory) for view in views], strict=True)
+        counted = [(view, view.tokens(memory)) for view in views]
         worst = max(counted, key=lambda pair: pair[1] - pair[0].limit, default=None)
         if worst is None:
             return
