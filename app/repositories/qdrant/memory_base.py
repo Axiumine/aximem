@@ -63,8 +63,7 @@ class SizeView:
 
     def tokens(self, memory: MemoryCreate) -> int:
         """How many tokens the text this model reads of ``memory`` has, in the model's own tokens."""
-        [tokens] = self.counter.count_tokens([self.reads(memory)])
-        return tokens
+        return self.counter.count_tokens([self.reads(memory)])[0]
 
 
 class QdrantMemoryBase:

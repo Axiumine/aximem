@@ -87,8 +87,6 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
         files = fetch_model(self.model, model_dir or settings.EMBEDDING_MODEL_DIR, "EMBEDDING_MODEL")
         self._tokenizer, self._pad_id = load_tokenizer(files.tokenizer)
         self._counter = counting_tokenizer(self._tokenizer)
-        # What the model's own tokenizer adds around one text: 2 for BERT ([CLS] [SEP]), which its window of 512 has to hold too
-        self.text_special_tokens: int = self._tokenizer.num_special_tokens_to_add(is_pair=False)
         opened = open_engine(
             onnx_path=files.onnx,
             model_sha256=files.onnx_sha256,
@@ -141,6 +139,11 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
         """One unit-length vector per text, in order. An empty list yields an empty list."""
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(self._executor, self.embed, texts)
+
+    @property
+    def text_special_tokens(self) -> int:
+        """What the model's own tokenizer adds around one text: 2 for BERT ([CLS] [SEP]), which its window of 512 has to hold too."""
+        return int(self._tokenizer.num_special_tokens_to_add(is_pair=False))
 
     def count_tokens(self, texts: list[str]) -> list[int]:
         """The tokens of each text in full (the engine reads at most 512 of them), without

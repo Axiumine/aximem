@@ -369,6 +369,7 @@ def test_the_configured_width_comes_from_the_settings(tensorrt_embedder):
     assert settings.EMBEDDING_DIMENSIONS == tensorrt_embedder.dimensions == WIDTH
 
 
+@pytest.mark.gpu
 @pytest.mark.parametrize("model", ["", "../etc", "a/b/c", "owner/", "not a repository"])
 def test_a_model_that_is_not_a_repository_id_is_refused_naming_the_setting(model, monkeypatch):
     monkeypatch.setattr(settings, "EMBEDDING_MODEL", model)

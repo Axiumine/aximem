@@ -219,6 +219,7 @@ def test_serve_shows_what_the_engine_cache_did_while_the_models_started(qdrant_s
     assert (group / engine.name).resolve() == engine.resolve()
 
 
+@pytest.mark.gpu
 def test_an_embedding_width_the_model_does_not_produce_exits_with_the_cause():
     result = run_program(argv=["serve", "--transport", "stdio"], EMBEDDING_DIMENSIONS="768")
 
@@ -229,6 +230,7 @@ def test_an_embedding_width_the_model_does_not_produce_exits_with_the_cause():
     assert "Traceback" not in result.stderr
 
 
+@pytest.mark.gpu
 def test_a_missing_model_on_an_offline_host_exits_telling_where_to_put_it(tmp_path):
     result = run_program(
         argv=["serve", "--transport", "stdio"], EMBEDDING_MODEL_DIR=str(tmp_path), HF_HUB_OFFLINE="1",
@@ -241,6 +243,7 @@ def test_a_missing_model_on_an_offline_host_exits_telling_where_to_put_it(tmp_pa
     assert "Traceback" not in result.stderr
 
 
+@pytest.mark.gpu
 def test_an_embedding_model_that_is_not_a_repository_id_exits_naming_the_setting():
     result = run_program(argv=["serve", "--transport", "stdio"], EMBEDDING_MODEL="azure/some/deployment")
 

@@ -47,5 +47,7 @@ class TextWindow(TokenCounting, Protocol):
     The local TensorRT embedder has it. A remote provider has no tokenizer here, so nothing can be said.
     """
 
-    # The tokens the model adds around a single text: 2 for a BERT model ([CLS] and [SEP])
-    text_special_tokens: int
+    @property
+    def text_special_tokens(self) -> int:
+        """The tokens the model adds around a single text: 2 for a BERT model ([CLS] and [SEP])."""
+        ...

@@ -88,12 +88,30 @@ script that no hook reaches. Two analysis services exist only on GitHub and have
 (OpenSSF Scorecard) and `codeql.yml` (CodeQL). They publish a report, are not quality gates, and are the narrow exception
 to "a check is never only a step of a workflow"; `tests/architecture/test_workflows.py` fixes their names.
 
-The `pre-push` hook is the GPU gate. Hosted CI has no GPU and there is no self-hosted runner, so GitHub Actions runs only
+The `pre-push` hook is the GPU gate. Hosted CI has no GPU, so GitHub Actions runs on hosted runners only
 the static gates (ruff, import-linter, bandit, semgrep, shellcheck, actionlint, reuse, vulture, radon, mypy, pylint, trivy, malware, vex), the
 architecture tests and the package and wheel gates, each called by its gate name, the same name the hooks run. Everything that needs the NVIDIA GPU, Docker or a real Qdrant (tests, e2e, the cluster suite, coverage,
-memray, Qodana, mutation) runs only in `pre-push` on the developer machine, where a missing GPU or Docker daemon fails the
-push instead of skipping a gate. Never add a self-hosted runner, a schedule or a GPU or Docker job to `.github/workflows`
-(`tests/architecture/test_workflows.py` fails on it), and commit before pushing: the gates test the working tree.
+memray, Qodana, mutation) runs in `pre-push` on the developer machine, where a missing GPU or Docker daemon fails the
+push instead of skipping a gate. Commit before pushing: the gates test the working tree.
+
+One workflow is the exception, and only this one: `.github/workflows/gpu-ci.yml` runs the GPU gates (`tests`,
+`coverage`, `memray`, `mutation`) on the **self-hosted runner** of the owner's GPU machine, and reports the checks
+`gpu gates (tests, coverage, memory)` and `gpu mutation (changed modules)` ([docs/ci-runner.md](docs/ci-runner.md)). The runner is a
+PC with the owner's LAN around it and the repository is public, so the rule is narrow and a test holds each part of it:
+exactly one self-hosted workflow, the labels `[self-hosted, linux, gpu]`, only a push to `dev`, `staging` or `main` and a
+pull request whose head is a branch **of this repository** (a Dependabot one only with the label `run-gpu`), a read-only token
+and no secret, actions pinned by commit, no Docker or container. Never add a second self-hosted workflow or label, a schedule,
+`pull_request_target`, `workflow_run`, a GPU or Docker job to a hosted workflow, or a condition that lets a fork or an unlabelled
+dependency update reach the runner (`tests/architecture/test_workflows.py` and `tests/architecture/test_gpu_ci_workflow.py` fail on
+it). Each job starts a Qdrant node of its own on loopback (`scripts/runner/qdrant_node.py`); no job touches the cluster of the LAN. Never put a Qdrant key in a workflow or a repository secret.
+
+## Branches
+- Start every branch from `dev`, and open every PR into `dev`.
+- `staging` and `main` change only through the promotion PRs `dev -> staging` and `staging -> main`, opened when the
+  owner says so. No agent promotes on its own.
+- Never open a feature PR into `staging` or `main`.
+- The live server runs `main`; `staging` is tested on its own instance before it is promoted.
+- Releases are tagged on `main` only ([docs/release.md](docs/release.md)).
 
 ## Changelog
 Every commit that changes behaviour updates [CHANGELOG.md](CHANGELOG.md) and
@@ -108,6 +126,11 @@ Some names must never appear in this repository: not in code, comments, docs, te
 commit messages or pull request text. The list is local to each clone (`.git/info/denylist`, untracked) and the
 hooks enforce it. If a hook refuses a commit or push, remove the term; never bypass the guard. Do not copy
 names from files outside this repository into anything you write here: describe the behaviour instead.
+
+## Secrets of the gates
+`QODANA_TOKEN` comes from Infisical when the machine has the `INFISICAL_*` connection (environment, `.env`, or the `.env` of the main
+working tree, so a worktree needs none), else from the environment or the git-ignored `.env`; a connection that is set but unusable
+fails the `qodana` gate with the cause ([docs/quality-gates.md](docs/quality-gates.md), "Secrets"). Nothing else of the gates reads Infisical.
 
 ## Linting
 Ensure that you run ruff following any changes and address any issues raised

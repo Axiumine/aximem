@@ -296,6 +296,15 @@ class TestRecovery:
         await assert_originals_present(repo, user_id, originals)
 
 
+SIGNAL_FIELDS = ("SigBlk", "SigIgn", "SigCgt", "SigPnd", "ShdPnd", "NSpid")
+
+
+def _signal_state() -> str:
+    """The signal masks of this process, for the message of a test that waited for a signal in vain."""
+    status = Path("/proc/self/status").read_text(encoding="utf-8")
+    return ", ".join(line.replace("\t", " ") for line in status.splitlines() if line.startswith(SIGNAL_FIELDS))
+
+
 @pytest.mark.skipif(not hasattr(signal, "SIGUSR1"), reason="needs POSIX signals")
 class TestStopHandlers:
     @pytest.fixture(params=["loop", "windows-fallback"])
@@ -313,13 +322,20 @@ class TestStopHandlers:
     async def test_signal_reaches_the_loop_and_previous_handlers_return(self, loop_kind):
         original = signal.getsignal(signal.SIGUSR1)
         received = asyncio.Event()
+        # A program that starts the tests (a CI runner) may hand them a signal mask that blocks the signal: it would stay
+        # pending for ever, whatever handler the code installs.
+        mask = signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGUSR1})
         restore = main._install_stop_handlers(
             asyncio.get_running_loop(), received.set, signals=(signal.SIGUSR1,),
         )
         try:
             signal.raise_signal(signal.SIGUSR1)
-            await asyncio.wait_for(received.wait(), 5)
+            try:
+                await asyncio.wait_for(received.wait(), 5)
+            except TimeoutError:
+                pytest.fail(f"SIGUSR1 did not reach the loop within 5 s; {_signal_state()}")
         finally:
             restore()
+            signal.pthread_sigmask(signal.SIG_SETMASK, mask)
 
         assert signal.getsignal(signal.SIGUSR1) == original

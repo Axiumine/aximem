@@ -8,13 +8,13 @@ name: CodeQL
 # the advanced setup (a workflow file), not the default setup of the repository settings.
 # CodeQL is not a quality gate: it has no local equivalent, publishes a report to GitHub and adds nothing to the hooks.
 # Hosted runner, no GPU, no build (`build-mode: none` reads the sources of both languages as they are), no secret.
-# Triggers: a push to main and a pull request into main.
+# Triggers: a push to dev, staging or main, and every pull request whatever its base: `analyze (python)` and `analyze (actions)`
+# are required checks of the rulesets of dev, staging and main (AGENTS.md, "Branches").
 
 on:
   push:
-    branches: ["main"]
+    branches: ["dev", "staging", "main"]
   pull_request:
-    branches: ["main"]
 
 permissions:
   contents: read

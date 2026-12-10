@@ -381,3 +381,33 @@ def test_each_run_has_a_collection_prefix_of_its_own(tmp_path):
 
     assert len(prefixes) == 5
     assert all(prefix.startswith("harness") for prefix in prefixes)
+
+
+@pytest.mark.parametrize(("node", "follows_the_environment"), [
+    ("http://127.0.0.1:6333", False), ("http://localhost:6333", False), ("http://[::1]:6333", False),
+    ("https://qdrant.example.test:6333", True), ("http://10.0.0.5:6333", True),
+])
+def test_the_collections_of_a_run_are_dropped_through_the_proxy_and_the_ca_bundle_of_a_remote_node_only(
+    monkeypatch, tmp_path, node, follows_the_environment,
+):
+    """A node on this host never goes through a proxy; a remote one follows the environment, as its server does (an https node
+    whose certificate comes from a CA of SSL_CERT_FILE would otherwise keep the collections of every run)."""
+    seen = {}
+
+    class Client:
+        def __init__(self, **kwargs):
+            seen.update(kwargs)
+
+        def __enter__(self):
+            raise server_mod.httpx.ConnectError("stand-in: nothing is listening")
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(server_mod.httpx, "Client", Client)
+    monkeypatch.setattr(server_mod.settings, "QDRANT_URL", node)
+
+    ThrowawayAximem(tmp_path)._drop_collections()  # best effort: the connection error is logged, not raised
+
+    assert seen["trust_env"] is follows_the_environment
+    assert seen["base_url"] == node

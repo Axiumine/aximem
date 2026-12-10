@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Giovanni Manzoni
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# The egress guard of the CI runner: the nft table "inet aximem_ci_guard" (same pattern as aximem-metrics-guard.service).
+# Restarting nftables.service flushes the whole ruleset, so this unit is restarted with it and loads the table again.
+[Unit]
+Description=nftables egress guard for the Aximem CI runner (table inet aximem_ci_guard)
+After=nftables.service
+PartOf=nftables.service
+Before=network-pre.target aximem-ci-runner.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/libexec/aximem-ci/guard.sh up
+ExecStop=/usr/local/libexec/aximem-ci/guard.sh down
+
+[Install]
+WantedBy=multi-user.target

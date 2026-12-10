@@ -410,7 +410,10 @@ def test_the_gate_asks_mutmut_for_every_status_not_for_the_default_listing(monke
 
     assert testing.gate_mutation(core.Ctx(stage="manual", files=None)) == (True, "")
 
-    assert [argv[-3:] for argv in seen if "results" in argv] == [["results", "--all", "true"]]
+    listings = [argv[-3:] for argv in seen if "results" in argv]
+    assert listings
+    # the listing of the verdict, and the one that looks for suspicious mutants: both ask for every status
+    assert all(listing == ["results", "--all", "true"] for listing in listings)
 
 
 def test_a_failed_mutmut_results_fails_the_gate_instead_of_reading_as_no_survivor(monkeypatch):
@@ -526,7 +529,8 @@ def test_a_mutation_run_gets_a_data_home_of_its_own_that_holds_a_mirror_of_the_m
 
     assert _gate() == (True, "")
 
-    assert seen["env"] == {"XDG_DATA_HOME": str(seen["home"])}  # nothing else of the environment is touched
+    # nothing else of the environment is touched but the settings of the Qdrant server of the suites
+    assert seen["env"] == {"XDG_DATA_HOME": str(seen["home"]), **testing.qdrant_environment()}
     assert seen["home"].name.startswith("aximem-mutation-data-")
     assert seen["home"] != user_models.parents[1]
     large = lambda name: ("link", str(user_models / name))  # noqa: E731 - the large files stay where they are
@@ -640,3 +644,59 @@ def test_the_mirror_makes_real_directories_of_linked_ones_and_leaves_out_a_link_
     testing.mirror_cache(source, tmp_path / "mirror")
 
     assert _tree(tmp_path / "mirror") == {"tensorrt": "dir", "tensorrt/fingerprint.json": b"{}"}
+
+
+def test_a_mutant_whose_worker_failed_is_run_once_more_alone_and_counts_as_killed_when_it_is_then(monkeypatch):
+    monkeypatch.setenv("MUTATION_TARGETS", "app.utils.*")
+    monkeypatch.delenv("MUTATION_MAX_SURVIVORS", raising=False)
+    answers = iter([
+        "Suspicious:\n    app.utils.a.x_f__mutmut_1: suspicious\n    app.utils.a.x_g__mutmut_2: killed\n",
+        "Killed:\n    app.utils.a.x_f__mutmut_1: killed\n    app.utils.a.x_g__mutmut_2: killed\n",
+    ])
+    runs = []
+
+    def fake_run(argv, **kwargs):
+        if "run" in argv:
+            runs.append((argv[argv.index("run") + 1:], kwargs["timeout"]))
+            return 0, ""
+        return 0, next(answers)
+
+    monkeypatch.setattr(testing, "run", fake_run)
+
+    assert testing.gate_mutation(core.Ctx(stage="manual", files=None)) == (True, "")
+    assert runs[0][0][:2] == ["--max-children", str(testing.MUTATION_WORKERS)]
+    assert runs[1] == (["--max-children", "1", "app.utils.a.x_f__mutmut_1"], testing.SUSPICIOUS_RERUN_SECONDS)
+
+
+def test_a_mutant_that_is_still_suspicious_or_that_survives_after_the_rerun_fails_the_gate(monkeypatch):
+    monkeypatch.setenv("MUTATION_TARGETS", "app.utils.*")
+    monkeypatch.delenv("MUTATION_MAX_SURVIVORS", raising=False)
+    answers = iter([
+        "x:\n    app.utils.a.x_f__mutmut_1: suspicious\n    app.utils.a.x_g__mutmut_2: suspicious\n",
+        "x:\n    app.utils.a.x_f__mutmut_1: suspicious\n    app.utils.a.x_g__mutmut_2: survived\n",
+    ])
+    monkeypatch.setattr(testing, "run", lambda argv, **_: (0, "") if "run" in argv else (0, next(answers)))
+
+    ok, out = testing.gate_mutation(core.Ctx(stage="manual", files=None))
+
+    assert not ok
+    assert "2 mutants not killed" in out
+    assert "x_f__mutmut_1: suspicious" in out
+    assert "x_g__mutmut_2: survived" in out
+
+
+def test_no_mutant_is_run_again_when_none_is_suspicious_or_the_run_itself_failed(monkeypatch):
+    monkeypatch.setenv("MUTATION_TARGETS", "app.utils.*")
+    runs = []
+
+    def fake_run(argv, **_):
+        if "run" in argv:
+            runs.append(argv)
+            return 1, "failed to collect stats. runner returned 1"
+        raise AssertionError("the results are not asked for when the run failed")
+
+    monkeypatch.setattr(testing, "run", fake_run)
+    ok, _ = testing.gate_mutation(core.Ctx(stage="manual", files=None))
+
+    assert not ok
+    assert len(runs) == 1

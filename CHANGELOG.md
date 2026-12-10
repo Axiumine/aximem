@@ -15,6 +15,55 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **The `qodana` gate takes its token from Infisical when the machine is set up for it** (owner decision 2026-12-08: Infisical for
+  the Qodana token only). A machine with the `INFISICAL_*` connection (process environment, `.env`, or the `.env` of the main
+  working tree, so a worktree needs none) asks its Infisical folder for `QODANA_TOKEN` and that answer wins; with no
+  `INFISICAL_*` setting, or when the folder answers and holds no such secret, the token comes from the environment or `.env` as
+  before. A connection that is set but cannot be used (only part of it, the server unreachable, the identity refused) **fails the gate
+  with the cause** and does not fall back: a refused identity has to be seen and mended, not hidden by an old token in the `.env`. The token
+  reaches `qodana` through its environment only, and no message holds the token, the client secret or what the server answered. The
+  SDK trusts the certificate authorities of the machine for that one call (`REQUESTS_CA_BUNDLE`, unless the environment names one),
+  because an Infisical behind a certificate of the owner's own authority fails the handshake otherwise.
+  Nothing else of the quality gates reads Infisical. `scripts/quality/qodana_token.py`; documented under "Secrets" in
+  `docs/quality-gates.md`.
+
+- **A self-hosted GitHub Actions runner on the GPU machine, locked down, and the one workflow that uses it**
+  ([docs/ci-runner.md](docs/ci-runner.md)). `.github/workflows/gpu-ci.yml` runs the `tests`, `coverage`, `memray` and `mutation`
+  gates (the real TensorRT models and a Qdrant node that each job starts on loopback, which hosted runners cannot do) on pushes to `dev`, `staging` and
+  `main` and on pull requests from branches of this repository, and reports the checks `gpu gates (tests, coverage, memory)` and
+  `gpu mutation (changed modules)`; a Dependabot pull request runs only after the label `run-gpu`, a fork never. The runner is a
+  dedicated unprivileged user (`aximem-ci`: no login, no sudo, no group) in a hardened systemd unit (`ProtectSystem=strict`,
+  `ProtectHome`, `InaccessiblePaths` for `/media`, `/mnt` and the backups, a closed device policy with the GPU only, memory and
+  task limits, no capability, `no_new_privs` for the job), started under `pasta` in a network namespace of its own: a job reaches GitHub,
+  the package indexes, the Qdrant address on its port and the resolver on port 53, and nothing else of the LAN or of the PC (an nft
+  table keyed on the runner's uid, `scripts/runner/guard.sh`, and `IPAddressDeny` in the unit as a second layer; the live services
+  on loopback are not in the namespace at all). A job's Qdrant node is the pinned static release binary, started by `scripts/runner/qdrant_node.py`
+  with a key of its own and its data in memory, so that no gate touches the maintainer's cluster and the snapshot tests have a single node. `scripts/runner/install-runner.sh` (`install`, `rollback`, `status`, `--dry-run`, a backup of every file it replaces) is
+  run once by the maintainer as root; it pins the runner release by version and SHA-256, never puts the registration token on a
+  command line or a disk, and ends with `scripts/runner/check-runner.sh`, the proof of what the runner can and cannot reach.
+  `scripts/runner/selftest-network.sh` proves the network rules without root in a model of the LAN, with the real `nft` and `pasta`;
+  `scripts/runner/preflight.py` makes a job wait for free GPU memory before it installs anything. The
+  node-control cluster tests (they need Docker) and Qodana stay in the manual promotion stage. The maintainer installs it once, with the one command that `docs/ci-runner.md` gives.
+
+- **A `dev` and a `staging` branch, with CodeQL and the pull-request rules for both.** All development lands on `dev`;
+  `staging` and `main` change only through promotion pull requests that the maintainer opens (`dev` to `staging`, `staging` to
+  `main`), and a release is tagged on `main` only. `codeql.yml` now runs on a push to `dev`, `staging` and `main` and on every
+  pull request (it ran for `main` only, while its two checks are required on all three), `scorecard.yml` runs on a push to `main`
+  or `dev` (its job still runs on the default branch only), and `tests/architecture/test_workflows.py` pins both. The README
+  install lines name `main` (`git clone -b main`, `@main`), so an install never gets the unreleased `dev`. `AGENTS.md` has a
+  "Branches" section, and `CONTRIBUTING.md` and `docs/release.md` name `dev` as the branch to start from and to open pull
+  requests into. Dependabot is unchanged: it follows the default branch.
+
+- **Secret settings from Infisical, off unless configured.** With the `INFISICAL_*` connection settings (`INFISICAL_URL`,
+  `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `INFISICAL_PROJECT_ID`, `INFISICAL_ENVIRONMENT`, `INFISICAL_SECRET_PATH`,
+  `INFISICAL_TIMEOUT_SECONDS`) Aximem reads its credentials, and nothing else, from a folder of an Infisical instance as a
+  machine identity. A value in Infisical wins over the environment and the settings files. Configured and unusable, `serve`,
+  `re-embed`, the operator commands and the local tool commands end with `Error: <cause>`; there is no fallback to local
+  values. `.env.example` and `docs/configuration.md` ("Secrets from Infisical") describe it.
+- `infisicalsdk` 1.4.1 is a runtime dependency (`pyproject.toml`, `uv.lock`), imported only when Infisical is configured, and a
+  ninth import contract keeps it in one adapter. `uv.lock` gains `aenum` 3.1.17, `boto3` 1.44.20, `botocore` 1.44.20,
+  `jmespath` 1.1.0, `python-dateutil` 2.9.0.post0 and `s3transfer` 0.19.3 and moves no other pin; the AWS client libraries,
+  which the SDK's AWS authentication uses, make an install of the package larger.
 - **An example systemd unit and a guide to run the server as a service** ([docs/systemd.md](docs/systemd.md), files in
   `contrib/systemd/`). `aximem.service` runs `aximem serve --transport http` as a dedicated unprivileged account, with the
   program installed as a uv tool under `/opt/aximem` (outside every home directory), `StateDirectory=aximem` holding the models,
@@ -159,6 +208,77 @@ without the mark, with the commit that landed it, in the commit that lands it.
     embedder's tokens whatever the reranker's tokenizer is).
 
 ### Changed
+
+- **The `mutation` gate runs a mutant that mutmut booked "suspicious" once more, alone.** "Suspicious" (exit code 35) is a worker that
+  failed outside the tests (an exception while it started, a card out of memory beside the other jobs): the first complete runs on the
+  maintainer's machine and on the runner each had one to five of them, and every one was killed when it was run alone. After the run the
+  gate lists the suspicious mutants of the targeted modules and runs them again with one worker (at most one hour); a mutant that is
+  still suspicious, or that survives, is a survivor as before, and `MUTATION_MAX_SURVIVORS` is unchanged.
+
+- **The rule "no self-hosted runner" is now "exactly one, and this one".** `AGENTS.md`, `CONTRIBUTING.md`, `README.md`,
+  `docs/quality-gates.md` and `docs/contributors.md` said that hosted CI is the only CI and that a self-hosted runner, a GPU job or
+  a Docker job in `.github/workflows` is forbidden. They now say that `gpu-ci.yml` is the one self-hosted workflow, with fixed
+  labels, only the events that need write access to this repository, a read-only token and no secret, and that anything wider is
+  still forbidden. `tests/architecture/test_workflows.py` keeps every hosted rule for the hosted workflows and
+  `tests/architecture/test_gpu_ci_workflow.py` holds the self-hosted one (labels, triggers, the `if` guard of every job, permissions,
+  concurrency, pinned actions, no Docker, no schedule, no `pull_request_target`, the gates it may call, the check names);
+  `tests/architecture/test_mutation_sandbox.py` now says that mutation testing is a job of `gpu-ci.yml` and of no hosted workflow.
+
+- **The suites run on a throwaway Qdrant node through Docker, as before, and a server that already runs is an explicit opt-in that the
+  tests cannot hurt.** `snapshots`, `tests-fast`, `tests`, `memray` and `mutation` read `AXIMEM_TEST_QDRANT_URL` and
+  `AXIMEM_TEST_QDRANT_API_KEY` from the process environment, then from the git-ignored `.env`, and pass them to pytest through its
+  environment (never a command line, never printed); with neither of them the suites start their node through Docker, with one of them
+  the gate fails and names the other. An `https` server gets `SSL_CERT_FILE` set to the certificate bundle of the machine when the user
+  has not set it (httpx trusts certifi's bundle, not the system store; verification stays on). Such a server may hold other
+  collections, so `tests/qdrant_guard.py` refuses, before it is sent, any HTTP request of the test process to it that names a
+  collection, an alias or a snapshot outside the prefixes of the run, or that changes the cluster; prefixes now look like `axt` + start
+  time in hex + 6 random digits (`unique_prefix()`); the collections of killed runs older than 12 hours are removed at the start, and
+  the collections of every prefix of the run at the end. The `e2e-qdrant` gate (clusters that the tests stop, kill and start) clears the
+  settings and keeps using Docker. The integration tests see stand-ins for the two settings, so a test of a gate cannot read or print
+  the real ones.
+  A three-node cluster behind one address is not a good server for the suites (measured 2026-12-09): the GPU/Qdrant selection passed 2,321
+  tests and failed 11 that need a node of their own (the snapshots of a backup are made on one node and the next request reaches another;
+  the standalone test allows loopback connections only), in 29.6 minutes instead of about 5; the tests that made collections without the
+  shard count of the settings now pass it (`own_layout()`), so they hold on any server.
+  The throwaway server of the harness leaves its collections on an https server (its clean-up ignored `SSL_CERT_FILE`): it now follows the
+  environment for a node that is not on this host, and the guard counts its prefix as the run's, so its collections are dropped at the end.
+
+- **A commit of documents alone runs only the integration tests that read them.** `tests-fast` ran all of `tests/integration` whenever a staged
+  file was code, a test, or one of `TEST_INPUTS` (`docs/`, `README.md`, `CHANGELOG.md`, `.env.example`, `release-superseded.json`,
+  `.github/`), and the push ran it again. A commit that stages one of those inputs and no Python file or test now runs the test
+  files that read what is staged: `scripts/quality/test_inputs.py` finds them from the source of the tests (a string that names
+  the input, in the file, in a support module it imports to any depth or in a `conftest.py` above it, or a read of the whole tree:
+  `repo_files`, `rglob`, `walk`, `git ls-files`, `uv build`, `git archive`), so a new reader is selected without being listed. For `docs/`
+  that is 24 of 323 test files; for `.github/` 51. Code or test changes still run the whole suite, and the push
+  still runs everything with coverage. `tests/integration/test_test_inputs.py` plants each kind of reader and fails when an entry
+  of `TEST_INPUTS` has none.
+
+- **`tests` and `tests-fast` run the tests that need neither the GPU nor Qdrant on pytest-xdist workers, beside the rest.** Each
+  suite was one pytest process that ran 7,581 integration tests one after the other, though about four in five of them (the 59
+  release-flow files that start bash, git and a fake `gh` and wait on them, the settings, document and gate tests) use neither the
+  GPU nor a Qdrant node, and the process used a tenth of one core of 32. A test is now marked `gpu` or `qdrant` at collection
+  (`tests/hardware_markers.py`) when its fixtures, direct or indirect, build the TensorRT engines or start or use Qdrant (a test
+  that does either without a fixture carries the marker by hand; 46 tests in 6 files did and now do). The marked tests run in one
+  process on the real GPU, in order, as before; the others run on up to 8 xdist workers (`--dist worksteal`) in a process that
+  cannot see the GPU or Docker (`CUDA_VISIBLE_DEVICES=-1`, `DOCKER_HOST` set to a socket that is not there), so a test left
+  unmarked by mistake fails there instead of taking VRAM. Every test is in exactly one of the two selections, and each process
+  writes a data file of its own (`.coverage-data/tests/` and `.coverage-data/tests-light/`) that `coverage` combines with the
+  others. The suite's GPU and Docker preflight now runs only when the selection holds a test that needs them. `pytest-xdist` 3.8.0
+  (MIT; it brings `execnet` 2.1.2, MIT) is pinned in the `dev` group and in `uv.lock`. No test was removed, skipped or loosened.
+
+- **The pre-push gates run side by side where they need nothing of each other.** `tests`, `e2e-qdrant` and `qodana` were three
+  groups one after the other; they are one group now (the suites are pytest processes with a Qdrant node of their own, container
+  names with a random tag and random ports, and one embedder and reranker pair each; Qodana needs Docker and the CPU only), and
+  `coverage` and `memray` follow as one group before `mutation`, the gate that can run for hours, so it still starts only when
+  everything before it passed. Every gate of a group is still waited for and reported, and a failed group stops the stage.
+  `tests` and `e2e-qdrant` no longer share one coverage data file (`e2e-qdrant` used to append to the file `tests` wrote, which two
+  concurrent runs would race on): each erases and writes `.coverage-data/<gate>/.coverage` (`COVERAGE_FILE`), and `coverage` runs
+  `coverage combine --keep` over the files written since the stage began, then `coverage report --fail-under=100` on the combined
+  `.coverage-data/.coverage`. A gate that was left out with `SKIP` or `ONLY` no longer lets its data from an earlier run count (the
+  old `tests` gate erased everything first; the new one erases its own file and `coverage` ignores files older than the stage), and
+  `coverage` with no data from this run fails and says which gate to run. `registry.GPU_PROCESSES` counts the pytest processes
+  each gate holds on the GPU, and a test fails when a group holds more engine pairs than the preflight's budget allows on the
+  24 GiB card. The thresholds, the suites and the tests that each gate selects are unchanged.
 
 - **The memory size limit that clients are told is the one the server enforces, in every model setup, and no model is held to
   more than it reads.** The size check held the embedder to the reranker's 445 (512 - 64 - 3) on both texts, and the server
@@ -382,6 +502,15 @@ without the mark, with the commit that landed it, in the commit that lands it.
   `syrupy` 7 is the third major: it requires Python 3.11 or newer, removes the experimental `--snapshot-file-lock` option (the gates never
   passed it) and hardens the cleanup of unused snapshots under a partial selection. The snapshot format is unchanged: the 8 snapshots
   of `-m snapshot` pass with no file rewritten.
+
+### Fixed
+
+- **A refusal that names the embedder which made the vectors names it in a fixed order.** `Qdrant collection ... holds vectors made with
+  provider TensorRT, model ..., dimensions 384, precision fp32, but the settings describe ...` was built in the order in which the server
+  returned the record of the collection. A single node keeps the order of the keys; a cluster does not, so the same refusal read
+  differently from one run to the next (the tests that compare it with the text found it on the LAN cluster). The message now names
+  `provider`, `model`, `dimensions`, `precision` and `gateway`, in the order `embedder_identity` writes them, and any other key after them,
+  sorted.
 
 ### Removed
 

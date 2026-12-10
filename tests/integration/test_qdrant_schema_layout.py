@@ -13,6 +13,7 @@ from app.exceptions import QdrantStartupError
 from app.repositories.qdrant import client as client_module
 from app.repositories.qdrant.client import NodePool
 from app.repositories.qdrant.schema import QdrantSchema, memory_indexes
+from tests.qdrant_support import own_layout
 from tests.schema_support import changes, record_requests
 
 
@@ -62,6 +63,7 @@ async def test_a_start_refuses_links_with_vectors_of_another_width_even_when_it_
     await schema.discard(schema.names.links)
     await pool.clients[0].create_collection(
         schema.names.links, vectors_config=qm.VectorParams(size=3, distance=qm.Distance.DOT),
+        **own_layout(),
     )
 
     for replacing in (False, True):
@@ -75,6 +77,7 @@ async def test_a_collection_of_named_vectors_has_no_width_to_compare_with_the_se
     name = f"{schema.names.links}_probe"
     await pool.clients[0].create_collection(
         name, vectors_config={"dense": qm.VectorParams(size=4, distance=qm.Distance.COSINE)},
+        **own_layout(),
     )
 
     with pytest.raises(QdrantStartupError, match="vectors are None wide but 4 are configured"):
@@ -84,7 +87,7 @@ async def test_a_collection_of_named_vectors_has_no_width_to_compare_with_the_se
 async def test_a_links_collection_that_exists_with_vectors_of_another_width_is_refused(schema, pool):
     await schema.ensure()
     name = f"{schema.names.links}_probe"
-    await pool.clients[0].create_collection(name, vectors_config=qm.VectorParams(size=3, distance=qm.Distance.DOT))
+    await pool.clients[0].create_collection(name, vectors_config=qm.VectorParams(size=3, distance=qm.Distance.DOT), **own_layout())
 
     with pytest.raises(QdrantStartupError, match=f"Qdrant collection {name} does not match the settings: vectors are 3 wide but 1 are"):
         await schema.create_links_collection(name)
