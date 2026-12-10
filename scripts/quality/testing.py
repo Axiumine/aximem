@@ -47,6 +47,7 @@ TEST_INPUTS = ("docs/", "README.md", "CHANGELOG.md", ".env.example", "release-su
 # The cluster suite starts real Qdrant nodes (three, four, and a second three) and waits for replicas to settle; it
 # outgrew the half hour every other gate gets
 E2E_QDRANT_TIMEOUT_SECONDS = 10800
+SUSPICIOUS_RERUN_SECONDS = 3600  # the cap of the single rerun of the mutants whose worker failed
 # The integration and end-to-end suites run the real models on a real Qdrant node: 22 to 29 minutes on the maintainer's machine,
 # which left the half hour every other gate gets no margin as soon as another job shared the machine
 TESTS_TIMEOUT_SECONDS = 10800
@@ -390,7 +391,10 @@ def gate_mutation(ctx: Ctx) -> tuple[bool, str]:
     targets = mutation_targets(ctx)
     command = [*venv_tool("mutmut"), "run", "--max-children", str(MUTATION_WORKERS), *targets]
     with private_data_home() as sandbox:
-        code, out = run(command, timeout=timeout, env={**sandbox, **qdrant_environment()}, scrub_git=True, own_session=True)
+        env = {**sandbox, **qdrant_environment()}
+        code, out = run(command, timeout=timeout, env=env, scrub_git=True, own_session=True)
+        if code == 0:
+            rerun_suspicious(targets, env, min(timeout, SUSPICIOUS_RERUN_SECONDS))
     if code == TIMED_OUT_EXIT_CODE:
         return False, (
             f"mutation exceeded {timeout} s over {len(targets)} module patterns and was stopped, "
@@ -403,6 +407,22 @@ def gate_mutation(ctx: Ctx) -> tuple[bool, str]:
     if code != 0 or "failed to collect stats" in out:
         return False, f"mutmut could not run the test suite (exit {code}):\n{tail}"
     return mutation_verdict(targets, tolerated, tail)
+
+
+def rerun_suspicious(targets: list[str], env: dict[str, str], timeout: int) -> None:
+    """Run once more, one at a time, the mutants that mutmut booked "suspicious".
+
+    "Suspicious" is not "the tests did not notice": it is a worker that failed outside the tests (an exception while it
+    started, out of GPU memory beside the other jobs of the card). Each one that was rerun alone was killed, on the developer
+    machine and on the runner alike, so a transient failure of a worker no longer fails the gate. A mutant that is still
+    suspicious, or that survives, stays in the verdict as it was: nothing is tolerated that was not before.
+    """
+    code, results = run([*venv_tool("mutmut"), "results", "--all", "true"])
+    if code != 0:
+        return
+    names = [name for name, status in mutant_statuses(results, targets).items() if status == "suspicious"]
+    if names:
+        run([*venv_tool("mutmut"), "run", "--max-children", "1", *names], timeout=timeout, env=env, scrub_git=True, own_session=True)
 
 
 def unusable_listing(code: int, results: str) -> str:
