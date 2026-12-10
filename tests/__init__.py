@@ -25,6 +25,10 @@ INFISICAL_DEFAULTS = {
 }
 os.environ.update(INFISICAL_DEFAULTS)
 
+# A gate group that loads the GPU models waits for the machine-wide GPU lock (scripts/quality/gpu_lock.py). The tests that run such a
+# group with a fake gate must not wait for the gate that runs them, or for another worktree's: the lock is taken for them already.
+os.environ.setdefault("AXIMEM_GPU_LOCK_HELD", "1")
+
 if "MUTANT_UNDER_TEST" in os.environ:
     # ``app.config.settings`` builds the settings when it is imported, and the conftest imports it before any test runs.
     # A mutant under which that import raises would end the pytest session with exit code 4, which mutmut books as a
