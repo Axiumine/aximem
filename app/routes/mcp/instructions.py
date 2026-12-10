@@ -17,9 +17,9 @@ from app.utils.token_window import MemorySizeLimit
 def server_instructions(size_limit: MemorySizeLimit) -> str:
     """The text the server sends with its ``initialize`` answer.
 
-    ``size_limit`` is the limit the memory repository enforces on every save. It depends on the tokenizers the
-    server holds, which are known only once the models have loaded, so the text is built then and not when this
-    module is imported.
+    ``size_limit`` is the limit the memory repository enforces on every save. It depends on the
+    tokenizers the server holds, which are known only once the models have loaded, so the text
+    is built then and not when this module is imported.
     """
     return f"""\
 Aximem is a memory server. All of its operations go through three meta-tools: \

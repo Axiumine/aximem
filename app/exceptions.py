@@ -43,8 +43,9 @@ class MemoryTooLongError(ValueError):
 
     def __init__(self, tokens: int, limit: int, model: str) -> None:
         super().__init__(
-            f"This memory is {tokens} tokens counted with the {model}'s tokenizer, the limit is {limit}: the models "
-            "that search read a fixed window of tokens and the rest of a longer memory could never be found. "
+            f"This memory is {tokens} tokens counted with the {model}'s tokenizer, "
+            f"the limit is {limit}: the models that search read a fixed window of tokens and "
+            "the rest of a longer memory could never be found. "
             "Split it into linked memories, one concept each.",
         )
         self.tokens = tokens

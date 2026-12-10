@@ -62,7 +62,7 @@ class SizeView:
     counter: TokenCounting  # the model's own tokenizer
 
     def tokens(self, memory: MemoryCreate) -> int:
-        """How many tokens the text this model reads of ``memory`` has, in the model's own tokens."""
+        """How many tokens the text this model reads of ``memory`` has, in its own tokens."""
         return self.counter.count_tokens([self.reads(memory)])[0]
 
 
@@ -92,22 +92,25 @@ class QdrantMemoryBase:
         self.pair_window: PairWindow | None = rerank_adapter if isinstance(rerank_adapter, PairWindow) else None
 
     def size_views(self) -> list[SizeView]:
-        """The view of each local model that counts a memory: the embedder (the embedding text, against its
-        window less the special tokens of a single text) and the reranker (the labelled text, against its
-        window less the room kept for a query and the special tokens of a pair). A model whose tokenizer the
-        server does not hold (a remote provider, a reranker that is off) has none."""
+        """The view of each local model that counts a memory: the embedder (the embedding text,
+        against its window less the special tokens of a single text) and the reranker (the
+        labelled text, against its window less the room kept for a query and the special tokens
+        of a pair). A model whose tokenizer the server does not hold (a remote provider, a
+        reranker that is off) has none."""
         views: list[SizeView] = []
         if self.token_counter is not None:
             limit = embedder_token_limit(self.token_counter.text_special_tokens)
             views.append(SizeView(EMBEDDER, limit, build_embedding_text, self.token_counter))
         if self.pair_window is not None:
-            limit = memory_token_limit(settings.MEMORY_QUERY_RESERVED_TOKENS, self.pair_window.pair_special_tokens)
+            reserved = settings.MEMORY_QUERY_RESERVED_TOKENS
+            limit = memory_token_limit(reserved, self.pair_window.pair_special_tokens)
             views.append(SizeView(RERANKER, limit, build_memory_text, self.pair_window))
         return views
 
     def size_limit(self) -> MemorySizeLimit:
-        """The size limit this repository enforces on every save, as the instructions, the tool descriptions and
-        the start-up log line tell it. It is read from the very views the size check counts with."""
+        """The size limit this repository enforces on every save, as the instructions, the tool
+        descriptions and the start-up log line tell it. It is read from the very views the size
+        check counts with."""
         limits = {view.model: view.limit for view in self.size_views()}
         return MemorySizeLimit(embedder=limits.get(EMBEDDER), reranker=limits.get(RERANKER))
 
