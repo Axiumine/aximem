@@ -99,6 +99,10 @@ def _static_mode() -> Mode:
 
 
 RECENT = ("execute_aximem_tool", {"tool_name": "get_recent_memories", "arguments": {}})
+MCP_INITIALIZE = {
+    "jsonrpc": "2.0", "id": 1, "method": "initialize",
+    "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "auth-test", "version": "0"}},
+}
 MODES = [_jwt_mode, _introspection_mode, _static_mode]
 
 
@@ -139,11 +143,12 @@ async def test_rejected_tokens_get_a_401_over_rest(mode, embedding_adapter, rera
 async def test_rejected_tokens_cannot_open_an_mcp_session(mode, embedding_adapter, reranker_adapter):
     async with auth_stack(embedding_adapter, reranker_adapter, mode.provider) as stack:
         for case in _rejected_cases(mode):
-            with pytest.raises(Exception) as caught:  # the transport error type is the client's own
+            with pytest.raises(Exception, match="error response"):  # the client's own error type; since FastMCP 4 it names no status
                 async with stack.mcp(mode.tokens[case]) as client:
                     await client.call_tool(RECENT[0], RECENT[1])
-            message = str(caught.value)
-            assert "401" in message or "Unauthorized" in message, f"{mode.name}/{case}: {message}"
+            async with stack.rest(mode.tokens[case]) as http:  # the status is read on the wire, from the same endpoint
+                refused = await http.post("/mcp", json=MCP_INITIALIZE, headers={"Accept": "application/json, text/event-stream"})
+            assert refused.status_code == 401, f"{mode.name}/{case}: {refused.status_code}"
 
 
 async def test_the_introspection_mode_refuses_an_active_token_whose_exp_has_passed():

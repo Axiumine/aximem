@@ -9,7 +9,7 @@ introspection verifier talking to a fake IdP) and the real Qdrant repository:
 - a JWT that expires before TOKEN_CACHE_TTL_SECONDS is rejected once expired, cache or not
 - TOKEN_CACHE_ENABLED=false makes a revoked introspected token fail on the very next request
 - TOKEN_CACHE_MAX_SIZE=0 does not break authenticated requests
-- a signature-verified token with a numeric `sub` names a tenant instead of returning 401
+- a signature-verified token whose `sub` is not a string is refused with 401 (FastMCP 4 checks it, RFC 7519)
 """
 import asyncio
 from unittest.mock import patch
@@ -174,7 +174,7 @@ def build_introspection_verifier(idp: FakeIdP, cache_enabled: bool, ttl_seconds:
 async def test_revoked_token_rejected_immediately_when_token_cache_disabled(http_client, qdrant_app):
     idp = FakeIdP()
     with (
-        patch("fastmcp.server.auth.providers.introspection.httpx.AsyncClient", fake_async_client(idp)),
+        patch("fastmcp.server.auth.providers.introspection.httpx2.AsyncClient", fake_async_client(idp)),
         patch.object(settings, "TOKEN_CACHE_ENABLED", False),
     ):
         qdrant_app.auth = build_introspection_verifier(idp, cache_enabled=False)
@@ -195,7 +195,7 @@ async def test_introspection_results_are_cached_when_token_cache_enabled(http_cl
     """Control: the same flow with the cache enabled does reuse the introspection result"""
     idp = FakeIdP()
     with (
-        patch("fastmcp.server.auth.providers.introspection.httpx.AsyncClient", fake_async_client(idp)),
+        patch("fastmcp.server.auth.providers.introspection.httpx2.AsyncClient", fake_async_client(idp)),
         patch.object(settings, "TOKEN_CACHE_ENABLED", True),
     ):
         qdrant_app.auth = build_introspection_verifier(idp, cache_enabled=True)
@@ -214,7 +214,7 @@ async def test_a_revoked_introspected_token_is_refused_once_the_one_ttl_has_pass
     so the delay before a revocation is seen is one TTL, not two."""
     idp = FakeIdP()
     with (
-        patch("fastmcp.server.auth.providers.introspection.httpx.AsyncClient", fake_async_client(idp)),
+        patch("fastmcp.server.auth.providers.introspection.httpx2.AsyncClient", fake_async_client(idp)),
         patch.object(settings, "TOKEN_CACHE_ENABLED", True),
     ):
         qdrant_app.auth = build_introspection_verifier(idp, cache_enabled=True, ttl_seconds=1)
@@ -255,13 +255,15 @@ async def test_zero_max_size_cache_does_not_break_authenticated_requests(http_cl
 
 
 @pytest.mark.asyncio
-async def test_numeric_sub_token_names_a_tenant_instead_of_401(http_client, jwt_app, jwt_keys, raw_qdrant):
+async def test_a_signed_token_with_a_numeric_sub_is_refused_by_the_verifier(http_client, jwt_app, jwt_keys, raw_qdrant):
+    # FastMCP 4 builds its access token with `subject: str`, so a `sub` that is not a string (RFC 7519 says it is one) never gets as
+    # far as the tenant code, which still reads a numeric `sub` when a claims dict holds one (tests/integration/test_auth.py).
     headers = bearer(mint(jwt_keys, 12345))
 
     response = await http_client.post("/api/v1/memories", headers=headers, json=MEMORY)
 
-    assert response.status_code in (200, 201), response.text
-    assert await stored_for(raw_qdrant, "12345") == 1
+    assert response.status_code == 401, response.text
+    assert await stored_for(raw_qdrant, "12345") == 0
 
 
 @pytest.mark.asyncio

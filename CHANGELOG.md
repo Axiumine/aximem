@@ -213,8 +213,10 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 - **`fastmcp` 4.2.7 (was 3.4.10), Dependabot pull request #4** (`pyproject.toml` and `uv.lock`). FastMCP 4 keeps an attribute named
   `audience` on its introspection token verifier, typed for one audience or several, so the verifier of Aximem
-  (`AudienceIntrospectionVerifier`) keeps its own check in `required_audience` and no longer overwrites it; nothing a client or an
-  operator sees changes. Tests read `Tool.input_schema` and `Client.instructions`, the names that FastMCP 4 asks for (`inputSchema` is deprecated, and `initialize_result` is empty on a modern connection).
+  (`AudienceIntrospectionVerifier`) keeps its own check in `required_audience` and no longer overwrites it. One thing an operator can see:
+  FastMCP 4 builds its access token with a `subject` that must be a string, so a signed token (JWT mode) or an introspection answer
+  whose `sub` is a number is now refused with 401 (RFC 7519 defines `sub` as a string); with FastMCP 3 it named a tenant. A `sub` that
+  is a string, and a `tenant_id` or `tenant` claim of any kind that the tenant code accepts, work as before. Tests read `Tool.input_schema` and `Client.instructions`, the names that FastMCP 4 asks for (`inputSchema` is deprecated, and `initialize_result` is empty on a modern connection).
 
 - **The `mutation` gate checks a mutant that mutmut keeps booking "suspicious" with pytest itself.** A mutant that breaks the
   import of a module that the tests import (a validator of a request model, a function that a test module calls while it is
