@@ -23,6 +23,7 @@ CASES = [
     ("external", "app.services.memory_service", "qdrant_client"),
     ("qdrant", "app.repositories.qdrant.memory_reads", "qdrant_client"),
     ("qdrant", "app.routes.api.memories", "qdrant_client"),
+    ("infisical", "app.services.memory_service", "infisical_sdk"),
     ("metrics", "app.services.memory_service", "prometheus_client"),
     ("metrics", "app.repositories.qdrant.memory_search", "prometheus_client"),
     ("metrics", "app.routes.api.access", "prometheus_client"),
@@ -65,6 +66,7 @@ def write_startup(root):
     for allowed in ("client", "schema", "store"):
         write_module(root, f"app.repositories.qdrant.{allowed}", "import qdrant_client\n")
     write_module(root, "app.repositories.metrics.prometheus", "import prometheus_client\n")
+    write_module(root, "app.repositories.infisical_secrets", "import infisical_sdk\n")
 
 
 def check(root):

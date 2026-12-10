@@ -27,7 +27,7 @@ The server runs natively (`uv run main.py`, see the README); the repository ship
 Docker appears only as a test dependency (the real Qdrant nodes the suites run against).
 Aximem is a standalone memory server: besides Qdrant it needs no other service. The remote embeddings providers, the
 HTTP rerank provider and the `jwt` and `introspection` credential modes reach out only when selected. With
-`AUTH_MODE=static` and the model files present, the server contacts nothing but Qdrant, which
+`AUTH_MODE=static`, the model files present and no `INFISICAL_*` setting, the server contacts nothing but Qdrant, which
 [test_standalone_e2e.py](tests/e2e/test_standalone_e2e.py) proves with a connection guard.
 
 ## Component view
@@ -103,6 +103,14 @@ CLI context, checks the instance's permitted tools, and executes the registry in
 The [remote executor:106](app/routes/cli/remote_executor.py#L106) calls the server's three meta-tools
 through an MCP client; it does not build a second local Qdrant stack.
 Both conform to [ToolExecutor:14](app/protocols/executor.py#L14).
+
+**Secrets from Infisical (optional).** [`load_secrets`](app/bootstrap.py) runs before anything reads a credential: first in
+`_serve` (which then builds the auth provider again, since the one of the import did not have the secrets), in `_run_reembed`,
+in `build_runtime` and in the operator commands. With no `INFISICAL_*` setting it does nothing. Otherwise the adapter
+[infisical_secrets.py](app/repositories/infisical_secrets.py) reads the folder in a thread bounded by
+`INFISICAL_TIMEOUT_SECONDS`, and `apply_secrets` ([settings.py](app/config/settings.py)) writes the names of `SECRET_SETTINGS`
+into the shared `settings` object through their validators: Infisical wins over every local source. A failure is a
+`SecretsUnavailableError`, one `Error:` line; Infisical is asked once per process.
 
 ## MCP, HTTP, and identity
 
@@ -353,7 +361,7 @@ Embedding interfaces live in `app/protocols`; shared text preparation and owner-
 
 ## Enforced import boundaries
 
-The eight contracts in `pyproject.toml` enforce these rules, including indirect imports:
+The nine contracts in `pyproject.toml` enforce these rules, including indirect imports:
 
 | Source | Must not import |
 |---|---|
@@ -363,6 +371,7 @@ The eight contracts in `pyproject.toml` enforce these rules, including indirect 
 | Shared code above and services | `qdrant_client`, `openai`, `google`, `httpx`, `ollama`, `tensorrt`, `cuda`, `tokenizers`, `huggingface_hub`, `subprocess`, `shutil` |
 | Everything under `app.repositories.qdrant` except `client`, `schema` and `store`, plus the embedding adapters, routes, middleware, config and bootstrap | `qdrant_client` (the three allowed modules' own imports are ignored by the rule, so any other path to the library, direct or indirect, is a violation) |
 | Everything but `app.repositories.metrics` (the models, protocols, utilities, services, routes, middleware, configuration, bootstrap, the Qdrant and embedding repositories) | `prometheus_client` (the adapter's own import is ignored by the rule, so any other path to the library is a violation) |
+| The same set, with the metrics repository, apart from the adapter [infisical_secrets.py](app/repositories/infisical_secrets.py) | `infisical_sdk` (the adapter's own import is ignored by the rule) |
 | API/MCP routes, the shared server-state type and authentication middleware | Repositories or bootstrap |
 | CLI | Repositories or bootstrap, except the two startup imports below |
 

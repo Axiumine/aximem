@@ -21,6 +21,7 @@ dependencies = [
     "google-genai==2.34.0",
     "httpx==0.29.0",
     "huggingface-hub==1.4.1",
+    "infisicalsdk==1.4.1",
     "numpy==2.5.5",
     "ollama==0.6.5",
     "openai==3.63.0",
@@ -216,6 +217,20 @@ forbidden_modules = ["prometheus_client"]
 # The adapter is the allowed importer; cutting its own import leaves every other path to the library visible.
 ignore_imports = ["app.repositories.metrics.prometheus -> prometheus_client"]
 
+# Infisical is read by one adapter, which bootstrap calls; nothing else names the SDK.
+[[tool.importlinter.contracts]]
+id = "infisical"
+name = "Only the Infisical adapter imports infisical_sdk"
+type = "forbidden"
+source_modules = [
+    "app.models", "app.protocols", "app.services", "app.utils", "app.exceptions", "app.version",
+    "app.config", "app.middleware", "app.routes", "app.bootstrap",
+    "app.repositories.qdrant", "app.repositories.embeddings", "app.repositories.metrics",
+]
+forbidden_modules = ["infisical_sdk"]
+# The adapter is the allowed importer; cutting its own import leaves every other path to the library visible.
+ignore_imports = ["app.repositories.infisical_secrets -> infisical_sdk"]
+
 [[tool.importlinter.contracts]]
 id = "routes"
 name = "HTTP and MCP handlers use services instead of repositories or bootstrap"
@@ -312,7 +327,7 @@ init_typed = true
 warn_required_dynamic_aliases = true
 
 [[tool.mypy.overrides]]
-module = ["tiktoken.*", "dotenv.*", "tensorrt.*", "tensorrt_bindings.*", "cuda.*", "atheris.*"]
+module = ["tiktoken.*", "dotenv.*", "tensorrt.*", "tensorrt_bindings.*", "cuda.*", "atheris.*", "infisical_sdk.*"]
 ignore_missing_imports = true
 
 [tool.pylint.main]
