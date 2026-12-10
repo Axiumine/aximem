@@ -30,6 +30,12 @@ on:
 permissions:
   contents: read
 
+# The job runs as "root" of a user namespace that maps to the runner user and holds no capability (docs/ci-runner.md): a tar that
+# runs as that root tries to give the files of an archive the owner that the archive names, which the namespace cannot map. An
+# action that unpacks a tool (setup-uv) fails on it; this keeps the owner of the runner for every file.
+env:
+  TAR_OPTIONS: --no-same-owner
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false

@@ -134,7 +134,9 @@ def test_the_token_is_read_only_and_no_job_asks_for_more_or_for_a_secret():
     assert not any("permissions" in job for job in JOBS.values())
     assert "secrets." not in text
     assert "AXIMEM_TEST_QDRANT_API_KEY" not in text  # the key is in the environment file of the runner, not in a workflow
-    assert not {"env", "defaults"} & set(GPU)
+    assert "defaults" not in GPU
+    assert GPU.get("env", {}) == {"TAR_OPTIONS": "--no-same-owner"}  # the one variable: tar cannot map owners in the job's namespace
+    assert not any("env" in job for job in JOBS.values())
     assert "id-token" not in text
 
 
