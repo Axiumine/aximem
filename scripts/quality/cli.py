@@ -24,6 +24,8 @@ Environment knobs:
     MUTATION_MAX_SURVIVORS  survivors tolerated by the mutation gate (default 0)
     MUTATION_TIMEOUT_S      seconds one mutmut run may take (a positive integer; default 86400, 24 h)
     QUALITY_PUSH_REMOTE     remote of the push (set by the pre-push hook): its main is the base of a branch without an upstream
+    AXIMEM_GPU_LOCK         the file that a gate group which loads the GPU models locks (default /dev/shm/aximem-gpu.lock), so two
+                            gates, of two worktrees or of a worktree and the runner, never run at once
 
 QODANA_TOKEN is read from Infisical when the INFISICAL_* settings are present (in the environment, in the git-ignored
 .env, or in the .env of the main working tree), and otherwise from the environment or the .env. A secret is never printed.
@@ -37,6 +39,7 @@ import sys
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 
 from . import package, registry, wheel
@@ -51,6 +54,7 @@ from .core import (
     run,
     staged_files,
 )
+from .gpu_lock import gpu_lock
 
 # Staged, these make `pre-commit` check the whole project: they decide what the scoped gates find in unchanged files.
 GATE_CONFIG = frozenset({
@@ -103,9 +107,17 @@ def stage_files(stage: str) -> tuple[list[str] | None, list[str]]:
     return None, []
 
 
+def gpu_gates(names: list[str]) -> list[str]:
+    """The gates among ``names`` that load the GPU models (``registry.GPU_PROCESSES``)."""
+    return [n for n in names if n in registry.GPU_PROCESSES]
+
+
 def run_group(names: list[str], ctx: Ctx) -> list[Result]:
-    """Run independent gates concurrently and report them."""
-    with ThreadPoolExecutor(max_workers=len(names)) as pool:
+    """Run independent gates concurrently and report them. A group that holds the GPU waits for the GPU lock first, so two
+    gates of two worktrees (or of a worktree and the runner) never load the models at the same time."""
+    holders = gpu_gates(names)
+    lock = gpu_lock(f"{ctx.stage} {', '.join(holders)}") if holders else nullcontext()
+    with lock, ThreadPoolExecutor(max_workers=len(names)) as pool:
         results = list(pool.map(lambda n: run_gate(n, ctx), names))
     print_results(results)
     return results
@@ -171,7 +183,8 @@ def run_single(name: str, scope: str, extra: list[str]) -> int:
         files = staged_files()
     elif scope == "files":
         files = extra
-    result = run_gate(name, Ctx(stage="manual", files=files))
+    with gpu_lock(f"gate {name}") if gpu_gates([name]) else nullcontext():
+        result = run_gate(name, Ctx(stage="manual", files=files))
     print_results([result])
     print_failures([result], limit=400)
     return 1 if result.status == "FAIL" else 0

@@ -15,6 +15,13 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **The gates that load the GPU models take a machine-wide lock, so two of them never run at once.** A gate group of `snapshots`,
+  `tests-fast`, `tests`, `e2e-qdrant`, `memray` or `mutation` (and one gate of them run by hand) waits for an `flock` on
+  `/dev/shm/aximem-gpu.lock` (`AXIMEM_GPU_LOCK`) before it starts; a second gate, of another worktree or of the runner, says who holds it and
+  waits. The preflight of the tests waits for free GPU memory, but two processes that start together both find it free and the second ran out of
+  memory, which failed a local `pre-commit` and the runner's push run on the same day. A lock that cannot be opened is reported and the gate runs without it.
+  `scripts/quality/gpu_lock.py`; documented under "The GPU lock" in `docs/quality-gates.md`.
+
 - **The `qodana` gate takes its token from Infisical when the machine is set up for it** (owner decision 2026-12-08: Infisical for
   the Qodana token only). A machine with the `INFISICAL_*` connection (process environment, `.env`, or the `.env` of the main
   working tree, so a worktree needs none) asks its Infisical folder for `QODANA_TOKEN` and that answer wins; with no

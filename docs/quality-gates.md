@@ -488,6 +488,24 @@ port, a path outside `tmp_path`) belongs in the serial process: mark it `qdrant`
 pull request for a marker of its own. `pytest -n N` run by hand on the whole suite is still bounded by the GPU preflight
 (about 4.5 GiB per worker that holds engines).
 
+### The GPU lock
+
+A gate group that loads the TensorRT models (`snapshots`, `tests-fast`, `tests`, `e2e-qdrant`, `memray`, `mutation`: the keys of
+`GPU_PROCESSES`) takes a machine-wide lock first, and a second one waits for it, whichever worktree, session or runner job it
+comes from. The test preflight waits for free GPU memory, but two processes that start at the same moment both find it free and
+both load their engines: the second runs out of memory (`TensorRTStartupError ... OutOfMemory`) and a gate fails for a reason that
+is not in the code, as did the local `pre-commit` that started while the runner's push run was loading its models.
+
+* The lock is an `flock` on `/dev/shm/aximem-gpu.lock` (`AXIMEM_GPU_LOCK` names another file) that every local user can open, so it
+  is released when the process that holds it ends, however it ends. The file holds the pid, the time and the gate group of the
+  holder, and a waiting gate prints them ("waiting for the GPU lock (held by pid 4242 10:00:00 pre-push tests)") and again every ten minutes.
+* A group of static gates, `coverage` and `qodana` takes no lock. A command that a gate starts does not ask for it again
+  (`AXIMEM_GPU_LOCK_HELD`), and `tests/__init__.py` sets that variable so a test that runs a group with a fake gate never waits for a real one.
+* A lock that cannot be opened (a read-only directory, a service that hides `/dev/shm`) is reported and the gate runs without it:
+  the lock keeps gates from colliding, and a refused gate would be worse than the collision.
+* One gate group holds the lock for as long as it runs: a `mutation` group takes over an hour, and a `pre-commit` of another worktree waits for it. A
+  command that is not a gate (`pytest` by hand, an engine build) does not take it; run it as `flock /dev/shm/aximem-gpu.lock <command>`.
+
 ### Coverage
 
 `tests` collects branch coverage from `tests/architecture`, `tests/integration` and `tests/e2e`, one data file for the
