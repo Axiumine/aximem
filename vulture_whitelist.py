@@ -22,12 +22,7 @@ from app.models.memory_models import (
     MemorySummary,
     ObsoleteMatch,
 )
-from app.protocols.embedding_protocol import EmbeddingsAdapter
-from app.repositories.embeddings.embedding_adapter import (
-    _EmbeddingsCreateKwargs,
-    _OneTextPerRequest,
-)
-from app.repositories.embeddings.gateway_adapter import GatewayEmbeddingsAdapter
+from app.repositories.embeddings.embedding_adapter import _EmbeddingsCreateKwargs
 from app.repositories.embeddings.model_profile import ModelProfile
 from app.repositories.embeddings.supported_models import profile_for
 from app.repositories.embeddings.tensorrt_embedder import TensorRTEmbedder
@@ -51,9 +46,6 @@ Settings.AGENT_MODEL
 # ``embed_query`` is the query side of every embeddings adapter, ``ModelProfile`` and ``profile_for`` hold what a
 # model needs written before a text and how it pools, and the four settings let an operator override them. Each
 # name leaves this group as the code that reads it lands, so a name left here after that is dead code.
-EmbeddingsAdapter.embed_query
-_OneTextPerRequest.embed_query
-GatewayEmbeddingsAdapter.embed_query
 TensorRTEmbedder.embed_query
 ModelProfile.normalize
 ModelProfile.query_prefix

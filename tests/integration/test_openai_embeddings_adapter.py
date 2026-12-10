@@ -21,6 +21,8 @@ def mock_settings():
         mock.OPENAI_BASE_URL = ""
         mock.OPENAI_SUPPORTS_DIMENSIONS = True
         mock.EMBEDDING_REQUEST_TIMEOUT_SECONDS = 45.0
+        mock.EMBEDDING_QUERY_PREFIX = ""
+        mock.EMBEDDING_DOCUMENT_PREFIX = ""
         yield mock
 
 
