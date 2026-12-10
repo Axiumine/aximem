@@ -16,10 +16,12 @@ from app.models.tool_registry_models import (
     ToolParameter,
     ToolParameterDef,
 )
+from app.routes.mcp.size_limit_text import refusal_clause
 from app.routes.mcp.tool_adapters import create_memory_adapters
 from app.routes.mcp.tool_registry import ToolRegistry
 from app.services.memory_service import MemoryService
 from app.services.re_embedding_service import ReEmbeddingService
+from app.utils.token_window import MemorySizeLimit
 
 logger = logging.getLogger(__name__)
 
@@ -82,16 +84,22 @@ def register_simplified_tool(
 def register_memory_tools_metadata(
     registry: ToolRegistry,
     adapters: dict[str, Any],
+    size_limit: MemorySizeLimit,
 ) -> None:
-    """Register memory tool metadata and implementations"""
+    """Register memory tool metadata and implementations
+
+    ``size_limit`` is what the memory repository enforces (it depends on the tokenizers the server holds, so it is
+    known only once the models have loaded): the descriptions of ``create_memory`` and ``update_memory`` tell it.
+    """
+    size_refusal = refusal_clause(size_limit)
     tools: list[ToolDef] = [
         {
             "name": "create_memory",
             "mutates": True,
             "description": (
                 "Create atomic memory with auto-linking and lifecycle management. Stores one "
-                "concept of about 1,200 characters of technical text; a longer memory is refused, "
-                "so split it into linked memories. With a key it is a living note: saving again "
+                f"concept of about 1,200 characters of technical text ({size_refusal}); split a "
+                "longer note into linked memories. With a key it is a living note: saving again "
                 "with the same project and key makes the new memory the live one and marks the "
                 "previous one obsolete, which keeps the history."
             ),
@@ -106,7 +114,7 @@ def register_memory_tools_metadata(
                 {
                     "name": "content",
                     "type": "str",
-                    "description": "Memory content - single concept, about 1,200 characters of technical text (a longer memory is refused)",
+                    "description": f"Memory content - single concept, about 1,200 characters of technical text ({size_refusal})",
                     "required": True,
                     "example": "Selected XTTS-v2 for voice cloning - provides high quality output with low latency",
                 },
@@ -351,7 +359,10 @@ def register_memory_tools_metadata(
         {
             "name": "update_memory",
             "mutates": True,
-            "description": "Update existing memory fields using PATCH semantics (only specified fields are updated)",
+            "description": (
+                "Update existing memory fields using PATCH semantics (only specified fields are updated). "
+                f"An edit of the text is held to the size limit of a new memory ({size_refusal})."
+            ),
             "parameters": [
                 {
                     "name": "memory_id",
@@ -377,7 +388,7 @@ def register_memory_tools_metadata(
                 {
                     "name": "content",
                     "type": "Optional[str]",
-                    "description": "New content (optional)",
+                    "description": f"New content (optional; {size_refusal})",
                     "required": False,
                     "default": None,
                     "example": "Updated content with new information",
@@ -889,6 +900,7 @@ def register_all_tools_metadata(
     registry: ToolRegistry,
     memory_service: MemoryService,
     re_embedding_service: ReEmbeddingService,
+    size_limit: MemorySizeLimit,
 ) -> None:
     """Register all tool metadata and implementations
 
@@ -896,12 +908,13 @@ def register_all_tools_metadata(
         registry: ToolRegistry instance to register tools with
         memory_service: MemoryService instance
         re_embedding_service: ReEmbeddingService instance created at startup
+        size_limit: The size limit the memory repository enforces, which the tool descriptions tell
     """
     logger.info("Starting tool registration")
 
     memory_adapters = create_memory_adapters(memory_service, re_embedding_service)
 
-    register_memory_tools_metadata(registry, memory_adapters)
+    register_memory_tools_metadata(registry, memory_adapters, size_limit)
 
     # Log summary
     categories = registry.list_categories()

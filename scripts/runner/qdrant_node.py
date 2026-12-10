@@ -189,7 +189,8 @@ def start() -> int:
     data = data_directory(directory)
     (directory / "data").write_text(str(data), encoding="utf-8")  # where stop finds it again
     with (directory / "qdrant.log").open("wb") as log:
-        process = subprocess.Popen(  # nosec B603  # noqa: S603 - the pinned binary, no shell, an environment of its own
+        # The node outlives this step on purpose: the next steps use it and ``stop`` ends it, so no ``with`` closes it here.
+        process = subprocess.Popen(  # nosec B603  # noqa: S603  # pylint: disable=consider-using-with
             [str(binary)],
             cwd=directory,
             env=node_environment(data, http_port, grpc_port, key),

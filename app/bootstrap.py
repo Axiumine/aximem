@@ -49,8 +49,10 @@ from app.protocols.metrics_protocol import (
     ReportsMetrics,
     ServesMetrics,
 )
+from app.routes.mcp.instructions import server_instructions
 from app.routes.mcp.tool_metadata_registry import register_all_tools_metadata
 from app.routes.mcp.tool_registry import ToolRegistry
+from app.utils.token_window import MemorySizeLimit
 
 if TYPE_CHECKING:
     from app.protocols.embedding_protocol import EmbeddingsAdapter
@@ -340,6 +342,10 @@ class Runtime:
     registry: ToolRegistry
     permitted_tools: set[str]
     instance_scopes: frozenset[str]
+    # What the repository enforces on the size of a memory, and the server instructions that tell it: both are known
+    # only once the models have loaded (they depend on which tokenizers the server holds)
+    size_limit: MemorySizeLimit
+    instructions: str
     adapters: tuple[Any, ...] = ()
     metrics: Metrics = NO_METRICS
 
@@ -444,6 +450,8 @@ async def build_runtime() -> Runtime:
     from app.services.re_embedding_service import ReEmbeddingService
 
     repository = stack.memory_repository(embeddings_adapter, reranker_adapter, metrics)
+    size_limit = repository.size_limit()
+    logger.info(size_limit.startup_line())
     memory_service = MemoryService(repository, metrics)
     re_embedding_service = ReEmbeddingService(repository, embeddings_adapter)
 
@@ -452,6 +460,7 @@ async def build_runtime() -> Runtime:
         registry=registry,
         memory_service=memory_service,
         re_embedding_service=re_embedding_service,
+        size_limit=size_limit,
     )
 
     categories = registry.list_categories()
@@ -478,6 +487,8 @@ async def build_runtime() -> Runtime:
         instance_scopes=instance_scopes,
         adapters=adapters,
         metrics=metrics,
+        size_limit=size_limit,
+        instructions=server_instructions(size_limit),
     )
 
 

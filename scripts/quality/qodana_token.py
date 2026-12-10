@@ -150,4 +150,3 @@ def missing_message(token: QodanaToken) -> str:
 def environment_of(token: QodanaToken) -> dict[str, str]:
     """The environment that the ``qodana`` command gets: the token alone, never a command-line argument."""
     return {TOKEN_NAME: token.value} if token.value else {}
-
