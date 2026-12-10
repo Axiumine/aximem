@@ -12,6 +12,12 @@ read by the matrix tests, which hold the GPU engine to it. ``kind`` is ``embedde
 * ``pairs``: for an embedder, ``{"query", "passage"}`` texts whose own passage must rank first; for a reranker,
   ``{"query", "relevant", "irrelevant"}`` texts where the relevant passage must score above the irrelevant one;
 * ``expected_limit``: the size limit in tokens that the documentation lists for the model.
+
+The recorder (``scripts/record_model_fixture.py``) writes more, which the matrix tests (``tests/models``) read: ``onnx_sha256``
+(the file the reference was computed from, which the engine must be built from), ``licence`` and ``gpu_memory_mib`` (the
+numbers of the table of supported models), ``tokenizer`` (the pad token and the special tokens a text and a pair take) and, for
+an embedder, a ``query_vector`` in each ``golden`` entry (the reference of the query side, with the query prefix). They are
+optional in the format, so a fixture of the first form is still valid; ``incomplete`` lists what a model of the matrix lacks.
 """
 import json
 from pathlib import Path
@@ -20,21 +26,68 @@ from typing import Any
 FIXTURE_DIR = Path(__file__).parent / "fixtures" / "models"
 KINDS = ("embedder", "reranker")
 TOP_KEYS = {"slug", "kind", "repository", "revision", "profile", "golden", "pairs", "expected_limit"}
+EXTRA_KEYS = {"onnx_sha256", "licence", "gpu_memory_mib", "tokenizer"}
 GOLDEN_KEYS = {"embedder": {"text", "vector"}, "reranker": {"query", "passage", "score"}}
+GOLDEN_EXTRA_KEYS = {"embedder": {"query_vector"}, "reranker": set()}
+TOKENIZER_KEYS = {"pad_token", "pad_id", "single_special_tokens", "pair_special_tokens"}
 PAIR_KEYS = {"embedder": {"query", "passage"}, "reranker": {"query", "relevant", "irrelevant"}}
 
 
 def _entry_problems(data: dict[str, Any], kind: str) -> list[str]:
     """What is wrong with the ``golden`` and ``pairs`` lists of a fixture of a known kind."""
     found: list[str] = []
-    for field, keys in (("golden", GOLDEN_KEYS[kind]), ("pairs", PAIR_KEYS[kind])):
+    fields = (("golden", GOLDEN_KEYS[kind], GOLDEN_EXTRA_KEYS[kind]), ("pairs", PAIR_KEYS[kind], set()))
+    for field, keys, extra in fields:
         entries = data.get(field)
         if not isinstance(entries, list) or not entries:
             found.append(f"{field} must be a list with at least one entry")
             continue
-        wrong = (index for index, entry in enumerate(entries) if not isinstance(entry, dict) or entry.keys() != keys)
+        wrong = (
+            index for index, entry in enumerate(entries)
+            if not isinstance(entry, dict) or not keys <= entry.keys() <= keys | extra
+        )
         found += [f"{field}[{index}] must have exactly the keys {', '.join(sorted(keys))}" for index in wrong]
     return found
+
+
+def _scalar_problems(data: dict[str, Any]) -> list[str]:
+    """What is wrong with the SHA-256, the licence and the GPU memory, which a fixture may hold."""
+    found: list[str] = []
+    sha = data.get("onnx_sha256", "0" * 64)
+    if not (isinstance(sha, str) and len(sha) == 64 and set(sha) <= set("0123456789abcdef")):
+        found.append("onnx_sha256 must be 64 lowercase hexadecimal digits")
+    licence = data.get("licence", "x")
+    if not isinstance(licence, str) or not licence:
+        found.append("licence must be a non-empty string")
+    memory = data.get("gpu_memory_mib", 1)
+    if not isinstance(memory, int) or isinstance(memory, bool) or memory < 1:
+        found.append("gpu_memory_mib must be a positive integer")
+    return found
+
+
+def _extra_problems(data: dict[str, Any]) -> list[str]:
+    """What is wrong with the optional parts of a fixture that has them (the types of the numbers and of the vectors)."""
+    found = _scalar_problems(data)
+    tokenizer = data.get("tokenizer")
+    if tokenizer is not None and (not isinstance(tokenizer, dict) or tokenizer.keys() != TOKENIZER_KEYS):
+        found.append(f"tokenizer must have exactly the keys {', '.join(sorted(TOKENIZER_KEYS))}")
+    golden = data["golden"] if data["kind"] == "embedder" else []
+    found += [
+        f"golden[{index}] query_vector must be as wide as vector" for index, entry in enumerate(golden)
+        if "query_vector" in entry and len(entry["query_vector"]) != len(entry["vector"])
+    ]
+    return found
+
+
+def incomplete(data: dict[str, Any]) -> list[str]:
+    """What a model of the matrix needs that the format leaves optional and the fixture does not hold."""
+    missing = [f"missing key {key!r}" for key in sorted(EXTRA_KEYS - data.keys())]
+    if data.get("kind") == "embedder":
+        missing += [
+            f"golden[{index}] has no query_vector"
+            for index, entry in enumerate(data.get("golden", [])) if "query_vector" not in entry
+        ]
+    return missing
 
 
 def problems(data: Any) -> list[str]:
@@ -42,7 +95,7 @@ def problems(data: Any) -> list[str]:
     if not isinstance(data, dict):
         return ["the fixture is not an object"]
     found = [f"missing key {key!r}" for key in sorted(TOP_KEYS - data.keys())]
-    found += [f"unknown key {key!r}" for key in sorted(data.keys() - TOP_KEYS)]
+    found += [f"unknown key {key!r}" for key in sorted(data.keys() - TOP_KEYS - EXTRA_KEYS)]
     kind = data.get("kind")
     if kind not in KINDS:
         return [*found, f"kind must be one of {', '.join(KINDS)}"]
@@ -50,7 +103,7 @@ def problems(data: Any) -> list[str]:
     limit = data.get("expected_limit")
     if not isinstance(limit, int) or limit < 1:
         found.append("expected_limit must be a positive integer")
-    return found
+    return found or _extra_problems(data)
 
 
 def load(slug: str) -> dict[str, Any]:

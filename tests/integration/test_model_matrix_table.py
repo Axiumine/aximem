@@ -1,0 +1,243 @@
+# SPDX-FileCopyrightText: 2026 Giovanni Manzoni
+# SPDX-License-Identifier: AGPL-3.0-only
+
+"""The fixtures of the model matrix, the table of supported models they must agree with, the recorder and the table generator.
+
+These tests need neither the GPU nor a Qdrant node: they read the fixtures that the matrix gate (``tests/models``) holds the
+engines to, and check that every model of ``SUPPORTED_MODELS`` has one (the documentation claims no model that the gate does not
+run), that each fixture is complete and says what the code resolves for its model, and that the recorder and the generator of the
+documentation table do what they say.
+"""
+import json
+
+import numpy as np
+import pytest
+from tokenizers import Tokenizer
+from tokenizers.models import WordLevel
+from tokenizers.pre_tokenizers import Whitespace
+
+from app.repositories.embeddings.supported_models import SUPPORTED_MODELS, profile_for
+from app.repositories.embeddings.tensorrt_model import PINNED_REVISIONS
+from scripts import gen_model_table, record_model_fixture
+from scripts.model_reference import pick_score, pool
+from tests import model_fixtures
+from tests.models import support
+
+SLUGS = model_fixtures.slugs()
+EMBEDDERS = support.fixture_slugs("embedder")
+DEFAULTS = {"BAAI/bge-small-en-v1.5": "embedder", "Xenova/ms-marco-MiniLM-L-12-v2": "reranker"}
+
+
+def test_the_two_default_models_are_in_the_matrix():
+    kinds = {model_fixtures.load(slug)["repository"]: model_fixtures.load(slug)["kind"] for slug in SLUGS}
+
+    assert {repository: kinds.get(repository) for repository in DEFAULTS} == DEFAULTS
+    assert support.DEFAULT_EMBEDDER in SLUGS
+    assert support.DEFAULT_RERANKER in SLUGS
+
+
+def test_every_model_of_the_table_of_supported_models_has_a_fixture_and_every_fixture_names_a_model_that_is_listed():
+    repositories = {model_fixtures.load(slug)["repository"] for slug in SLUGS}
+
+    assert set(SUPPORTED_MODELS) <= repositories
+    assert repositories <= set(SUPPORTED_MODELS) | set(DEFAULTS)
+
+
+@pytest.mark.parametrize("slug", SLUGS)
+def test_a_fixture_is_complete_named_after_its_model_and_pinned_to_the_revision_the_code_fetches(slug):
+    fixture = model_fixtures.load(slug)
+
+    assert model_fixtures.incomplete(fixture) == []
+    assert fixture["slug"] == slug == fixture["repository"].replace("/", "--")
+    assert fixture["revision"] == PINNED_REVISIONS.get(fixture["repository"], "main")
+
+
+@pytest.mark.parametrize("slug", SLUGS)
+def test_the_profile_of_a_fixture_is_the_one_the_code_resolves_for_the_model(slug):
+    fixture = model_fixtures.load(slug)
+
+    resolved = profile_for(fixture["repository"], fixture["revision"])
+
+    assert support.profile_differences(fixture["profile"], resolved) == {}
+
+
+@pytest.mark.parametrize("slug", EMBEDDERS)
+def test_the_vectors_of_an_embedder_fixture_are_as_wide_as_its_profile_says_and_the_prefixes_make_the_sides_differ(slug):
+    fixture = model_fixtures.load(slug)
+    profile = fixture["profile"]
+    golden = fixture["golden"]
+    differs = [support.cosine(entry["vector"], entry["query_vector"]) < support.COSINE_MIN for entry in golden]
+
+    assert {len(entry[side]) for entry in golden for side in ("vector", "query_vector")} == {profile["native_dims"]}
+    assert len(fixture["pairs"]) == 10
+    if profile["normalize"]:
+        norms = [np.linalg.norm(entry["vector"]) for entry in golden]
+        assert norms == pytest.approx([1.0] * len(golden), abs=1e-6)
+    if profile["query_prefix"] != profile["document_prefix"]:
+        assert sum(differs) >= len(golden) - 1
+    else:
+        assert not any(differs)
+
+
+@pytest.mark.parametrize("slug", support.fixture_slugs("reranker"))
+def test_a_reranker_fixture_scores_each_relevant_passage_above_its_irrelevant_one_in_the_reference(slug):
+    fixture = model_fixtures.load(slug)
+    scores = {(entry["query"], entry["passage"]): entry["score"] for entry in fixture["golden"]}
+
+    wrong = [
+        pair["query"] for pair in fixture["pairs"]
+        if scores[(pair["query"], pair["relevant"])] <= scores[(pair["query"], pair["irrelevant"])]
+    ]
+
+    assert wrong == []
+    assert len(fixture["pairs"]) >= 5
+
+
+def test_every_model_is_in_a_pair_and_the_default_pair_comes_first():
+    pairs = support.pair_ids()
+
+    assert pairs[0] == (support.DEFAULT_EMBEDDER, support.DEFAULT_RERANKER)
+    assert {embedder for embedder, _ in pairs} == set(EMBEDDERS)
+    assert {reranker for _, reranker in pairs} == set(support.fixture_slugs("reranker"))
+    assert len(pairs) == len(set(pairs)) == len(EMBEDDERS) + len(support.fixture_slugs("reranker")) - 1
+
+
+# ---- the table generator ----------------------------------------------------------------------------------------------------
+
+
+def fixture_of(kind, repository, **profile):
+    base = {"pooling": "cls", "window": 512, "query_prefix": "", "document_prefix": "", "matryoshka_dims": [],
+            "native_dims": 384, "logits": "single"}
+    return {"kind": kind, "repository": repository, "profile": base | profile, "expected_limit": 510, "licence": "mit",
+            "gpu_memory_mib": 370}
+
+
+def test_the_table_lists_the_embedders_and_the_rerankers_with_the_numbers_of_their_fixtures():
+    fixtures = [
+        fixture_of("embedder", "a/e5", pooling="mean", query_prefix="query: ", document_prefix="passage: ", window=256,
+                   matryoshka_dims=[256, 128], native_dims=768),
+        fixture_of("reranker", "b/rank", logits="pair") | {"licence": "cc-by-nc-4.0", "gpu_memory_mib": 1536, "expected_limit": 444},
+    ]
+
+    assert gen_model_table.table(fixtures).splitlines() == [
+        "### Embedders",
+        "",
+        "| Model | Dimensions | Window | Pooling | Query prefix | Document prefix | Size limit | Licence | GPU memory |",
+        "|---|---|---|---|---|---|---|---|---|",
+        "| `a/e5` | 768 (256, 128 by truncation) | 256 | MEAN | `query: ` | `passage: ` | 510 | MIT | 370 MiB |",
+        "",
+        "### Rerankers",
+        "",
+        "| Model | Window | Scores | Size limit | Licence | GPU memory |",
+        "|---|---|---|---|---|---|",
+        "| `b/rank` | 512 | two logits (the positive class) | 444 | cc-by-nc-4.0 | 1.5 GiB |",
+    ]
+
+
+def test_the_default_models_are_marked_and_come_first(tmp_path):
+    for fixture in (
+        fixture_of("embedder", "z/last"), fixture_of("embedder", "BAAI/bge-small-en-v1.5"), fixture_of("embedder", "a/first"),
+    ):
+        (tmp_path / f"{fixture['repository'].replace('/', '--')}.json").write_text(json.dumps(fixture), encoding="utf-8")
+
+    rows = [fixture["repository"] for fixture in gen_model_table.load_fixtures(tmp_path)]
+
+    assert rows == ["BAAI/bge-small-en-v1.5", "a/first", "z/last"]
+    assert gen_model_table.name(fixture_of("embedder", "BAAI/bge-small-en-v1.5")) == "`BAAI/bge-small-en-v1.5` (default)"
+    assert gen_model_table.name(fixture_of("embedder", "a/first")) == "`a/first`"
+
+
+def test_the_table_of_the_repository_has_one_row_for_each_fixture(capsys):
+    assert gen_model_table.main() == 0
+
+    out = capsys.readouterr().out
+    assert [line for line in out.splitlines() if line.startswith("| `")] == [
+        gen_model_table.embedder_row(model_fixtures.load(slug)) for slug in EMBEDDERS
+    ] + [gen_model_table.reranker_row(model_fixtures.load(slug)) for slug in support.fixture_slugs("reranker")]
+
+
+def test_a_model_of_the_table_of_supported_models_without_a_fixture_ends_the_command_and_prints_no_table(monkeypatch, capsys):
+    monkeypatch.setitem(SUPPORTED_MODELS, "x/unproven", profile_for("x/unproven"))
+
+    assert gen_model_table.main() == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "no fixture, so the matrix does not run: x/unproven" in captured.err
+
+
+@pytest.mark.parametrize(("mebibytes", "shown"), [(370, "370 MiB"), (1023, "1023 MiB"), (1024, "1.0 GiB"), (1536, "1.5 GiB")])
+def test_the_gpu_memory_is_shown_in_mebibytes_below_a_gibibyte(mebibytes, shown):
+    assert gen_model_table.memory(mebibytes) == shown
+
+
+# ---- the recorder -------------------------------------------------------------------------------------------------------
+
+
+def test_a_fixture_is_written_with_one_line_for_each_entry_and_reads_back_as_it_was():
+    fixture = {
+        "slug": "a--b", "kind": "embedder", "profile": {"pooling": "cls"},
+        "golden": [{"text": "x", "vector": [0.1, 0.2]}, {"text": "y", "vector": [0.3, 0.4]}],
+        "pairs": [{"query": "q", "passage": "p"}], "expected_limit": 510,
+    }
+
+    written = record_model_fixture.dump(fixture)
+
+    assert json.loads(written) == fixture
+    assert written.splitlines() == [
+        "{",
+        '  "slug": "a--b",',
+        '  "kind": "embedder",',
+        '  "profile": {"pooling": "cls"},',
+        '  "golden": [',
+        '    {"text": "x", "vector": [0.1, 0.2]},',
+        '    {"text": "y", "vector": [0.3, 0.4]}',
+        "  ],",
+        '  "pairs": [',
+        '    {"query": "q", "passage": "p"}',
+        "  ],",
+        '  "expected_limit": 510',
+        "}",
+    ]
+
+
+def test_a_fixture_is_named_after_its_repository_the_way_the_model_directory_is():
+    assert record_model_fixture.slug_of("BAAI/bge-small-en-v1.5") == "BAAI--bge-small-en-v1.5"
+    assert record_model_fixture.slug_of("plain") == "plain"
+
+
+def test_the_limit_of_an_embedder_is_its_window_less_its_special_tokens_and_its_document_prefix(tmp_path):
+    vocabulary = {"[UNK]": 0, "query": 1, ":": 2, "passage": 3}
+    tokenizer = Tokenizer(WordLevel(vocabulary, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = Whitespace()
+    path = tmp_path / "tokenizer.json"
+    tokenizer.save(str(path))
+    facts = {"single_special_tokens": 2, "pair_special_tokens": 3}
+
+    class Profile:
+        window = 512
+        document_prefix = "passage: "
+
+    assert record_model_fixture.prefix_tokens(path, "passage: ") == 2
+    assert record_model_fixture.prefix_tokens(path, "") == 0
+    assert record_model_fixture.expected_limit("embedder", Profile, facts, path) == 512 - 2 - 2
+    assert record_model_fixture.expected_limit("reranker", Profile, facts, path) == 512 - 64 - 3
+
+
+# ---- the reference -----------------------------------------------------------------------------------------------------
+
+
+def test_cls_pooling_reads_the_first_token_and_mean_pooling_averages_the_tokens_the_mask_keeps():
+    hidden = np.array([[3.0, 4.0], [6.0, 8.0], [100.0, 100.0]])
+
+    assert pool(hidden, [1, 1, 0], "cls", normalize=False).tolist() == [3.0, 4.0]
+    assert pool(hidden, [1, 1, 0], "mean", normalize=False).tolist() == [4.5, 6.0]
+    assert pool(hidden, [1, 1, 1], "mean", normalize=False).tolist() == pytest.approx([109 / 3, 112 / 3])
+    assert pool(hidden, [1, 1, 0], "cls", normalize=True).tolist() == pytest.approx([0.6, 0.8])
+    assert pool(hidden, [1, 1, 0], "mean", normalize=True).tolist() == pytest.approx([0.6, 0.8])
+
+
+def test_the_score_of_a_pair_is_the_one_logit_or_the_positive_one_of_two():
+    assert pick_score(np.array([[2.5]]), "single") == 2.5
+    assert pick_score(np.array([[-1.0, 3.5]]), "pair") == 3.5
+    assert pick_score(np.array([[7.0, 1.0]]), "single") == 7.0  # the layout is the profile's, not guessed from the shape
