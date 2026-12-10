@@ -52,6 +52,10 @@ class _OneTextPerRequest(EmbeddingsAdapter):
     async def generate_embeddings(self, texts: list[str]) -> list[list[float]]:
         return [await self.generate_embedding(text) for text in texts]
 
+    async def embed_query(self, text: str) -> list[float]:
+        """The vector of a search query: the call for a stored text, until a prefix is set."""
+        return await self.generate_embedding(text)
+
     def _checked(self, vector: Sequence[float]) -> list[float]:
         """The vector as floats, refusing one that is not ``EMBEDDING_DIMENSIONS`` wide or holds a non-finite number.
 

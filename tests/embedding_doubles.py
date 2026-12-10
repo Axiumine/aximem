@@ -84,6 +84,9 @@ class DelegatingEmbedder:
     async def generate_embeddings(self, texts: list[str]) -> list[list[float]]:
         return [await self.generate_embedding(text) for text in texts]
 
+    async def embed_query(self, text: str) -> list[float]:
+        return await self.generate_embedding(text)
+
 
 class NarrowedEmbedder(DelegatingEmbedder):
     """The real vector cut to ``settings.EMBEDDING_DIMENSIONS`` components and scaled back to length 1.

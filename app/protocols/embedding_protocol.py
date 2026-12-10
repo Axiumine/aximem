@@ -12,8 +12,18 @@ EMBEDDING_BATCH_LIMIT = 256
 
 
 class EmbeddingsAdapter(Protocol):
-    """Contract for an Embeddings Adapter"""
+    """Contract for an Embeddings Adapter
+
+    A model may read a search query and a stored text differently (a prefix written before each,
+    an instruction before the query). ``generate_embedding`` and ``generate_embeddings`` embed a
+    **stored text** (the document side); a search embeds its query with ``embed_query``. An
+    adapter whose model treats both alike answers both with the same vector.
+    """
     async def generate_embedding(self, text: str) -> list[float]:
+        ...
+
+    async def embed_query(self, text: str) -> list[float]:
+        """The vector of a search query (the query side of the model)."""
         ...
 
     async def generate_embeddings(self, texts: list[str]) -> list[list[float]]:

@@ -870,6 +870,26 @@ ENFORCE_ENV_OVERWRITE=true
 - **Note**: Must match the model's output dimensions. With `TensorRT` the server embeds one text at startup and refuses to start with an error that names both widths when they differ; with `gateway`, `Azure`, `Google`, `OpenAI` and `Ollama` every reply is checked (the vector must be exactly this wide and hold no NaN or infinite number; a wrong width is refused with `<provider> returned N-dimensional embeddings but EMBEDDING_DIMENSIONS is M`, and a re-embedding then records the batch as failed at once). Changing it for existing memories needs `--re-embed`
 - **Example**: `EMBEDDING_DIMENSIONS=384`
 
+### `EMBEDDING_POOLING`
+- **Default**: blank (the model's own metadata; CLS pooling when it says nothing)
+- **Values**: `cls`, `mean`, blank
+- **Description**: How the local embedder turns the token vectors of a text into one vector: the vector of the first token (`cls`, what the bge models define) or the mean of all of them over the attention mask (`mean`, what e5, nomic and the sentence-transformers models define)
+- **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. A change makes every stored vector differ from a new one: run `aximem --re-embed` ([embedding migration](embedding_migration.md))
+- **Example**: `EMBEDDING_POOLING=mean`
+
+### `EMBEDDING_QUERY_PREFIX` and `EMBEDDING_DOCUMENT_PREFIX`
+- **Default**: blank (the model's own prompts; none for the bge models)
+- **Description**: The text written before a search query and before a stored text when it is embedded, for models that were trained with one (`query: ` and `passage: ` for e5, `search_query: ` and `search_document: ` for nomic)
+- **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. A prefix counts against the size limit of a memory. A change of the document prefix changes every stored vector: run `aximem --re-embed`
+- **Example**: `EMBEDDING_DOCUMENT_PREFIX=passage: `
+
+### `MODEL_WINDOW_CAP`
+- **Default**: `512`
+- **Values**: Integers from 8
+- **Description**: The most tokens a local model reads: the lower of this and the model's own window. A model with a longer window (8192 for nomic and bge-m3) is read up to this many tokens, which keeps the GPU memory of its engine as it is for a 512-token model
+- **Note**: Only used for the local TensorRT models. Changing it builds a new engine once
+- **Example**: `MODEL_WINDOW_CAP=512`
+
 ### `EMBEDDING_TF32`
 - **Default**: `false`
 - **Values**: `true`, `false`

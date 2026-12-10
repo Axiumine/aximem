@@ -22,7 +22,15 @@ from app.models.memory_models import (
     MemorySummary,
     ObsoleteMatch,
 )
-from app.repositories.embeddings.embedding_adapter import _EmbeddingsCreateKwargs
+from app.protocols.embedding_protocol import EmbeddingsAdapter
+from app.repositories.embeddings.embedding_adapter import (
+    _EmbeddingsCreateKwargs,
+    _OneTextPerRequest,
+)
+from app.repositories.embeddings.gateway_adapter import GatewayEmbeddingsAdapter
+from app.repositories.embeddings.model_profile import ModelProfile
+from app.repositories.embeddings.supported_models import profile_for
+from app.repositories.embeddings.tensorrt_embedder import TensorRTEmbedder
 from app.routes.cli.remote_executor import RemoteExecutor
 from scripts.quality import registry
 from test_harness.report import ReportIssue, ReportStep, WalkthroughReport
@@ -38,6 +46,26 @@ Settings.ENCODING_VERSION
 Settings.AGENT_ID
 Settings.AGENT_VERSION
 Settings.AGENT_MODEL
+
+# --- the contract of the model-profile work: written first, read by the tracks that wire it ------
+# ``embed_query`` is the query side of every embeddings adapter, ``ModelProfile`` and ``profile_for`` hold what a
+# model needs written before a text and how it pools, and the four settings let an operator override them. Each
+# name leaves this group as the code that reads it lands, so a name left here after that is dead code.
+EmbeddingsAdapter.embed_query
+_OneTextPerRequest.embed_query
+GatewayEmbeddingsAdapter.embed_query
+TensorRTEmbedder.embed_query
+ModelProfile.normalize
+ModelProfile.query_prefix
+ModelProfile.document_prefix
+ModelProfile.native_dims
+ModelProfile.matryoshka_dims
+ModelProfile.external_data
+profile_for
+Settings.EMBEDDING_POOLING
+Settings.EMBEDDING_QUERY_PREFIX
+Settings.EMBEDDING_DOCUMENT_PREFIX
+Settings.MODEL_WINDOW_CAP
 
 # --- pydantic-settings hook, called by BaseSettings when it builds the sources ---------------
 # settings_customise_sources keeps the working directory's settings file from naming the CLI's server (SR-1).

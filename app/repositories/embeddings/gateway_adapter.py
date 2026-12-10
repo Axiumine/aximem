@@ -209,6 +209,10 @@ class GatewayEmbeddingsAdapter(EmbeddingsAdapter):
     async def generate_embedding(self, text: str) -> list[float]:
         return (await self.generate_embeddings([text]))[0]
 
+    async def embed_query(self, text: str) -> list[float]:
+        """The vector of a search query: the request for a stored text, until a prefix is set."""
+        return await self.generate_embedding(text)
+
     async def generate_embeddings(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []

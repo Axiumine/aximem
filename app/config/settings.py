@@ -59,6 +59,8 @@ EMBEDDING_PROVIDERS = ("TensorRT", "Azure", "Google", "OpenAI", "Ollama", "gatew
 RERANKING_PROVIDERS = ("TensorRT", "HTTP")
 LOG_FORMATS = ("console", "json")
 LOG_LEVELS = ("INFO", "DEBUG", "WARNING", "ERROR", "CRITICAL")
+# EMBEDDING_POOLING: blank leaves it to the model's own metadata (CLS when the model says nothing)
+EMBEDDING_POOLINGS = ("", "cls", "mean")
 # AUTH_MODE has no default choice: a blank value stays blank and the server refuses to start
 AUTH_MODES = ("none", "jwt", "introspection", "static")
 # The memory text fields a keyword leg can search. ``tags`` is left out: it already carries the
@@ -70,6 +72,7 @@ _CHOICES = {
     "RERANKING_PROVIDER": RERANKING_PROVIDERS,
     "LOG_FORMAT": LOG_FORMATS,
     "LOG_LEVEL": LOG_LEVELS,
+    "EMBEDDING_POOLING": EMBEDDING_POOLINGS,
 }
 
 # The longest tenant name accepted from a credential (a tenant is identified by its name)
@@ -316,6 +319,15 @@ class Settings(BaseSettings):
     # TensorRT: the Hugging Face repository the ONNX model and tokenizer come from. Other providers: their model name.
     EMBEDDING_MODEL: str = "BAAI/bge-small-en-v1.5"
     EMBEDDING_DIMENSIONS: int = 384              # TensorRT checks it against the width the model returns at startup
+    # Local TensorRT embeddings: how the token vectors become one vector ("cls" | "mean"), the text
+    # written before a search query and before a stored text, and the most tokens the model reads
+    # (the lower of this and the model's own window). A blank pooling or prefix leaves it to the
+    # model's own metadata (BGE: CLS pooling and no prefix); 512 keeps the GPU memory of a model
+    # with a longer window as it is.
+    EMBEDDING_POOLING: str = ""
+    EMBEDDING_QUERY_PREFIX: str = ""
+    EMBEDDING_DOCUMENT_PREFIX: str = ""
+    MODEL_WINDOW_CAP: int = Field(default=512, ge=8)
     # Local TensorRT embeddings only.
     EMBEDDING_TF32: bool = False                 # True lets the engine use TF32 tensor cores (faster, not exact fp32)
     # Largest batch the engine is built for, which sets the GPU memory it reserves; a longer list is
@@ -469,7 +481,9 @@ class Settings(BaseSettings):
             raise ValueError("OBSOLETE_WARNING_THRESHOLD must be in (0, 1]")
         return value
 
-    @field_validator("EMBEDDING_PROVIDER", "RERANKING_PROVIDER", "LOG_FORMAT", "LOG_LEVEL")
+    @field_validator(
+        "EMBEDDING_PROVIDER", "RERANKING_PROVIDER", "LOG_FORMAT", "LOG_LEVEL", "EMBEDDING_POOLING",
+    )
     @classmethod
     def _validate_choice_setting(cls, value: str, info: ValidationInfo) -> str:
         field_name = _field_name(info)

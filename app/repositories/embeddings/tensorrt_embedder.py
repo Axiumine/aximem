@@ -135,6 +135,10 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
     async def generate_embedding(self, text: str) -> list[float]:
         return (await self.generate_embeddings([text]))[0]
 
+    async def embed_query(self, text: str) -> list[float]:
+        """The vector of a search query: the engine call for a stored text, until a prefix is set."""
+        return await self.generate_embedding(text)
+
     async def generate_embeddings(self, texts: list[str]) -> list[list[float]]:
         """One unit-length vector per text, in order. An empty list yields an empty list."""
         loop = asyncio.get_running_loop()
