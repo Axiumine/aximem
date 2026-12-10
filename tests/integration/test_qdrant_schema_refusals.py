@@ -157,8 +157,11 @@ async def test_vectors_made_by_another_embedder_are_named_with_both_embedders_an
         await schema.ensure()
 
     assert str(refused.value) == (
-        f"Qdrant collection {generation} holds vectors made with {recorded}, but the settings describe {wanted} "
-        "(EMBEDDING_PROVIDER, EMBEDDING_MODEL, EMBEDDING_DIMENSIONS, EMBEDDING_TF32, GATEWAY_BACKEND, GATEWAY_MODEL). "
-        "Run `aximem re-embed` to embed the memories again with the configured embedder, or change the settings back"
+        f"Qdrant collection {generation} holds vectors made with {recorded}, but the settings describe {wanted}: "
+        f"re-embed needed (model is 'BAAI/bge-small-en-v1.5' in the collection but '{OTHER_MODEL}' in the settings). "
+        "The settings that describe the embedder are EMBEDDING_PROVIDER, EMBEDDING_MODEL, EMBEDDING_DIMENSIONS, "
+        "EMBEDDING_TF32, GATEWAY_BACKEND, GATEWAY_MODEL, EMBEDDING_POOLING, EMBEDDING_QUERY_PREFIX, "
+        "EMBEDDING_DOCUMENT_PREFIX. Run `aximem re-embed` to embed the memories again with the configured embedder, "
+        "or change the settings back"
     )
     assert "model BAAI/bge-small-en-v1.5" in recorded

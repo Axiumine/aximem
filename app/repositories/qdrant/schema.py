@@ -10,7 +10,7 @@ live name never changes. The links live in a collection of their own, ``<prefix>
 import contextlib
 import logging
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -23,6 +23,14 @@ from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedR
 from app.config.settings import EMBEDDING_PROVIDERS, canonical_choice, settings
 from app.exceptions import EmbedderChangedError, QdrantStartupError
 from app.repositories.qdrant.client import NodePool, describe_request_failure
+from app.repositories.qdrant.embedder_profile import (
+    PREFIX_KEYS,
+    PROFILE_KEYS,
+    REVISION,
+    claimed_record,
+    profile_record,
+    same_revision,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -92,8 +100,11 @@ LINK_VECTOR = [0.0]
 def embedder_identity(dimensions: int) -> dict[str, Any]:
     """What produced (or will produce) the vectors of a memory generation, as the settings describe it now.
 
-    These are the settings whose change makes stored vectors incomparable with new ones, the ones the migration guide
-    lists: the provider, the model, the width, the precision of the local engine and the backend behind a gateway.
+    These are the settings whose change makes stored vectors incomparable with new ones, the ones
+    the migration guide lists: the provider, the model, the width, the precision of the local
+    engine, the backend behind a gateway and the profile of the embedder
+    (``embedder_profile.profile_record``: the revision of the model, its pooling and the prefixes
+    written before a stored text and before a query).
     """
     provider = canonical_choice("EMBEDDING_PROVIDER", settings.EMBEDDING_PROVIDER, EMBEDDING_PROVIDERS)
     identity: dict[str, Any] = {"provider": provider, "model": settings.EMBEDDING_MODEL, "dimensions": dimensions}
@@ -101,20 +112,57 @@ def embedder_identity(dimensions: int) -> dict[str, Any]:
         identity["precision"] = "tf32" if settings.EMBEDDING_TF32 else "fp32"
     if provider == "gateway":
         identity["gateway"] = f"{settings.GATEWAY_BACKEND}/{settings.GATEWAY_MODEL}"
+    identity.update(profile_record(provider))
     return identity
 
 
 # The order in which a refusal names what produced the vectors: the order ``embedder_identity`` writes it in. A server hands the
 # record back in an order of its own (a single node keeps the order of the keys, a cluster does not), so the message is built
 # in this order and not in the one that comes back; a key that is not named here follows, sorted
-IDENTITY_ORDER = ("provider", "model", "dimensions", "precision", "gateway")
+IDENTITY_ORDER = ("provider", "model", "dimensions", "precision", "gateway", *PROFILE_KEYS)
+_ABSENT = object()
+
+
+def _in_order(keys: Iterable[Any]) -> list[Any]:
+    def place(key: Any) -> tuple[int, str]:
+        known = key in IDENTITY_ORDER
+        return (IDENTITY_ORDER.index(key) if known else len(IDENTITY_ORDER), str(key))
+
+    return sorted(keys, key=place)
 
 
 def _describe_identity(identity: Any) -> str:
     if not isinstance(identity, dict):
         return "an unreadable record"
-    keys = sorted(identity, key=lambda key: (IDENTITY_ORDER.index(key) if key in IDENTITY_ORDER else len(IDENTITY_ORDER), str(key)))
-    return ", ".join(f"{key} {identity[key]}" for key in keys)
+    return ", ".join(
+        f"{key} {identity[key]!r}" if key in PREFIX_KEYS else f"{key} {identity[key]}"
+        for key in _in_order(identity)
+    )
+
+
+def _shown(value: Any) -> str:
+    if value is _ABSENT:
+        return "not set"
+    return repr(value) if isinstance(value, str) else str(value)
+
+
+def _identity_differences(claimed: Any, wanted: dict[str, Any]) -> list[str]:
+    """How the record of a generation (``claimed_record``) differs from the embedder the settings
+    describe, one phrase for each key in the order of ``IDENTITY_ORDER``; empty when the vectors are
+    comparable.
+
+    A revision counts only when both sides name one. Any other key that one side has and the other
+    lacks, or has with another value, is a difference.
+    """
+    if not isinstance(claimed, dict):
+        return ["the record of the embedder cannot be read"]
+    return [
+        f"{key} is {_shown(claimed.get(key, _ABSENT))} in the collection "
+        f"but {_shown(wanted.get(key, _ABSENT))} in the settings"
+        for key in _in_order(claimed.keys() | wanted.keys())
+        if claimed.get(key, _ABSENT) != wanted.get(key, _ABSENT)
+        and not (key == REVISION and same_revision(claimed.get(key), wanted.get(key)))
+    ]
 
 
 class Written(StrEnum):
@@ -123,6 +171,12 @@ class Written(StrEnum):
     MEMORY = "memory"
     IMPORT = "import"
 
+
+# The settings a refusal names as the ones that describe the embedder
+EMBEDDER_SETTINGS = (
+    "EMBEDDING_PROVIDER, EMBEDDING_MODEL, EMBEDDING_DIMENSIONS, EMBEDDING_TF32, GATEWAY_BACKEND, "
+    "GATEWAY_MODEL, EMBEDDING_POOLING, EMBEDDING_QUERY_PREFIX, EMBEDDING_DOCUMENT_PREFIX"
+)
 
 # What the refusal says of a write that was made: "nothing was written" would be untrue, and the advice differs. A
 # memory has no key the caller could repeat safely; an import leaves a memory that exists (same id) as it is
@@ -331,25 +385,31 @@ class QdrantSchema:
     async def _check_embedder(self, client: AsyncQdrantClient, generation: str) -> None:
         """Refuse a memory collection whose vectors another embedder made; record the embedder of one that says nothing.
 
-        A switch of provider, model or precision that keeps the width passes the width check, and queries would then be
-        embedded in another vector space than the stored vectors. A collection made before the embedder was recorded is
-        taken to be the configured one and records it now.
+        A switch of provider, model, precision, pooling or prefix that keeps the width passes the
+        width check, and queries would then be embedded in another vector space than the stored
+        vectors. A collection made before the embedder was recorded is taken to be the configured
+        one, and one made before its profile was recorded to hold the vectors of the code of that
+        time (CLS pooling, no prefix): either starts while the settings still say that, and is
+        refused when they say another (``claimed_record``). The first records the embedder now.
         """
         wanted = embedder_identity(self.dimensions)
         metadata = await self._embedder_metadata(client, generation)
         recorded = self._recorded_in(metadata)
+        claimed = claimed_record(recorded, wanted)
+        if differences := _identity_differences(claimed, wanted):
+            raise QdrantStartupError(
+                f"Qdrant collection {generation} holds vectors made with "
+                f"{_describe_identity(claimed)}, but the settings describe "
+                f"{_describe_identity(wanted)}: re-embed needed "
+                f"({'; '.join(differences)}). The settings that describe the embedder are "
+                f"{EMBEDDER_SETTINGS}. Run `aximem re-embed` to embed the memories again with the "
+                "configured embedder, or change the settings back",
+            )
         if recorded is None:
             await client.update_collection(generation, metadata={EMBEDDER_KEY: wanted})
             logger.warning(
                 "The memory collection did not record which embedder made its vectors; recorded the configured one",
                 extra={"generation": generation},
-            )
-        elif recorded != wanted:
-            raise QdrantStartupError(
-                f"Qdrant collection {generation} holds vectors made with {_describe_identity(recorded)}, but the "
-                f"settings describe {_describe_identity(wanted)} (EMBEDDING_PROVIDER, EMBEDDING_MODEL, EMBEDDING_DIMENSIONS, "
-                "EMBEDDING_TF32, GATEWAY_BACKEND, GATEWAY_MODEL). Run `aximem re-embed` to embed the memories again with "
-                "the configured embedder, or change the settings back",
             )
         elif EMBEDDER_KEY not in metadata:
             await client.update_collection(generation, metadata={EMBEDDER_KEY: wanted})
@@ -392,13 +452,16 @@ class QdrantSchema:
         if generation != self._confirmed:
             recorded = await self._read(lambda client: self._recorded_embedder(client, generation))
             wanted = embedder_identity(self.dimensions)
-            if recorded is not None and recorded != wanted:
+            claimed = claimed_record(recorded, wanted)
+            if _identity_differences(claimed, wanted):
                 outcome = "Nothing was written." if written is None else _OPEN_OUTCOME[written]
                 raise EmbedderChangedError(
-                    f"The memory collection {generation} now holds vectors made with {_describe_identity(recorded)}, but this "
-                    f"server embeds with {_describe_identity(wanted)}: `aximem re-embed` switched the memories to another "
-                    f"embedder while the server was running. {outcome} Restart the server with the settings of the "
-                    "new embedder (and stop every server before the next `aximem re-embed`)",
+                    f"The memory collection {generation} now holds vectors made with "
+                    f"{_describe_identity(claimed)}, but this server embeds with "
+                    f"{_describe_identity(wanted)}: `aximem re-embed` switched the memories to "
+                    f"another embedder while the server was running. {outcome} Restart the "
+                    "server with the settings of the new embedder (and stop every server before "
+                    "the next `aximem re-embed`)",
                 )
             self._confirmed = generation
         return generation
