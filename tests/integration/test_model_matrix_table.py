@@ -174,7 +174,8 @@ def test_a_model_of_the_table_of_supported_models_without_a_fixture_ends_the_com
 
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert "no fixture, so the matrix does not run: x/unproven" in captured.err
+    assert "no fixture, so the matrix does not run: " in captured.err
+    assert "x/unproven" in captured.err
 
 
 @pytest.mark.parametrize(("mebibytes", "shown"), [(370, "370 MiB"), (1023, "1023 MiB"), (1024, "1.0 GiB"), (1536, "1.5 GiB")])
@@ -339,7 +340,7 @@ def test_the_survey_is_searched_by_the_repository_that_holds_the_onnx_files_and_
 
 
 def test_the_profile_of_the_survey_is_the_table_with_what_the_model_files_say_and_the_differences_are_named():
-    table = profile_for("Xenova/e5-small-v2")
+    table = profile_for("x/e5")  # a model that the table does not list: the default profile
 
     embedder = record_model_fixture.surveyed_profile(table, SURVEY[0], "embedder")
     reranker = record_model_fixture.surveyed_profile(profile_for("x/rank"), SURVEY[2], "reranker")
