@@ -56,8 +56,9 @@ hours, `MUTATION_TIMEOUT_S` changes the cap, and a run that reaches it fails the
 that changes most of `app/` can also be scoped with `MUTATION_TARGETS` or left out once with `SKIP=mutation`, noted in
 the pull request).
 
-**The `pre-push` hook is the GPU gate.** Hosted CI has no GPU and the project has no self-hosted runner, so CI runs the
-static gates only (below). The suites that run the real TensorRT models and a real Qdrant run on your machine when you
+**The `pre-push` hook is the GPU gate.** Hosted CI has no GPU, so hosted CI runs the
+static gates only (below); the maintainer's self-hosted runner (`gpu-ci.yml`, [ci-runner.md](ci-runner.md)) runs the GPU gates for
+pull requests from branches of this repository, and never for a fork. The suites that run the real TensorRT models and a real Qdrant run on your machine when you
 `git push`, and the push is refused when any gate fails, when the machine has no NVIDIA GPU or no Docker daemon
 (the suites end the run, they never skip), when a tool a gate needs is missing, or when the pushed commit is not the
 checked-out one (check the branch out and push it). Commit before you push: the gates test the working tree. The details
@@ -257,8 +258,8 @@ suite. Four modules protect the storage design and are worth reading first:
 uv run pytest tests/e2e/
 ```
 
-**CI Status**: Not run in CI (hosted runners have no GPU). Runs in the `pre-push` hook on your machine, as part of the
-`tests` gate.
+**CI Status**: Not run on hosted runners (they have no GPU). Runs in the `pre-push` hook on your machine, as part of the
+`tests` gate, and on the maintainer's self-hosted GPU runner (`gpu-ci.yml`) for pull requests from branches of this repository.
 
 The suite is large (several thousand tests across the integration and e2e directories), so run a single file or `-k` selection
 while iterating and the whole directory before pushing.

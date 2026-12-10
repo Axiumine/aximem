@@ -17,11 +17,13 @@ The checks of a release (tag shape, digests, cosign identity, the release guard)
 they need a release and its signed files, so `scripts/release-pypi.sh` and the release workflows run them,
 with their code covered by the release tests that `tests` runs.
 
-**Where they run.** Hosted CI has no GPU, and the project has no self-hosted runner, so CI runs only the gates that
+**Where they run.** Hosted CI has no GPU, so on hosted runners it runs only the gates that
 need neither a GPU nor Docker (the static gates, trivy, malware, vex, the architecture tests, the package and the wheel), and it
 runs them by their gate names: it adds nothing the hooks do not run. Everything that runs the real TensorRT embedder
 and reranker or a real Qdrant (tests, the Qdrant cluster suite, coverage, memory budgets, Qodana, mutation) runs on the
-developer machine, in the `pre-push` Git hook. See [Where the gates run](#where-the-gates-run).
+developer machine, in the `pre-push` Git hook; and `tests`, `coverage`, `memray` and `mutation` also run in
+`gpu-ci.yml`, on the one self-hosted runner of the owner's GPU machine ([docs/ci-runner.md](ci-runner.md)). See
+[Where the gates run](#where-the-gates-run).
 
 ```bash
 uv sync --locked --all-extras --dev          # install the toolchain
@@ -205,8 +207,9 @@ packs in every other run.
 
 ## Where the gates run
 
-Hosted CI runs on GitHub's Ubuntu runners and has neither an NVIDIA GPU nor a self-hosted runner. It runs the gates by
-name, split across jobs (`stage ci` runs the same set in one go on a developer machine):
+Hosted CI runs on GitHub's Ubuntu runners and has no NVIDIA GPU. It runs the gates by
+name, split across jobs (`stage ci` runs the same set in one go on a developer machine); the one self-hosted workflow is
+described [below](#the-self-hosted-gpu-runner):
 
 | Workflow and job | What runs |
 |---|---|
@@ -232,8 +235,8 @@ Every `uv sync` of these workflows uses `--locked` and leaves out `tensorrt-cu13
 (small) are installed, and mypy and pylint pass with them. These jobs were run in a clean container with no GPU and no
 Docker, from the workflow steps themselves.
 
-`tests/architecture/test_workflows.py` fails when a workflow breaks the rules: every job on a hosted `ubuntu-*`
-runner, no container or service, no schedule, no `pull_request_target`; in `ci.yml`, `quality.yml`, `scorecard.yml` and
+`tests/architecture/test_workflows.py` fails when a workflow breaks the rules: every job (except those of `gpu-ci.yml`, the one
+self-hosted workflow) on a hosted `ubuntu-*` runner, no container or service, no schedule, no `pull_request_target`; in `ci.yml`, `quality.yml`, `scorecard.yml` and
 `codeql.yml` (the workflows that run on a push to a branch or on a pull request) no secret, a
 read-only token at the top and `persist-credentials: false` on every checkout; in `ci.yml` and `quality.yml` only the gates above by name (never `tests`, `e2e-qdrant`,
 `coverage`, `memray`, `qodana`, `mutation`), the environment installed without the TensorRT libraries, a concurrency
@@ -243,8 +246,26 @@ group of `${{ github.workflow }}-${{ github.ref }}` that cancels the older run o
 runner with a read-only token and no secret, a pull request from a fork needs no special handling. Set the repository to
 require approval for all outside contributors (Settings, Actions, General): that setting is not in the repository.
 
-CI does not run the tests, so a green CI proves the static gates only. The tests are proven by the pre-push hook of
-the machine that pushed, and a push made with `git push --no-verify` or with `SKIP=` skipped that proof.
+Hosted CI does not run the tests, so a green hosted CI proves the static gates only. The tests are proven by the pre-push hook of
+the machine that pushed, and a push made with `git push --no-verify` or with `SKIP=` skipped that proof, and by the self-hosted
+runner below once it is installed.
+
+### The self-hosted GPU runner
+
+`gpu-ci.yml` runs on one self-hosted runner, on the owner's GPU machine, which has the GPU that hosted runners do not. It runs `tests`, `coverage` and `memray` in the job `gpu gates (tests, coverage, memory)` and
+`mutation` (on the `app/` modules the change touches) in `gpu mutation (changed modules)`, each by its gate name, after a preflight
+that waits for free GPU memory, with a throwaway Qdrant node that the job starts on loopback. Its checks are required on `staging` and `main` and informational
+on `dev`, so that a promotion pull request cannot merge before the full pass. The node-control cluster tests and Qodana stay in the
+manual `stage promotion` and in `pre-push` (they need Docker).
+
+The runner runs code on the owner's machine, so the workflow is the narrowest one in the repository:
+`tests/architecture/test_gpu_ci_workflow.py` holds the labels, the events (a push to `dev`, `staging` and `main`; a pull request
+whose head is a branch of this repository; a Dependabot one only with the label `run-gpu`), the guard in the `if` of every job, the
+read-only token with no secret, the pinned actions, the concurrency group (per ref, never cancelling), the absence of Docker, a
+schedule, `pull_request_target` and `workflow_run`, and the gates it may call (`tests`, `coverage`, `memray`, `mutation`, never
+the hosted ones). The runner is a locked-down user in a network namespace that reaches GitHub, the package indexes and the resolver
+(and the Qdrant address, which the jobs do not use) and nothing else of the LAN or of the PC. How it is installed, what it can reach, how it is proved, the required checks and
+the runbook are in [docs/ci-runner.md](ci-runner.md).
 
 ### The pre-push hook is the GPU gate
 

@@ -15,6 +15,24 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **A self-hosted GitHub Actions runner on the GPU machine, locked down, and the one workflow that uses it**
+  ([docs/ci-runner.md](docs/ci-runner.md)). `.github/workflows/gpu-ci.yml` runs the `tests`, `coverage`, `memray` and `mutation`
+  gates (the real TensorRT models and a Qdrant node that each job starts on loopback, which hosted runners cannot do) on pushes to `dev`, `staging` and
+  `main` and on pull requests from branches of this repository, and reports the checks `gpu gates (tests, coverage, memory)` and
+  `gpu mutation (changed modules)`; a Dependabot pull request runs only after the label `run-gpu`, a fork never. The runner is a
+  dedicated unprivileged user (`aximem-ci`: no login, no sudo, no group) in a hardened systemd unit (`ProtectSystem=strict`,
+  `ProtectHome`, `InaccessiblePaths` for `/media`, `/mnt` and the backups, a closed device policy with the GPU only, memory and
+  task limits, no capability, `no_new_privs` for the job), started under `pasta` in a network namespace of its own: a job reaches GitHub,
+  the package indexes, the Qdrant address on its port and the resolver on port 53, and nothing else of the LAN or of the PC (an nft
+  table keyed on the runner's uid, `scripts/runner/guard.sh`, and `IPAddressDeny` in the unit as a second layer; the live services
+  on loopback are not in the namespace at all). A job's Qdrant node is the pinned static release binary, started by `scripts/runner/qdrant_node.py`
+  with a key of its own and its data in memory, so that no gate touches the maintainer's cluster and the snapshot tests have a single node. `scripts/runner/install-runner.sh` (`install`, `rollback`, `status`, `--dry-run`, a backup of every file it replaces) is
+  run once by the maintainer as root; it pins the runner release by version and SHA-256, never puts the registration token on a
+  command line or a disk, and ends with `scripts/runner/check-runner.sh`, the proof of what the runner can and cannot reach.
+  `scripts/runner/selftest-network.sh` proves the network rules without root in a model of the LAN, with the real `nft` and `pasta`;
+  `scripts/runner/preflight.py` makes a job wait for free GPU memory before it installs anything. The
+  node-control cluster tests (they need Docker) and Qodana stay in the manual promotion stage. The maintainer installs it once, with the one command that `docs/ci-runner.md` gives.
+
 - **A `dev` and a `staging` branch, with CodeQL and the pull-request rules for both.** All development lands on `dev`;
   `staging` and `main` change only through promotion pull requests that the maintainer opens (`dev` to `staging`, `staging` to
   `main`), and a release is tagged on `main` only. `codeql.yml` now runs on a push to `dev`, `staging` and `main` and on every
@@ -168,6 +186,15 @@ without the mark, with the commit that landed it, in the commit that lands it.
     embedder's tokens whatever the reranker's tokenizer is).
 
 ### Changed
+
+- **The rule "no self-hosted runner" is now "exactly one, and this one".** `AGENTS.md`, `CONTRIBUTING.md`, `README.md`,
+  `docs/quality-gates.md` and `docs/contributors.md` said that hosted CI is the only CI and that a self-hosted runner, a GPU job or
+  a Docker job in `.github/workflows` is forbidden. They now say that `gpu-ci.yml` is the one self-hosted workflow, with fixed
+  labels, only the events that need write access to this repository, a read-only token and no secret, and that anything wider is
+  still forbidden. `tests/architecture/test_workflows.py` keeps every hosted rule for the hosted workflows and
+  `tests/architecture/test_gpu_ci_workflow.py` holds the self-hosted one (labels, triggers, the `if` guard of every job, permissions,
+  concurrency, pinned actions, no Docker, no schedule, no `pull_request_target`, the gates it may call, the check names);
+  `tests/architecture/test_mutation_sandbox.py` now says that mutation testing is a job of `gpu-ci.yml` and of no hosted workflow.
 
 - **The suites run on a throwaway Qdrant node through Docker, as before, and a server that already runs is an explicit opt-in that the
   tests cannot hurt.** `snapshots`, `tests-fast`, `tests`, `memray` and `mutation` read `AXIMEM_TEST_QDRANT_URL` and

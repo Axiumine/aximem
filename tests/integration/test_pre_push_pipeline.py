@@ -206,6 +206,13 @@ def test_a_missing_tool_fails_the_gate_instead_of_skipping_it(monkeypatch, capsy
     assert "docker is missing" in capsys.readouterr().out
 
 
+@pytest.fixture
+def cluster_inputs_pushed(monkeypatch):
+    """The cluster gate runs in a push only when the push touches its inputs; these tests are about the gate, not the branch."""
+    monkeypatch.setattr(testing, "pushed_files", lambda: ["tests/cluster/conftest.py"])
+
+
+@pytest.mark.usefixtures("cluster_inputs_pushed")
 def test_the_cluster_gate_fails_without_docker_instead_of_skipping(monkeypatch):
     monkeypatch.setattr(testing, "docker_ready", lambda: False)
     monkeypatch.setattr(testing, "check_tests", lambda *a, **k: pytest.fail("the cluster suite must not start"))
@@ -274,6 +281,7 @@ def _conftest_calls(suite):
     return {node.func.id for node in ast.walk(hook) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
 
 
+@pytest.mark.usefixtures("cluster_inputs_pushed")
 def test_the_gates_that_run_tests_run_only_suites_that_end_the_run_without_a_gpu_and_without_docker(monkeypatch):
     run_by = {
         "tests": _suites_of(testing.gate_tests, monkeypatch),
@@ -379,6 +387,7 @@ def test_the_coverage_gate_fails_with_no_data_at_all(monkeypatch, tmp_path):
     assert "`tests` and `e2e-qdrant` write it" in out
 
 
+@pytest.mark.usefixtures("cluster_inputs_pushed")
 def test_the_gates_that_run_side_by_side_write_their_coverage_to_files_of_their_own(monkeypatch):
     """Two pytest runs that appended to one data file would race; each process erases and fills a file that only it writes."""
     erased, collected = [], {}

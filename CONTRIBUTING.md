@@ -21,8 +21,9 @@ Aximem on a Mac, send a pull request with an MLX backend:
 * Like the NVIDIA path, it runs the real models: no stub, no test-only embedder, no skipped test
   ([testing philosophy](AGENTS.md#testing-philosophy)).
 * The pull request says which Mac (chip and memory) and which macOS version it was tested on, and shows the test run.
-  Do not add a macOS or self-hosted runner to `.github/workflows`: hosted CI runs only checks that need neither a GPU
-  nor Docker, and `tests/architecture/test_workflows.py` fails on anything else.
+  Do not add a macOS or another self-hosted runner to `.github/workflows`: hosted CI runs only checks that need neither a GPU
+  nor Docker, the one self-hosted workflow (`gpu-ci.yml`, the maintainer's GPU machine, never for a fork) is closed to additions,
+  and `tests/architecture/test_workflows.py` and `tests/architecture/test_gpu_ci_workflow.py` fail on anything else.
 
 The maintainer decides whether to merge it. No other platform is planned or considered.
 

@@ -1,0 +1,154 @@
+# SPDX-FileCopyrightText: 2026 Giovanni Manzoni
+# SPDX-License-Identifier: AGPL-3.0-only
+
+name: GPU CI
+
+# The one workflow that runs on a self-hosted runner: the GPU gates (tests, end-to-end, coverage, memory budgets, mutation)
+# on the owner's GPU machine, which GitHub's hosted runners do not have. Each job starts a throwaway single Qdrant node of its
+# own on loopback. Everything about the runner is in docs/ci-runner.md; this file is held by
+# tests/architecture/test_gpu_ci_workflow.py, which fails on any change that widens who can run code there:
+#
+#   - only these events: a push to dev, staging or main, and a pull request into them whose head is a branch of THIS
+#     repository (never a fork; the check is in the `if` of every job, and the repository also asks for approval of every
+#     outside contributor). A Dependabot pull request runs only after the owner has put the label run-gpu on it.
+#   - no pull_request_target, no workflow_run, no schedule, no secret: the key of a job's Qdrant node is made by the job and
+#     lives as long as it, and the token of the job is read-only.
+#   - one runner, one job at a time. The concurrency group is per ref and does not cancel: a newer run of a pull request waits
+#     for the older one instead of killing it, and no required check is left cancelled.
+#   - Docker is not used, and no job touches the Qdrant cluster of the LAN: the node-control tests of tests/cluster (stop and kill
+#     Qdrant nodes) stay in the manual promotion stage.
+#
+# Until the stage names of the faster-gates work are merged, the jobs call the gates by name (`scripts.quality gate NAME`).
+
+on:
+  push:
+    branches: [dev, staging, main]
+  pull_request:
+    branches: [dev, staging, main]
+    # labeled: adding run-gpu to a Dependabot pull request starts its run
+    types: [opened, synchronize, reopened, labeled]
+
+permissions:
+  contents: read
+
+# The job runs as "root" of a user namespace that maps to the runner user and holds no capability (docs/ci-runner.md): a tar that
+# runs as that root tries to give the files of an archive the owner that the archive names, which the namespace cannot map. An
+# action that unpacks a tool (setup-uv) fails on it; this keeps the owner of the runner for every file.
+env:
+  TAR_OPTIONS: --no-same-owner
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  gpu-gates:
+    name: gpu gates (tests, coverage, memory)
+    if: >-
+      github.event_name == 'push'
+      || (github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && (github.event.action != 'labeled' || github.event.label.name == 'run-gpu')
+      && (github.event.pull_request.user.login != 'dependabot[bot]'
+      || contains(github.event.pull_request.labels.*.name, 'run-gpu')))
+    runs-on: [self-hosted, linux, gpu]
+    timeout-minutes: 240
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Free GPU memory (the live Aximem service and other processes share the card; waits up to ten minutes for it). Fails with
+      # the cause, before anything is installed.
+      - name: Check the GPU
+        run: python3 -m scripts.runner.preflight
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      # The whole environment, TensorRT libraries included: the suites load the real engines. uv's cache and the managed Python
+      # are in the state directory of the runner (UV_CACHE_DIR, UV_PYTHON_INSTALL_DIR), so this is quick after the first run.
+      - name: Install dependencies
+        run: uv sync --locked --all-extras --dev
+
+      # A throwaway single Qdrant node of this job, on loopback, with a key of its own (scripts/runner/qdrant_node.py): the suites
+      # take snapshots and restore them, which a cluster behind one address cannot serve, and no gate touches the LAN's cluster.
+      - name: Start a Qdrant node for this job
+        run: python3 -m scripts.runner.qdrant_node start
+
+      - name: Run the architecture, integration and end-to-end suites with coverage
+        run: uv run --frozen python -m scripts.quality gate tests
+
+      - name: Check 100% line and branch coverage
+        run: uv run --frozen python -m scripts.quality gate coverage
+
+      - name: Check the memory budgets
+        run: uv run --frozen python -m scripts.quality gate memray
+
+      - name: Stop the Qdrant node
+        if: always()
+        run: python3 -m scripts.runner.qdrant_node stop
+
+  gpu-mutation:
+    name: gpu mutation (changed modules)
+    needs: [gpu-gates]
+    if: >-
+      github.event_name == 'push'
+      || (github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && (github.event.action != 'labeled' || github.event.label.name == 'run-gpu')
+      && (github.event.pull_request.user.login != 'dependabot[bot]'
+      || contains(github.event.pull_request.labels.*.name, 'run-gpu')))
+    runs-on: [self-hosted, linux, gpu]
+    timeout-minutes: 300
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the GPU
+        run: python3 -m scripts.runner.preflight
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Install dependencies
+        run: uv sync --locked --all-extras --dev
+
+      # A throwaway single Qdrant node of this job, on loopback, with a key of its own (scripts/runner/qdrant_node.py): the suites
+      # take snapshots and restore them, which a cluster behind one address cannot serve, and no gate touches the LAN's cluster.
+      - name: Start a Qdrant node for this job
+        run: python3 -m scripts.runner.qdrant_node start
+
+      # The gate mutates the app/ modules that the change touches. Its own base is the main of the remote, which is wrong for
+      # a pull request into dev or staging, so the modules are named here from the base of the event.
+      - name: Name the modules that the change touches
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            BASE_SHA="$(git merge-base HEAD origin/main)"
+          fi
+          targets="$(git diff --name-only --diff-filter=ACMR "${BASE_SHA}...HEAD" -- 'app/*.py' | sed 's/\.py$//; s#/#.#g; s/$/.*/' | tr '\n' ' ')"
+          echo "MUTATION_TARGETS=${targets}" >> "$GITHUB_ENV"
+          echo "modules: ${targets:-none}"
+
+      # Left out, not run against the wrong base, when the change touches no module of app/.
+      - name: Run mutation testing on the changed modules
+        if: env.MUTATION_TARGETS != ''
+        env:
+          MUTATION_TIMEOUT_S: "14400"
+        run: uv run --frozen python -m scripts.quality gate mutation
+
+      - name: Stop the Qdrant node
+        if: always()
+        run: python3 -m scripts.runner.qdrant_node stop

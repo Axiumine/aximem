@@ -180,6 +180,7 @@ def test_snapshots_and_the_memory_budgets_get_the_settings(monkeypatch):
 def test_the_cluster_suite_never_gets_a_server_that_already_runs(monkeypatch):
     """It stops and kills nodes, so it starts its own through Docker: the settings are cleared for it."""
     external(monkeypatch)
+    monkeypatch.setenv("ONLY", "e2e-qdrant")  # a push is scoped by the files it touches: this test must not depend on the branch
     seen = []
     monkeypatch.setattr(testing, "check_tests", lambda argv, **kwargs: seen.append((argv, kwargs["env"])) or (True, ""))
     monkeypatch.setattr(testing, "run", lambda *a, **k: (0, ""))
