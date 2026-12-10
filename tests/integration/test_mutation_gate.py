@@ -116,6 +116,75 @@ def test_base_ref_is_the_commit_before_head_without_an_upstream_and_without_orig
     assert core.base_ref() == "HEAD~1"
 
 
+def _commit(repo, name):
+    (repo / name).write_text("x = 1\n", encoding="utf-8")
+    _git(repo, "add", name)
+    _git(repo, "commit", "-q", "-m", name)
+
+
+def _head(repo):
+    return subprocess.run(  # noqa: S603 - a program of the test setup, run without a shell
+        ["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True,  # noqa: S607
+    ).stdout.strip()
+
+
+def _branch_that_left_dev_at_the_first_commit(tmp_path, monkeypatch, *, upstream="axiumine/work", dev_remote="axiumine"):
+    """``work`` with two commits that tracks ``upstream`` (at its own head) and whose remote ``dev`` is the first commit."""
+    _clone_of_a_branch(tmp_path, monkeypatch)
+    first = _head(tmp_path)
+    _git(tmp_path, "update-ref", f"refs/remotes/{dev_remote}/dev", first)
+    _commit(tmp_path, "second.py")
+    remote, _, branch = upstream.partition("/")
+    _track(tmp_path, remote, branch)
+    return first
+
+
+def test_base_ref_of_a_feature_branch_is_where_it_left_the_remote_dev_not_its_own_stale_upstream(tmp_path, monkeypatch):
+    first = _branch_that_left_dev_at_the_first_commit(tmp_path, monkeypatch)
+    _commit(tmp_path, "third.py")  # the branch moved on since the last push: the upstream is behind
+
+    assert core.base_ref() == first
+
+
+def test_base_ref_of_a_branch_without_an_upstream_is_where_it_left_the_dev_of_the_remote_being_pushed_to(tmp_path, monkeypatch):
+    _clone_of_a_branch(tmp_path, monkeypatch, origin_main=True)
+    first = _head(tmp_path)
+    _git(tmp_path, "update-ref", "refs/remotes/axiumine/dev", first)
+    _commit(tmp_path, "second.py")
+    monkeypatch.setenv("QUALITY_PUSH_REMOTE", "axiumine")
+
+    assert core.base_ref() == first
+
+
+def test_base_ref_falls_back_to_the_dev_of_origin(tmp_path, monkeypatch):
+    _clone_of_a_branch(tmp_path, monkeypatch)
+    first = _head(tmp_path)
+    _git(tmp_path, "update-ref", "refs/remotes/origin/dev", first)
+    _commit(tmp_path, "second.py")
+
+    assert core.base_ref() == first
+
+
+def test_base_ref_of_a_branch_that_never_met_the_remote_dev_is_the_upstream_again(tmp_path, monkeypatch):
+    _clone_of_a_branch(tmp_path, monkeypatch, upstream="axiumine/work")
+    _git(tmp_path, "checkout", "-q", "--orphan", "other")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "unrelated")
+    _git(tmp_path, "update-ref", "refs/remotes/axiumine/dev", "HEAD")
+    _git(tmp_path, "checkout", "-q", "work")
+
+    assert core.base_ref() == "axiumine/work"
+
+
+@pytest.mark.parametrize("promoted", ["dev", "staging", "main"])
+def test_the_base_of_a_promoted_branch_is_still_its_upstream(tmp_path, monkeypatch, promoted):
+    _branch_that_left_dev_at_the_first_commit(tmp_path, monkeypatch, upstream=f"axiumine/{promoted}")
+    _git(tmp_path, "branch", "-m", promoted)
+    _git(tmp_path, "config", f"branch.{promoted}.remote", "axiumine")
+    _git(tmp_path, "config", f"branch.{promoted}.merge", f"refs/heads/{promoted}")
+
+    assert core.base_ref() == f"axiumine/{promoted}"
+
+
 def _push_changing(tmp_path, *names):
     """Commit the given files on top of the upstream the repository was made with."""
     for name in names:
