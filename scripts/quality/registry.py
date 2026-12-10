@@ -54,6 +54,18 @@ _STATIC = ["ruff", "imports", "bandit", "semgrep", "vulture", "radon-cc", "radon
 # The wheel gate needs the network (PyPI and NVIDIA's index) for the locked environment, so it is not in `pre-commit`.
 _HOSTED = [[*_STATIC, "trivy", "malware", "vex"], ["mypy", "pylint", "architecture", "package", "wheel"]]
 
+# The pytest processes (each holds the TensorRT embedder and reranker on the GPU) that a gate starts at once. A group runs its
+# gates at the same time, so the sum over a group must fit the card: tests/integration/test_pre_push_pipeline.py checks it
+# against the preflight's budget (tests/gpu_preflight.py) for the 24 GiB card the project documents.
+GPU_PROCESSES: dict[str, int] = {
+    "snapshots": 1,
+    "tests-fast": 1,
+    "tests": 1,
+    "e2e-qdrant": 1,
+    "memray": 1,
+    "mutation": testing.MUTATION_WORKERS,
+}
+
 # Gates inside a group run in parallel; groups run in order and a failed group stops the stage.
 STAGES: dict[str, list[list[str]]] = {
     "pre-commit": [
@@ -67,14 +79,16 @@ STAGES: dict[str, list[list[str]]] = {
     # `sbom` needs only uv and the lock (0.3 s): it guards the release, which a push cannot reach,
     # so it fails the push that would break the SBOM and not the release that signs it. It is not
     # in `_HOSTED`, which hosted CI runs by name.
+    # The long gates that need none of what another one holds run side by side: `tests` and `e2e-qdrant` are pytest
+    # processes with a Qdrant (container names and ports of their own) and one engine pair each, a few GiB of VRAM, and
+    # each writes its own coverage data file; `qodana` needs Docker and the CPU only. `coverage` combines the two data
+    # files and `memray` is one more short pytest process; both end before `mutation` starts its workers (three
+    # more engine pairs), which is the one gate that can run for hours and so must not start if anything before it failed.
     "pre-push": [
         *_HOSTED,
         ["sbom"],
-        ["tests"],
-        ["e2e-qdrant"],
-        ["coverage"],
-        ["memray"],
-        ["qodana"],
+        ["tests", "e2e-qdrant", "qodana"],
+        ["coverage", "memray"],
         ["mutation"],
     ],
     "ci": _HOSTED,

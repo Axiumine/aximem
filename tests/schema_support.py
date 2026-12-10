@@ -12,6 +12,7 @@ from qdrant_client import models as qm
 from qdrant_client.http.exceptions import UnexpectedResponse
 
 from app.repositories.qdrant.schema import EMBEDDER_KEY, embedder_identity
+from tests.qdrant_support import own_layout
 
 Calls = list[tuple[str, tuple, dict]]
 
@@ -107,6 +108,7 @@ async def live_with_metadata(pool: Any, schema: Any, metadata: dict[str, Any]) -
         generation,
         vectors_config=qm.VectorParams(size=schema.dimensions, distance=qm.Distance.COSINE),
         metadata=metadata,
+        **own_layout(),
     )
     await schema.make_live(generation)
     return generation
