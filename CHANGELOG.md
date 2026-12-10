@@ -43,7 +43,9 @@ without the mark, with the commit that landed it, in the commit that lands it.
   command line or a disk, and ends with `scripts/runner/check-runner.sh`, the proof of what the runner can and cannot reach.
   `scripts/runner/selftest-network.sh` proves the network rules without root in a model of the LAN, with the real `nft` and `pasta`;
   `scripts/runner/preflight.py` makes a job wait for free GPU memory before it installs anything. The
-  node-control cluster tests (they need Docker) and Qodana stay in the manual promotion stage. The maintainer installs it once, with the one command that `docs/ci-runner.md` gives.
+  node-control cluster tests (they need Docker) and Qodana stay in the manual promotion stage. The `gpu mutation` job runs only for a change
+  into `dev`: a promotion into `staging` or `main` carries changes that the job already mutated on their way into `dev`, and its
+  condition leaves the job out there (a job left out counts as passed, so the check stays required). The maintainer installs it once, with the one command that `docs/ci-runner.md` gives.
 
 - **A `dev` and a `staging` branch, with CodeQL and the pull-request rules for both.** All development lands on `dev`;
   `staging` and `main` change only through promotion pull requests that the maintainer opens (`dev` to `staging`, `staging` to
