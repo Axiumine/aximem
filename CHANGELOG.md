@@ -15,6 +15,12 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **The `mutation` gate names the modules of a branch against the remote `dev`.** The base of a feature branch is the commit where it
+  left `dev` of its remote (its upstream's, the one being pushed to, or `origin`), so a push mutates what the pull request into `dev`
+  changes: not the modules that other pull requests changed before the branch merged `dev` in (a push named 9 modules for a change of
+  5, about three hours more), and not only what the last push added. `dev`, `staging` and `main` keep their upstream as the base.
+  `scripts/quality/core.py`; documented under "Mutation testing" in `docs/quality-gates.md`.
+
 - **The gates that load the GPU models take a machine-wide lock, so two of them never run at once.** A gate group of `snapshots`,
   `tests-fast`, `tests`, `e2e-qdrant`, `memray` or `mutation` (and one gate of them run by hand) waits for an `flock` on
   `/dev/shm/aximem-gpu.lock` (`AXIMEM_GPU_LOCK`) before it starts; a second gate, of another worktree or of the runner, says who holds it and

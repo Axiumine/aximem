@@ -631,10 +631,12 @@ row in the table of `fuzzing.md`.
 `mutation` runs `mutmut` over the modules a change touched, in every `pre-push`. A run over the whole of `app/`
 produces roughly 33,000 mutants and is not practical, so the gate always needs a scope:
 
-* the `app/` files that the push adds to the upstream of the branch (the default for `pre-push` and a plain
-  `gate mutation`; without an upstream the base is `main` of the remote being pushed to (the hook names it in
-  `QUALITY_PUSH_REMOTE`, so the first `git push -u <remote> <branch>` is compared with that remote), then `origin/main`,
-  and without that, `HEAD~1`), or the `app/` files named with `--staged` or `--files`, or
+* the `app/` files that the branch adds to the remote `dev` (the default for `pre-push` and a plain `gate mutation`: the
+  base is the commit where the branch left `dev` of its upstream's remote, else of the remote being pushed to (the hook names
+  it in `QUALITY_PUSH_REMOTE`), else of `origin`, so the files are the ones the pull request into `dev` changes, however often
+  the branch was pushed and even when it merged `dev` in; fetch first, or an old `dev` makes the list longer). For `dev`,
+  `staging` and `main` themselves, and when no remote `dev` is known: the upstream of the branch, else `main` of the remote
+  being pushed to, then `origin/main`, and without that, `HEAD~1`. Or the `app/` files named with `--staged` or `--files`, or
 * an explicit `MUTATION_TARGETS`, a space-separated list of mutmut name patterns such as
   `MUTATION_TARGETS='app.utils.*'`, which wins over both.
 
