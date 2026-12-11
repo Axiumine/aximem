@@ -4,17 +4,19 @@
 """Print the "Supported models" tables of ``docs/gpu-models.md`` from the matrix.
 
     uv run python -m scripts.gen_model_table
+    uv run python -m scripts.gen_model_table --preview
 
 The tables come from the fixtures of the model matrix (``tests/fixtures/models``), which the
 ``model-matrix`` gate holds the engines to, and from ``SUPPORTED_MODELS``: the documentation
 claims no model that the gate does not run, so a model of ``SUPPORTED_MODELS`` that has no fixture
-ends the command with an error and prints nothing. Paste the output into the page by hand.
-The GPU memory is what the engine of the model holds at the default largest batch (8 texts for an
-embedder, 20 pairs for a reranker), without the CUDA context that the engines share.
+ends the command with an error and prints nothing (``--preview`` prints the tables of the models
+that have one and names the others on standard error: to look at, not to paste). Paste the output
+into the page by hand. The note under the tables says what the GPU memory is.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -31,6 +33,11 @@ EMBEDDER_HEADER = (
 )
 RERANKER_HEADER = "| Model | Window | Scores | Size limit | Licence | GPU memory |"
 GIB_FROM_MIB = 1024
+MEMORY_NOTE = (
+    "GPU memory is what the engine of the model holds at the default largest batch (8 texts for an "
+    "embedder, 20 pairs for a reranker), measured by the model matrix, without the CUDA context "
+    "that the engines share."
+)
 # How the licence ids of the Hugging Face cards are written in the table (others: as they are)
 LICENCE_NAMES = {
     "mit": "MIT",
@@ -105,10 +112,14 @@ def table(fixtures: list[dict[str, Any]]) -> str:
     return "\n".join([
         "### Embedders", "", EMBEDDER_HEADER, "|---|---|---|---|---|---|---|---|---|", *embedders,
         "", "### Rerankers", "", RERANKER_HEADER, "|---|---|---|---|---|---|", *rerankers,
+        "", MEMORY_NOTE,
     ])
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m scripts.gen_model_table")
+    parser.add_argument("--preview", action="store_true", help="print what is proven")
+    preview = parser.parse_args(argv).preview
     fixtures = load_fixtures()
     missing = unproven(fixtures)
     if missing:
@@ -116,7 +127,8 @@ def main() -> int:
             f"no fixture, so the matrix does not run: {', '.join(missing)}\n"
             "record it (scripts/record_model_fixture.py) or take it off SUPPORTED_MODELS\n",
         )
-        return 1
+        if not preview:
+            return 1
     sys.stdout.write(table(fixtures) + "\n")
     return 0
 

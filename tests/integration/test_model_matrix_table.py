@@ -144,6 +144,8 @@ def test_the_table_lists_the_embedders_and_the_rerankers_with_the_numbers_of_the
         "| Model | Window | Scores | Size limit | Licence | GPU memory |",
         "|---|---|---|---|---|---|",
         "| `b/rank` | 512 | two logits (the positive class) | 444 | cc-by-nc-4.0 | 1.5 GiB |",
+        "",
+        gen_model_table.MEMORY_NOTE,
     ]
 
 
@@ -161,7 +163,7 @@ def test_the_default_models_are_marked_and_come_first(tmp_path):
 
 
 def test_the_table_of_the_repository_has_one_row_for_each_fixture(capsys):
-    assert gen_model_table.main() == 0
+    assert gen_model_table.main([]) == 0
 
     out = capsys.readouterr().out
     assert [line for line in out.splitlines() if line.startswith("| `")] == [
@@ -169,10 +171,23 @@ def test_the_table_of_the_repository_has_one_row_for_each_fixture(capsys):
     ] + [gen_model_table.reranker_row(model_fixtures.load(slug)) for slug in support.fixture_slugs("reranker")]
 
 
+def test_a_preview_prints_the_tables_of_the_models_that_have_a_fixture_and_names_the_others(monkeypatch, capsys):
+    monkeypatch.setitem(SUPPORTED_MODELS, "x/unproven", profile_for("x/unproven"))
+
+    assert gen_model_table.main(["--preview"]) == 0
+
+    captured = capsys.readouterr()
+    assert "x/unproven" not in captured.out
+    assert "`BAAI/bge-small-en-v1.5` (default)" in captured.out
+    assert captured.out.rstrip().endswith(gen_model_table.MEMORY_NOTE)
+    assert "no fixture, so the matrix does not run: " in captured.err
+    assert "x/unproven" in captured.err
+
+
 def test_a_model_of_the_table_of_supported_models_without_a_fixture_ends_the_command_and_prints_no_table(monkeypatch, capsys):
     monkeypatch.setitem(SUPPORTED_MODELS, "x/unproven", profile_for("x/unproven"))
 
-    assert gen_model_table.main() == 1
+    assert gen_model_table.main([]) == 1
 
     captured = capsys.readouterr()
     assert captured.out == ""
