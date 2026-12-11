@@ -22,6 +22,7 @@ from app.repositories.embeddings.tensorrt_model import (
     MAX_SEQUENCE,
     ONNX_FILE,
     PINNED_REVISIONS,
+    PINNED_SHA256,
     TOKENIZER_FILE,
     fetch_model,
     load_tokenizer,
@@ -96,8 +97,21 @@ def test_files_that_are_already_present_are_recorded_without_a_download(copied_m
     assert fetch_model(REPOSITORY, model_dir).onnx_sha256 == files.onnx_sha256  # now verified against it
 
 
-def test_a_file_that_no_longer_matches_its_record_is_refused(copied_model):
+def test_a_file_that_is_not_the_pinned_one_is_refused(copied_model):
     model_dir, root = copied_model
+    fetch_model(REPOSITORY, model_dir)
+    (root / TOKENIZER_FILE).write_text("{}")
+
+    with pytest.raises(TensorRTStartupError, match=r"tokenizer\.json .*does not match the SHA-256 that this server pins") as raised:
+        fetch_model(REPOSITORY, model_dir)
+
+    assert raised.value.cause == "model-unavailable"
+    assert f"Delete {root}" in str(raised.value)
+
+
+def test_a_file_that_no_longer_matches_its_record_is_refused(copied_model, monkeypatch):
+    model_dir, root = copied_model
+    monkeypatch.delitem(PINNED_SHA256, REPOSITORY)  # without a pin, the record is all there is to compare with
     fetch_model(REPOSITORY, model_dir)
     (root / TOKENIZER_FILE).write_text("{}")
 

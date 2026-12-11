@@ -124,7 +124,12 @@ class QdrantMemoryBase:
         return self.names.links
 
     async def _generate_embeddings(self, text: str) -> list[float]:
+        """The vector of a stored text (a save, an edit): the document side of the embedder."""
         return await self.embedding_adapter.generate_embedding(text=text)
+
+    async def _embed_query(self, text: str) -> list[float]:
+        """The vector of a search query: the query side of the embedder."""
+        return await self.embedding_adapter.embed_query(text=text)
 
     async def _linked_ids(self, scope: Scope, memory_ids: list[UUID]) -> dict[UUID, list[UUID]]:
         """The ids each memory is linked to (links count in both directions)."""

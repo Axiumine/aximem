@@ -95,6 +95,16 @@ def batch_sizes(adapter, monkeypatch) -> list[int]:
 # --------------------------------------------------------------------------
 # What the start-up reports
 # --------------------------------------------------------------------------
+def assert_the_profile_line(lines):
+    """The one line that follows the engine report: the whole profile of the bge model, its sources and the width stored."""
+    assert len(lines) == 1
+    assert lines[0].startswith(
+        f"embedder profile of {settings.EMBEDDING_MODEL}: pooling cls, normalised, query prefix '', document prefix '', inputs ",
+    )
+    assert f", window 512 tokens, native width {WIDTH}, cut to none (" in lines[0]
+    assert lines[0].endswith(f"; inputs from the engine; native width from the engine); vectors of {WIDTH}")
+
+
 def test_a_start_reports_what_it_did_and_logs_the_same_line(tensorrt_embedder, monkeypatch, caplog):
     monkeypatch.setattr(embedder_module.logger, "disabled", False)  # the logging set-up of an app that started earlier disables it
     caplog.set_level(logging.INFO, logger=embedder_module.logger.name)
@@ -120,7 +130,9 @@ def test_a_start_reports_what_it_did_and_logs_the_same_line(tensorrt_embedder, m
         assert (adapter.model, adapter.dimensions, adapter.tf32, adapter.workers, adapter.max_batch) == (
             settings.EMBEDDING_MODEL, WIDTH, False, 1, MAX_BATCH,
         )
-        assert [r.getMessage() for r in caplog.records if r.name == embedder_module.logger.name] == [report.summary()]
+        lines = [r.getMessage() for r in caplog.records if r.name == embedder_module.logger.name]
+        assert lines[:1] == [report.summary()]
+        assert_the_profile_line(lines[1:])
     finally:
         adapter.close()
 
@@ -178,7 +190,7 @@ def test_a_width_other_than_the_configured_one_is_refused_with_the_whole_instruc
     monkeypatch.setattr(tensorrt_embedder, "dimensions", 768)
 
     with pytest.raises(TensorRTStartupError) as refused:
-        tensorrt_embedder._check_width([0.0] * WIDTH)
+        tensorrt_embedder._check_width(WIDTH)
 
     assert refused.value.cause == "dimensions"
     assert str(refused.value) == (
@@ -189,7 +201,7 @@ def test_a_width_other_than_the_configured_one_is_refused_with_the_whole_instruc
 
 
 def test_a_vector_of_the_configured_width_is_accepted(tensorrt_embedder):
-    assert tensorrt_embedder._check_width([0.0] * WIDTH) is None
+    assert tensorrt_embedder._check_width(WIDTH) is None
 
 
 @pytest.mark.parametrize(("texts", "error", "message"), [

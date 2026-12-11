@@ -178,7 +178,7 @@ class QdrantMemorySearchMixin(QdrantMemoryBase):
             # Nothing to embed: providers either return a constant vector (arbitrary hits
             # with real-looking scores) or reject empty input
             return []
-        vector = await self._generate_embeddings(query_text)
+        vector = await self._embed_query(query_text)
         started = time.perf_counter()
         if not settings.LEXICAL_SEARCH_ENABLED:
             points = await self.store.search(scope, self.memories, query=vector, where=where, limit=limit)

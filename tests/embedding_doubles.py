@@ -35,15 +35,18 @@ async def similarity(embedder: Any, left: Any, right: Any) -> float:
 
 
 def spy_on(real: Any) -> MagicMock:
-    """The real embedder behind ``AsyncMock`` spies: both entry points record their calls and pass through.
+    """The real embedder behind ``AsyncMock`` spies: every entry point records its calls and passes through.
 
-    A test injects a fault by assigning ``side_effect`` to one of the two spies, which then replaces
-    the pass-through for that entry point. ``count_tokens`` and ``text_special_tokens`` (how the repository checks the size of
-    a memory) pass through too, when the real embedder has them.
+    ``generate_embedding`` and ``generate_embeddings`` are the document side (a save, an edit, a re-embedding),
+    ``embed_query`` is the query side (a search). A test injects a fault by assigning ``side_effect`` to one of
+    the spies, which then replaces the pass-through for that entry point. ``count_tokens`` and
+    ``text_special_tokens`` (how the repository checks the size of a memory) pass through too, when the real
+    embedder has them.
     """
     spy = MagicMock()
     spy.real = real
     spy.generate_embedding = AsyncMock(wraps=real.generate_embedding)
+    spy.embed_query = AsyncMock(wraps=real.embed_query)
     spy.generate_embeddings = AsyncMock(wraps=real.generate_embeddings)
     if hasattr(real, "count_tokens"):
         spy.count_tokens = MagicMock(wraps=real.count_tokens)
@@ -71,8 +74,9 @@ def failing_on(real_method: Callable[..., Awaitable[Any]], *, call: int, error: 
 class DelegatingEmbedder:
     """The real embedder; a subclass overrides ``generate_embedding`` to add timing, hooks or faults.
 
-    ``generate_embeddings`` goes through ``generate_embedding`` text by text, so an override applies to
-    batches too.
+    ``generate_embeddings`` and ``embed_query`` go through ``generate_embedding``, so an override applies to
+    batches and to a search's query too. The real embedder's own query side (a prefix a model needs) is not
+    reached through this wrapper: a test of that side uses the embedder itself.
     """
 
     def __init__(self, real: Any):

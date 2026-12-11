@@ -18,6 +18,12 @@ A pair that does not fit in 512 tokens is shortened on the query side only: the 
 end and the memory is read whole. A memory of more than 508 tokens (one stored before the size limit
 existed) leaves no room for even one query token, so such a pair is cut the way it always was, the
 longer side first; the server refuses to store a new one.
+
+The score of a pair is a logit of the model, and which one depends on the model: a cross-encoder
+with one logit a pair gives its score in it, one with two (not relevant, relevant) gives it in the
+second. The start-up reads the output the engine gives for one pair and refuses a model whose output
+is neither (or that the table of supported models declares otherwise). The scores of two models are
+on scales of their own, so only the order they give is meant to be compared.
 """
 from __future__ import annotations
 
@@ -31,7 +37,9 @@ import numpy as np
 from tokenizers import Encoding
 
 from app.config.settings import settings
+from app.exceptions import TensorRTStartupError
 from app.protocols.metrics_protocol import NO_METRICS, Metrics
+from app.repositories.embeddings.supported_models import SUPPORTED_MODELS
 from app.repositories.embeddings.tensorrt_cache import open_engine
 from app.repositories.embeddings.tensorrt_common import (
     MIN_SEQUENCE,
@@ -63,6 +71,41 @@ TYPICAL_SHAPE = (20, 336)  # pairs by tokens the engine is tuned for (the batch 
 # anything else (a document that is not a string raises a ``TypeError``) is a bug of the caller and
 # is never answered with a score.
 _TRUNCATION_REFUSAL = "Truncation error"
+
+# The layouts of the output of a cross-encoder that the reranker reads, by the shape of the output
+# for one pair (the batch dimension left out): one logit, the score (as a column or alone), or two
+# logits, not relevant and relevant. The names are those of ``ModelProfile.logits``.
+LOGIT_LAYOUTS: dict[tuple[int, ...], str] = {(): "single", (1,): "single", (2,): "pair"}
+# The column of a row of logits that holds the score: the only one, or the "relevant" one of two
+SCORE_COLUMNS = {"single": 0, "pair": 1}
+
+
+def logits_layout(model: str, shape: tuple[int, ...]) -> str:
+    """The layout (``single`` or ``pair``) of the output of ``model``, whose engine gave ``shape``
+    for a batch of one pair.
+
+    Raises ``TensorRTStartupError`` for any other shape, and for a model that the table of supported
+    models lists with another layout than the one its engine gives: a score read from the wrong
+    column would not fail, it would put the pairs in the wrong order.
+    """
+    layout = LOGIT_LAYOUTS.get(shape[1:])
+    if layout is None:
+        raise TensorRTStartupError(
+            "model-unavailable",
+            f"RERANKING_MODEL={model!r} gives an output of shape {shape} for one pair. A reranker "
+            "reads one score (shape (1, 1)) or two logits, not relevant and relevant "
+            "(shape (1, 2)); this model is not a cross-encoder with a classification head.",
+        )
+    listed = SUPPORTED_MODELS.get(model)
+    if listed is not None and listed.logits != layout:
+        raise TensorRTStartupError(
+            "model-unavailable",
+            f"RERANKING_MODEL={model!r} is declared with the {listed.logits!r} logits layout, but "
+            f"its engine gives an output of shape {shape} for one pair, which is the {layout!r} "
+            "layout. Correct the entry of the model in supported_models.py, or choose another "
+            "model.",
+        )
+    return layout
 
 
 def _query_end(encoding: Encoding) -> int:
@@ -101,6 +144,7 @@ class TensorRTRerankAdapter:
         opened = open_engine(
             onnx_path=files.onnx,
             model_sha256=files.onnx_sha256,
+            data_sha256=files.onnx_data_sha256,
             group_name=model_slug(model, "RERANKING_MODEL"),
             cache_dir=Path(cache_dir or settings.RERANKING_ENGINE_CACHE_DIR),
             gpu=gpu,
@@ -110,6 +154,7 @@ class TensorRTRerankAdapter:
         )
         self._engine = opened.engine
         try:
+            self.logits: str = self._read_logits(model, listed=model in SUPPORTED_MODELS)
             self.score("warm-up query", ["warm-up document"])
             self.startup = StartupReport(
                 role="reranker",
@@ -134,6 +179,19 @@ class TensorRTRerankAdapter:
         """Report the time of every batch the engine runs from now on to ``metrics``."""
         self.metrics = metrics
 
+    def _read_logits(self, model: str, *, listed: bool) -> str:
+        """The layout of the output of the engine, read from what it gives for one pair; a model
+        with two logits is logged, as its score is not the first one."""
+        shape = self._run(self._encode([("warm-up query", "warm-up document")])).shape
+        layout = logits_layout(model, shape)
+        if layout == "pair":
+            source = "declared by its profile" if listed else "read from its engine"
+            logger.info(
+                "%s gives two logits a pair, not relevant and relevant (%s): "
+                "the score is the second one", model, source,
+            )
+        return layout
+
     def count_tokens(self, texts: list[str]) -> list[int]:
         """The tokens of each text in full (the engine reads at most 512 of a pair), without the
         special tokens, counted with the reranker's own tokenizer."""
@@ -156,7 +214,8 @@ class TensorRTRerankAdapter:
         return sorted(enumerate(scores), key=lambda pair: pair[1], reverse=True)
 
     def score(self, query: str, documents: list[str]) -> list[float]:
-        """The raw relevance logit of each document, in input order."""
+        """The raw relevance logit of each document, in input order: the score of a model with one
+        logit, the "relevant" one of a model with two."""
         chunks = [
             self._score_chunk(query, documents[start:start + self.max_batch])
             for start in range(0, len(documents), self.max_batch)
@@ -169,11 +228,16 @@ class TensorRTRerankAdapter:
     def _score_chunk(self, query: str, documents: list[str]) -> np.ndarray:
         started = time.perf_counter()
         encodings = self._encode([(query, document) for document in documents])
-        features = pad_batch(encodings, self._pad_id, MIN_SEQUENCE)
-        logits = self._engine.infer({name: features[name] for name in self._engine.input_names if name in features})
-        scores = logits.reshape(len(encodings), -1)[:, 0].astype(np.float32)
+        logits = self._run(encodings).reshape(len(encodings), -1)
+        scores = logits[:, SCORE_COLUMNS[self.logits]].astype(np.float32)
         self.metrics.rerank_batch(time.perf_counter() - started)
         return scores
+
+    def _run(self, encodings: list[Encoding]) -> np.ndarray:
+        """What the engine outputs for these pairs, padded to the longest, as it gives it."""
+        features = pad_batch(encodings, self._pad_id, MIN_SEQUENCE)
+        inputs = {name: features[name] for name in self._engine.input_names if name in features}
+        return self._engine.infer(inputs)
 
     def _encode(self, pairs: list[tuple[str, str]]) -> list[Encoding]:
         """Each pair as token ids, the query side cut to fit and the memory side whole."""

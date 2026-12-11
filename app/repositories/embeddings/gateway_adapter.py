@@ -210,10 +210,16 @@ class GatewayEmbeddingsAdapter(EmbeddingsAdapter):
         return (await self.generate_embeddings([text]))[0]
 
     async def embed_query(self, text: str) -> list[float]:
-        """The vector of a search query: the request for a stored text, until a prefix is set."""
-        return await self.generate_embedding(text)
+        """The vector of a search query, with ``EMBEDDING_QUERY_PREFIX`` written before it (blank: none)."""
+        return (await self._embed_all([settings.EMBEDDING_QUERY_PREFIX + text]))[0]
 
     async def generate_embeddings(self, texts: list[str]) -> list[list[float]]:
+        """Stored texts, each with ``EMBEDDING_DOCUMENT_PREFIX`` written before it (blank: none)."""
+        prefix = settings.EMBEDDING_DOCUMENT_PREFIX
+        return await self._embed_all([prefix + text for text in texts])
+
+    async def _embed_all(self, texts: list[str]) -> list[list[float]]:
+        """The texts exactly as given, in requests of at most ``EMBEDDING_BATCH_LIMIT``; none, no request."""
         if not texts:
             return []
 
