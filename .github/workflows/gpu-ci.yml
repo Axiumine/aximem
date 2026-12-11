@@ -133,8 +133,9 @@ jobs:
       - name: Start a Qdrant node for this job
         run: python3 -m scripts.runner.qdrant_node start
 
-      # The gate mutates the app/ modules that the change touches. Its own base is the main of the remote, which is wrong for
-      # a pull request into dev or staging, so the modules are named here from the base of the event.
+      # The gate mutates the functions of app/ that the change touches (MUTATION_SCOPE, default: functions). Its own base is
+      # the remote dev, which is wrong for a pull request into staging or main, so the base of the event is named here
+      # (MUTATION_BASE), and only when the change touches a module of app/.
       - name: Name the modules that the change touches
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -142,13 +143,15 @@ jobs:
           if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
             BASE_SHA="$(git merge-base HEAD origin/main)"
           fi
-          targets="$(git diff --name-only --diff-filter=ACMR "${BASE_SHA}...HEAD" -- 'app/*.py' | sed 's/\.py$//; s#/#.#g; s/$/.*/' | tr '\n' ' ')"
-          echo "MUTATION_TARGETS=${targets}" >> "$GITHUB_ENV"
-          echo "modules: ${targets:-none}"
+          modules="$(git diff --name-only --diff-filter=ACMR "${BASE_SHA}...HEAD" -- 'app/*.py' | tr '\n' ' ')"
+          if [ -n "${modules}" ]; then
+            echo "MUTATION_BASE=${BASE_SHA}" >> "$GITHUB_ENV"
+          fi
+          echo "modules: ${modules:-none}"
 
       # Left out, not run against the wrong base, when the change touches no module of app/.
-      - name: Run mutation testing on the changed modules
-        if: env.MUTATION_TARGETS != ''
+      - name: Run mutation testing on the changed functions
+        if: env.MUTATION_BASE != ''
         env:
           MUTATION_TIMEOUT_S: "14400"
         run: uv run --frozen python -m scripts.quality gate mutation

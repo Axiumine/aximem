@@ -133,12 +133,12 @@ def test_a_pipeline_whose_gates_all_pass_lets_the_push_through(monkeypatch):
     assert cli.run_stage("pre-push") == 0
 
 
-def _pre_push_with_the_real_mutation_gate(monkeypatch, tmp_path, changed):
+def _pre_push_with_the_real_mutation_gate(monkeypatch, tmp_path, changed, text="def now():\n    return 1\n"):
     """Every gate of the stage a stand-in that passes, except mutation: the real gate over a repository holding ``changed``."""
     gates = {name: (lambda _ctx: (True, ""), "") for name in _pre_push_order()}
     gates["mutation"] = (testing.gate_mutation, "")
     monkeypatch.setattr(registry, "GATES", gates)
-    for variable in ("SKIP", "ONLY", "MUTATION_TARGETS", "MUTATION_MAX_SURVIVORS", "MUTATION_TIMEOUT_S"):
+    for variable in ("SKIP", "ONLY", "MUTATION_TARGETS", "MUTATION_SCOPE", "MUTATION_BASE", "MUTATION_MAX_SURVIVORS", "MUTATION_TIMEOUT_S"):
         monkeypatch.delenv(variable, raising=False)
     # nor the configuration of whoever runs the test: a global commit.gpgsign=true would sign these commits
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
@@ -153,13 +153,13 @@ def _pre_push_with_the_real_mutation_gate(monkeypatch, tmp_path, changed):
     subprocess.run([*git, "config", "branch.work.merge", "refs/heads/main"], check=True)  # noqa: S603 - a program of the test setup, run without a shell
     for name in changed:
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_text("x = 1\n", encoding="utf-8")
+        (tmp_path / name).write_text(text, encoding="utf-8")
     subprocess.run([*git, "add", "."], check=True)  # noqa: S603 - a program of the test setup, run without a shell
     subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "change"], check=True, capture_output=True)  # noqa: S603 - a program of the test setup, run without a shell
     monkeypatch.setattr(core, "ROOT", tmp_path)
 
 
-def test_a_plain_pre_push_runs_mutation_on_the_app_modules_the_push_changes(monkeypatch, tmp_path, capsys):
+def test_a_plain_pre_push_runs_mutation_on_the_app_functions_the_push_changes(monkeypatch, tmp_path, capsys):
     _pre_push_with_the_real_mutation_gate(monkeypatch, tmp_path, ["app/utils/clock.py", "docs/page.md"])
     mutmut = []
 
@@ -173,11 +173,23 @@ def test_a_plain_pre_push_runs_mutation_on_the_app_modules_the_push_changes(monk
 
     assert cli.run_stage("pre-push") == 0
 
-    assert mutmut == [["run", "--max-children", str(testing.MUTATION_WORKERS), "app.utils.clock.*"]]  # the GPU holds a few
+    assert mutmut == [["run", "--max-children", str(testing.MUTATION_WORKERS), "app.utils.clock.x_now__mutmut_*"]]  # the GPU holds a few
     out = capsys.readouterr().out
     assert "PASS  mutation" in out
     assert "opt-in" not in out
     assert "left out" not in out
+
+
+def test_a_plain_pre_push_says_skip_for_mutation_when_a_changed_module_changes_no_function(monkeypatch, tmp_path, capsys):
+    _pre_push_with_the_real_mutation_gate(monkeypatch, tmp_path, ["app/utils/clock.py"], text="LIMIT = 1\n")
+    monkeypatch.setattr(testing, "run", lambda *a, **k: pytest.fail("mutmut must not start"))
+
+    assert cli.run_stage("pre-push") == 0
+
+    line = next(line for line in capsys.readouterr().out.splitlines() if "mutation" in line)
+    assert line.lstrip().startswith("SKIP")
+    assert "1 changed app/ modules, but no change touches a function" in line
+    assert "MUTATION_SCOPE=modules" in line
 
 
 def test_a_plain_pre_push_says_skip_for_mutation_only_when_no_app_module_changed(monkeypatch, tmp_path, capsys):

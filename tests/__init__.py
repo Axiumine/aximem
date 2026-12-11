@@ -4,7 +4,9 @@
 
 """Aximem test suites and shared backend contracts."""
 
+import atexit
 import os
+import shutil
 import tempfile
 
 # The commands read and write the settings file of the user (``aximem auth login`` saves AXIMEM_SERVER there) and
@@ -14,6 +16,8 @@ import tempfile
 # reach a server that does not exist.
 CONFIG_HOME = tempfile.mkdtemp(prefix="aximem-config-")
 os.environ["XDG_CONFIG_HOME"] = CONFIG_HOME
+# Every pytest process makes one, so every run would leave hundreds of them behind in the temporary directory
+atexit.register(shutil.rmtree, CONFIG_HOME, ignore_errors=True)
 
 # The connection to Infisical (the INFISICAL_* settings) belongs to a machine, not to a test: a ``.env`` that names it (the main tree of the
 # maintainer's clone does, for the ``qodana`` gate) would make every test that starts the real server contact Infisical and fail the

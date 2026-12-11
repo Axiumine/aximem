@@ -135,6 +135,7 @@ def run(
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            errors="replace",  # a diff that holds a file in another encoding is not a crash
             start_new_session=grouped,
         ) as proc:
             try:
@@ -180,18 +181,46 @@ def git_lines(*args: str, strict: bool = False) -> list[str]:
     return [line for line in out.splitlines() if line.strip()] if code == 0 else []
 
 
-def base_ref() -> str:
-    """What a push is compared with: the branch's upstream, else ``main`` of the remote being pushed to, else ``origin/main``,
-    else the commit before ``HEAD``.
+# The branch that feature branches are merged into, and the branches that are only promoted into
+INTEGRATION_BRANCH = "dev"
+PROMOTED_BRANCHES = ("dev", "staging", "main")
 
-    The upstream comes first because ``origin`` is not always the project's own remote (a clone can track another remote
+
+def _integration_base(upstream: str) -> str:
+    """The commit where this branch left the remote ``dev``, or an empty string when there is none to compare with.
+
+    The remote is the upstream's, else the one being pushed to, else ``origin``. A feature branch is judged against ``dev``
+    because that is what its pull request is: it holds only the branch's own change, however often the branch was pushed
+    before, and a branch that merged ``dev`` in does not hold what other pull requests already changed.
+    """
+    pushed = os.environ.get("QUALITY_PUSH_REMOTE", "")
+    remotes = (upstream.split("/", 1)[0] if "/" in upstream else "", pushed, "origin")
+    for remote in dict.fromkeys(name for name in remotes if name):
+        ref = f"refs/remotes/{remote}/{INTEGRATION_BRANCH}"
+        if git_lines("rev-parse", "--verify", "-q", ref) and (base := git_lines("merge-base", "HEAD", ref)):
+            return base[0].strip()
+    return ""
+
+
+def base_ref() -> str:
+    """What a push is compared with.
+
+    A feature branch is compared with the commit where it left the remote ``dev`` (see ``_integration_base``). Otherwise,
+    and for ``dev``, ``staging`` and ``main`` themselves: the branch's upstream, else ``main`` of the remote being pushed to,
+    else ``origin/main``, else the commit before ``HEAD``.
+
+    The upstream comes first there because ``origin`` is not always the project's own remote (a clone can track another remote
     than the one it was cloned from), and a diff against the wrong one would hold the whole history instead of the push.
     A branch pushed for the first time (``git push -u axiumine feat/x``) has no upstream yet: the pre-push hook names the
     remote in ``QUALITY_PUSH_REMOTE``, and that remote's ``main`` is the base.
     """
-    upstream = git_lines("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
+    upstream_lines = git_lines("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
+    upstream = upstream_lines[0].strip() if upstream_lines else ""
+    branch = git_lines("rev-parse", "--abbrev-ref", "HEAD")
+    if (not branch or branch[0].strip() not in PROMOTED_BRANCHES) and (base := _integration_base(upstream)):
+        return base
     if upstream:
-        return upstream[0].strip()
+        return upstream
     pushed = os.environ.get("QUALITY_PUSH_REMOTE", "")
     for candidate in (f"{pushed}/main" if pushed else "", "origin/main"):
         if candidate and git_lines("rev-parse", "--verify", "-q", f"refs/remotes/{candidate}"):
