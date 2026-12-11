@@ -315,10 +315,12 @@ def test_what_the_table_knows_about_matryoshka_is_kept_in_the_resolved_profile(t
     assert result.sources["pooling"] == "1_Pooling/config.json"
 
 
-def test_the_repository_asked_for_names_the_profile_not_the_table_line(tmp_path):
-    result = resolve_embedder_profile(tmp_path, "mirror/e5", supported_models.SUPPORTED_MODELS[E5])
+def test_the_profile_names_the_repository_of_the_model_whether_or_not_the_table_lists_it(tmp_path):
+    listed = resolved(tmp_path, E5_FILES, E5, supported_models.SUPPORTED_MODELS[E5])
+    unlisted = resolved(tmp_path, E5_FILES, "owner/unlisted")
 
-    assert result.profile.repository == "mirror/e5"
+    assert listed.profile.repository == E5
+    assert unlisted.profile.repository == "owner/unlisted"
 
 
 # ---- what is refused ----
@@ -467,9 +469,10 @@ def test_a_metadata_file_that_cannot_be_parsed_or_is_too_large_is_refused(tmp_pa
     assert refused.value.cause == "model-unavailable"
 
 
-def test_a_metadata_file_over_the_largest_size_says_so(tmp_path):
+@pytest.mark.parametrize("excess", [1, 2, 1000], ids=["one byte", "two bytes", "a thousand"])
+def test_a_metadata_file_over_the_largest_size_says_so(tmp_path, excess):
     model_files(tmp_path, BGE_FILES)
-    (tmp_path / "config.json").write_bytes(b" " * (1 << 20) + b"{}")
+    (tmp_path / "config.json").write_bytes(b" " * ((1 << 20) - 2 + excess) + b"{}")
 
     with pytest.raises(TensorRTStartupError) as refused:
         read_metadata(tmp_path)
@@ -485,6 +488,21 @@ def test_a_pooling_file_that_names_nothing_is_a_file_that_says_nothing_and_the_t
 
     assert read_metadata(model_files(tmp_path, files)).pooling is None
     assert resolve_embedder_profile(tmp_path, BGE, ModelProfile(repository=BGE, pooling="mean")).profile.pooling == "mean"
+
+
+def test_a_step_of_the_pipeline_may_be_named_without_its_module_path(tmp_path):
+    files = {**BGE_FILES, "modules.json": [{"type": "Transformer"}, {"type": "Pooling"}, {"type": "Normalize"}]}
+    plain = {**BGE_FILES, "modules.json": [{"type": "Transformer"}, {"type": "Pooling"}]}
+
+    assert read_metadata(model_files(tmp_path / "one", files)).normalize is True
+    assert read_metadata(model_files(tmp_path / "two", plain)).normalize is False
+
+
+def test_a_step_is_known_by_its_last_name_alone(tmp_path):
+    files = {**BGE_FILES, "modules.json": [{"type": "models.Normalize.Dense"}]}
+
+    with pytest.raises(TensorRTStartupError, match=r"lists steps the embedder does not run \(Dense\)"):
+        read_metadata(model_files(tmp_path, files))
 
 
 def test_a_metadata_file_that_is_exactly_the_largest_size_is_read(tmp_path):
@@ -590,9 +608,12 @@ def test_the_one_line_of_the_log_holds_the_whole_profile_with_its_sources(tmp_pa
 def test_a_profile_that_has_not_met_the_engine_says_its_width_is_not_read_and_it_is_not_cut(tmp_path):
     line = resolved(tmp_path, BGE_FILES).describe()
 
-    assert "normalised, query prefix '', document prefix ''," in line
-    assert ", native width not read, cut to none (" in line
-    assert "layer norm" not in line
+    assert line == (
+        f"{BGE}: pooling cls, normalised, query prefix '', document prefix '', "
+        "inputs input_ids, attention_mask, token_type_ids, window 512 tokens, native width not read, cut to none "
+        "(pooling from 1_Pooling/config.json; normalize from modules.json; query prefix from default; "
+        "document prefix from default; window from config.json)"
+    )
 
 
 def test_a_resolved_profile_is_made_of_a_profile_and_its_sources():

@@ -153,11 +153,9 @@ def _read_json(directory: Path, name: str) -> Any:
     if not path.is_file():
         return None
     try:
-        with path.open("rb") as handle:
-            raw = handle.read(MAX_METADATA_BYTES + 1)
-        if len(raw) > MAX_METADATA_BYTES:
+        if path.stat().st_size > MAX_METADATA_BYTES:
             raise ValueError(f"more than {MAX_METADATA_BYTES} bytes")  # noqa: TRY301
-        return json.loads(raw)
+        return json.loads(path.read_bytes())
     except (OSError, ValueError, RecursionError) as exc:
         raise TensorRTStartupError(
             "model-unavailable",
@@ -204,7 +202,7 @@ def _pooling_of(directory: Path) -> str | None:
 
 def _step_kind(step: Any) -> str:
     """The class name of a step of ``modules.json`` (the step itself when it names none)."""
-    kind = str(step.get("type", "")).rsplit(".", 1)[-1] if isinstance(step, dict) else ""
+    kind = str(step.get("type", "")).rpartition(".")[2] if isinstance(step, dict) else ""
     return kind or repr(step)
 
 
@@ -268,15 +266,17 @@ def read_metadata(directory: Path) -> ModelMetadata:
 
 def _choose_pooling(
     override: str, metadata: ModelMetadata, entry: ModelProfile | None,
-) -> tuple[str | None, str]:
-    """The pooling mode and where it came from; the mode is None when nothing states it."""
+) -> tuple[str, str] | None:
+    """The pooling mode and where it came from; None when nothing states it."""
     if override:
         return override, SOURCE_SETTING
     if metadata.pooling is not None:
         if metadata.pooling not in POOLING_CHOICES:
             raise refusal(_unsupported_pooling(metadata.pooling))
         return metadata.pooling, "1_Pooling/config.json"
-    return (entry.pooling, SOURCE_TABLE) if entry else (None, "")
+    if entry is not None:
+        return entry.pooling, SOURCE_TABLE
+    return None
 
 
 def _unsupported_pooling(mode: str) -> str:
@@ -304,23 +304,25 @@ def _choose_prefix(
 
 def _choose_normalize(
     metadata: ModelMetadata, entry: ModelProfile | None,
-) -> tuple[bool | None, str]:
+) -> tuple[bool, str] | None:
     """Whether the vector is normalised and where that came from; None when nothing states it."""
     if metadata.normalize is not None:
         return metadata.normalize, "modules.json"
-    return (entry.normalize, SOURCE_TABLE) if entry else (None, "")
+    if entry is not None:
+        return entry.normalize, SOURCE_TABLE
+    return None
 
 
 def _choose_window(
     metadata: ModelMetadata, entry: ModelProfile | None, cap: int,
-) -> tuple[int | None, str]:
-    """The window (never above ``cap``) and where it came from."""
+) -> tuple[int, str] | None:
+    """The window (never above ``cap``) and where it came from; None when nothing states it."""
     if metadata.window is not None:
         found, source = metadata.window, metadata.window_source
     elif entry is not None:
         found, source = entry.window, SOURCE_TABLE
     else:
-        return None, ""
+        return None
     return (cap, f"{SOURCE_SETTING} MODEL_WINDOW_CAP") if cap < found else (found, source)
 
 
@@ -366,13 +368,17 @@ def resolve_embedder_profile(
     """
     _require_embedder(repository, entry)
     metadata = read_metadata(directory)
-    mode, mode_source = _choose_pooling(pooling, metadata, entry)
-    normalize, normalize_source = _choose_normalize(metadata, entry)
-    window, window_source = _choose_window(metadata, entry, window_cap)
-    if mode is None or normalize is None or window is None:
+    pooling_choice = _choose_pooling(pooling, metadata, entry)
+    normalize_choice = _choose_normalize(metadata, entry)
+    window_choice = _choose_window(metadata, entry, window_cap)
+    if pooling_choice is None or normalize_choice is None or window_choice is None:
         raise _not_described(
-            repository, directory, pooling=mode, normalize=normalize, window=window,
+            repository, directory,
+            pooling=pooling_choice, normalize=normalize_choice, window=window_choice,
         )
+    mode, mode_source = pooling_choice
+    normalize, normalize_source = normalize_choice
+    window, window_source = window_choice
     queried, query_source = _choose_prefix(
         query_prefix, metadata.query_prompt, entry.query_prefix if entry else None, "query",
     )
@@ -382,8 +388,7 @@ def resolve_embedder_profile(
     )
     try:
         profile = replace(
-            entry or ModelProfile(repository=repository),
-            repository=repository,
+            entry or ModelProfile(repository=repository),  # a table line names its repository
             pooling=mode,
             normalize=normalize,
             query_prefix=queried,
