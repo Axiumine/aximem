@@ -20,7 +20,9 @@ Environment knobs:
     SEMGREP_PACKS    registry packs of the semgrep gate (default "p/python p/security-audit", needs the network,
                      except in pre-commit); an empty value leaves them out
     TRIVY_BIN        explicit trivy binary (otherwise PATH, then the docker image)
-    MUTATION_TARGETS dotted patterns the mutation gate mutates instead of the app/ modules the push changes
+    MUTATION_TARGETS dotted patterns the mutation gate mutates instead of what the push changes
+    MUTATION_SCOPE   functions (default: the functions of app/ the push changes) or modules (whole ones)
+    MUTATION_BASE    the git revision the mutation gate compares the push with (default: see base_ref)
     MUTATION_MAX_SURVIVORS  survivors tolerated by the mutation gate (default 0)
     MUTATION_TIMEOUT_S      seconds one mutmut run may take (a positive integer; default 86400, 24 h)
     QUALITY_PUSH_REMOTE     remote of the push (set by the pre-push hook): its main is the base of a branch without an upstream

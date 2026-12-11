@@ -92,7 +92,7 @@ nor Docker, semgrep with neither `semgrep`, `uvx` nor Docker, shellcheck, action
 absent from the environment, no `uv` for the wheel gate, the cluster suite without Docker, Qodana without
 its CLI) **fails** with the cause, so a push that these gates guard cannot pass because the machine cannot run one.
 A gate reports `SKIP` only when it has nothing to look at: no staged file of its kind (no staged shell script for
-`shellcheck`, no staged workflow for `actionlint`, none that the architecture rules read for `architecture`), mutation when the push changes no `app/` module and `MUTATION_TARGETS` is not set. A gate that raises instead of returning fails, with the traceback, and the other gates of its
+`shellcheck`, no staged workflow for `actionlint`, none that the architecture rules read for `architecture`), mutation when the push changes no `app/` module, or no function in one, and `MUTATION_TARGETS` is not set. A gate that raises instead of returning fails, with the traceback, and the other gates of its
 group still report. `SKIP=<gate>` leaves a gate out on purpose: the stage prints a `SKIP` line for every gate that `SKIP` or `ONLY`
 left out and ends `OK (N gates left out)`, so a pipeline that was emptied does not look like a passed one.
 A name in `SKIP` or `ONLY` that is no gate, and an `ONLY` that selects no gate of the stage, end the run with exit code 2.
@@ -253,7 +253,7 @@ runner below once it is installed.
 ### The self-hosted GPU runner
 
 `gpu-ci.yml` runs on one self-hosted runner, on the owner's GPU machine, which has the GPU that hosted runners do not. It runs `tests`, `coverage` and `memray` in the job `gpu gates (tests, coverage, memory)` and
-`mutation` (on the `app/` modules the change touches) in `gpu mutation (changed modules)`, each by its gate name, after a preflight
+`mutation` (on the functions of `app/` that the change touches) in `gpu mutation (changed modules)`, each by its gate name, after a preflight
 that waits for free GPU memory, with a throwaway Qdrant node that the job starts on loopback. Its checks are required on `staging` and `main` and informational
 on `dev`, so that a promotion pull request cannot merge before the full pass. The node-control cluster tests and Qodana stay in the
 manual `stage promotion` and in `pre-push` (they need Docker).
@@ -403,7 +403,7 @@ wheel or the sdist.
 | `malware` | no locked dependency is a malicious package: `uv.lock` (read with `tomllib`) and the `package-lock.json` of the test harness image are read, and OSV (`POST https://api.osv.dev/v1/querybatch`, ecosystem `PyPI` and `npm`) is asked about every package at its locked version; an id that starts with `MAL-` fails the gate. An unreachable API, a malformed answer and a package from a git, path or URL source (it cannot be asked about) fail it too; nothing passes by not looking. Standard library only. Accepted findings are the entries of `.trivyignore`. See [Malicious dependencies](#malicious-dependencies) | `scripts/quality/malware.py`, `.trivyignore` |
 | `vex` | `security/aximem.openvex.json` is an OpenVEX v0.2.0 document in the shape the specification gives, and every entry of `.trivyignore` still in force has a `not_affected` statement with a justification and an impact statement. Standard library only; reads two local files. See [Vulnerabilities that do not affect Aximem](#vulnerabilities-that-do-not-affect-aximem-vex) | `scripts/quality/vex.py`, `security/aximem.openvex.json`, `.trivyignore` |
 | `qodana` | Qodana Ultimate Plus (`jetbrains/qodana-python`), token from Infisical when this machine has the `INFISICAL_*` connection, else from `QODANA_TOKEN` in the environment or the `.env` (see [Secrets](#secrets)); analyses a `git archive` export of `HEAD` (uncommitted changes are not seen) with `--image`; its `bootstrap` installs the locked environment without `actionlint-py` (an sdist that downloads its binary from GitHub when built; no module imports it, trivy scans it in `uv.lock`), so the bootstrap does not need GitHub; fails when the `qodana` CLI or the token is missing | `qodana.yaml` |
-| `mutation` | mutmut on changed `app/` modules (a mutant whose worker failed outside the tests, "suspicious", is run once more alone, and checked with pytest itself when it breaks the collection of the tests, before the verdict); survivors above `MUTATION_MAX_SURVIVORS` fail, and so does any targeted mutant that was never tested (whatever the tolerance) and a results listing that cannot be read or holds no mutant; the run gets a data directory of its own (a mirror of the model cache), so no mutant writes in `~/.local/share/aximem`; one run may take 24 h (`MUTATION_TIMEOUT_S`). Runs in every `pre-push`, see below | `[tool.mutmut]` |
+| `mutation` | mutmut on the functions of `app/` that the push changes, not on whole modules (`MUTATION_SCOPE=modules` restores them; see Mutation testing: an old survivor in a function that the push leaves alone no longer fails it) (a mutant whose worker failed outside the tests, "suspicious", is run once more alone, and checked with pytest itself when it breaks the collection of the tests, before the verdict); survivors above `MUTATION_MAX_SURVIVORS` fail, and so does any targeted mutant that was never tested (whatever the tolerance) and a results listing that cannot be read or holds no mutant; the run gets a data directory of its own (a mirror of the model cache), so no mutant writes in `~/.local/share/aximem`; one run may take 24 h (`MUTATION_TIMEOUT_S`). Runs in every `pre-push`, see below | `[tool.mutmut]` |
 
 `radon cc . -a -nc` and `radon mi . -s` work from the repository root and report the same files the
 gates check (`radon.cfg` excludes virtualenvs and generated paths).
@@ -628,21 +628,52 @@ row in the table of `fuzzing.md`.
 
 ### Mutation testing
 
-`mutation` runs `mutmut` over the modules a change touched, in every `pre-push`. A run over the whole of `app/`
-produces roughly 33,000 mutants and is not practical, so the gate always needs a scope:
+`mutation` runs `mutmut` over the functions that a change touched, in every `pre-push`. A run over the whole of `app/`
+produces roughly 33,000 mutants and is not practical, and neither is one over every module of a large change (a change of
+25 modules and 7,800 lines is about 8,000 mutants, 15 to 18 hours of the GPU), so the gate always needs a scope. By default
+it is `MUTATION_SCOPE=functions`: the functions of the `app/` files that the branch adds to the remote `dev`, and no other
+function of those files.
 
-* the `app/` files that the branch adds to the remote `dev` (the default for `pre-push` and a plain `gate mutation`: the
-  base is the commit where the branch left `dev` of its upstream's remote, else of the remote being pushed to (the hook names
-  it in `QUALITY_PUSH_REMOTE`), else of `origin`, so the files are the ones the pull request into `dev` changes, however often
-  the branch was pushed and even when it merged `dev` in; fetch first, or an old `dev` makes the list longer). For `dev`,
-  `staging` and `main` themselves, and when no remote `dev` is known: the upstream of the branch, else `main` of the remote
-  being pushed to, then `origin/main`, and without that, `HEAD~1`. Or the `app/` files named with `--staged` or `--files`, or
-* an explicit `MUTATION_TARGETS`, a space-separated list of mutmut name patterns such as
-  `MUTATION_TARGETS='app.utils.*'`, which wins over both.
+* The files are the `app/` files that the branch adds to the remote `dev` (the default for `pre-push` and a plain
+  `gate mutation`). The base is the commit where the branch left `dev` of its upstream's remote, else of the remote being
+  pushed to (the hook names it in `QUALITY_PUSH_REMOTE`), else of `origin`, so the files are the ones the pull request into
+  `dev` changes, however often the branch was pushed and even when it merged `dev` in; fetch first, or an old `dev` makes the
+  list longer. For `dev`, `staging` and `main` themselves, and when no remote `dev` is known: the upstream of the branch, else
+  `main` of the remote being pushed to, then `origin/main`, and without that, `HEAD~1`. `MUTATION_BASE` names the base
+  outright (a commit or a ref; the runner sets it to the base of its event). Or the `app/` files named with `--staged` or
+  `--files`.
+* A function is changed when a line of it, from its first decorator to its last line (its docstring and a function inside it
+  included), is one that the working tree adds or edits since that base (`git diff -U0`, renames followed), or when the
+  push removes a line from inside it. A function that the push deletes, a blank line or a comment between two functions and a
+  file that was only moved select nothing. mutmut mutates the functions of a module and the methods of its classes and nothing
+  else (a function that is defined inside another is part of it, and so is a method of a class inside a class: neither is
+  named alone), so a change to a module-level constant, an import or a class attribute selects no function: mutmut would not
+  mutate it either. mutmut also leaves a decorated function alone (a `@staticmethod` or `@classmethod` excepted), so a
+  change to one of those selects a pattern that matches no mutant.
+* Each changed function is one mutmut pattern: `app.utils.token_window.x_memory_token_limit__mutmut_*`, and
+  `app.mod.xǁClassǁmethod__mutmut_*` for a method (`__init__.py` is the package). The gate says the scope and how many
+  patterns it has (`mutation: 37 function patterns (scope: functions)`), in its output and in each of its failures.
+* The `app/` files named with `--staged` or `--files` use the lines that changed in them since the base, committed or not;
+  one that has no changed line (named on purpose) is taken whole: every function.
+* A file that the change touches and that no longer parses (or cannot be read) fails the gate and names the file, instead of
+  being left out.
+* `MUTATION_SCOPE=modules` mutates the whole of each changed module, as the gate did before: every function of it, so it also
+  fails on a survivor that an earlier change left in a function the push does not touch. Any other value of `MUTATION_SCOPE`
+  fails the gate and names the variable.
+* An explicit `MUTATION_TARGETS`, a space-separated list of mutmut name patterns such as
+  `MUTATION_TARGETS='app.utils.*'`, which wins over both scopes (and over `MUTATION_BASE`).
 
-With no `app/` module in the diff and no `MUTATION_TARGETS` it reports `SKIP`, and the stage says so; a diff that git
+The scope is narrower than a module on purpose, and it loosens the gate in one way: a surviving mutant in a function that the
+push leaves alone, in a module that it changes, no longer fails the push (it did when the whole module was mutated). The first
+push that changes that function mutates it again and must leave no survivor in it. Everything else holds: the tool is mutmut,
+no survivor is tolerated by default (`MUTATION_MAX_SURVIVORS`), and the cap of one run is the same.
+
+With no `app/` module in the diff and no `MUTATION_TARGETS` it reports `SKIP`, and the stage says so; so it does when the diff
+changes `app/` modules but no function of them (the message says so and names `MUTATION_SCOPE=modules`), and when mutmut makes no
+mutant at all of the changed functions (decorated, abstract or empty ones; the same mistake in `MUTATION_TARGETS` or in the
+scope `modules` still fails); a diff that git
 cannot make (a root commit has no `HEAD~1`) fails the gate with git's message instead of reading as no change. The gate allows one `mutmut run` 24 hours (`MUTATION_TIMEOUT_S`, see below); surviving mutants in the
-targets above `MUTATION_MAX_SURVIVORS` (default 0) fail it. The gate asks `mutmut results --all true` for every status and counts as a survivor each targeted mutant that is not "killed" (survived, timeout, no tests, suspicious, skipped, caught by type check, segfault, interrupted); a targeted mutant that is "not checked" (mutmut never tested it) fails the gate whatever `MUTATION_MAX_SURVIVORS` says, and so do a `mutmut results` that exits with an error and a listing without a single mutant, which would otherwise read as "nothing survived". Mutants of modules outside the targets are ignored whatever their status. `[tool.mutmut]` selects `tests/architecture` and `tests/integration` (which need Docker for their Qdrant node, like the
+targets above `MUTATION_MAX_SURVIVORS` (default 0) fail it. The gate asks `mutmut results --all true` for every status and counts as a survivor each targeted mutant that is not "killed" (survived, timeout, no tests, suspicious, skipped, caught by type check, segfault, interrupted); a targeted mutant that is "not checked" (mutmut never tested it) fails the gate whatever `MUTATION_MAX_SURVIVORS` says, and so do a `mutmut results` that exits with an error and a listing without a single mutant, which would otherwise read as "nothing survived". Mutants outside the targets (another function of a changed module too) are ignored whatever their status. `[tool.mutmut]` selects `tests/architecture` and `tests/integration` (which need Docker for their Qdrant node, like the
 other suites) as the tests that must kill a mutant
 and leaves `app/_version.py` unmutated. The tests run in a sandbox (`mutants/`) that holds only `app/`, `tests/` and the
 `also_copy` paths; a selected test that reads another path from the repository root fails there and takes mutmut's baseline
@@ -1096,6 +1127,7 @@ SKIP=qodana,trivy git push            # skip named gates once
 ONLY=mypy uv run python -m scripts.quality stage pre-commit
 QUALITY_FULL=1 git commit             # pre-commit over the whole project, not just staged files
 MUTATION_TARGETS='app.utils.*' git push   # mutation testing of these modules instead of the push's diff
+MUTATION_SCOPE=modules git push           # mutation testing of the whole modules that the push changes
 MUTATION_TARGETS='app.utils.*' uv run python -m scripts.quality gate mutation   # one scoped gate
 ```
 
@@ -1103,7 +1135,7 @@ MUTATION_TARGETS='app.utils.*' uv run python -m scripts.quality gate mutation   
 stage. `gate mutation` runs the mutation gate on its own. Other knobs: `SEMGREP_PACKS` (the registry packs of semgrep, default `p/python p/security-audit`, needs
 network; empty leaves them out), `TRIVY_BIN` (explicit trivy binary; otherwise `PATH`, then the Docker image `aquasec/trivy:<TRIVY_VERSION>`,
 pinned in `scripts/quality/security.py` like semgrep and Qodana),
-`MUTATION_TARGETS`, `MUTATION_MAX_SURVIVORS` and `MUTATION_TIMEOUT_S` (see Mutation testing), and `QUALITY_PUSH_REMOTE` (the remote of the push,
+`MUTATION_TARGETS`, `MUTATION_SCOPE`, `MUTATION_BASE`, `MUTATION_MAX_SURVIVORS` and `MUTATION_TIMEOUT_S` (see Mutation testing), and `QUALITY_PUSH_REMOTE` (the remote of the push,
 which the `pre-push` hook sets; the base of a branch without an upstream).
 
 A gate left out with `SKIP` is a decision to record in the PR description, not a default, and `git push

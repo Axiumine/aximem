@@ -135,6 +135,7 @@ def run(
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            errors="replace",  # a diff that holds a file in another encoding is not a crash
             start_new_session=grouped,
         ) as proc:
             try:
