@@ -5,7 +5,7 @@
   "revision": "42a4a787e30451cf9dbd09080c2a5b8dde332c1e",
   "onnx_sha256": "3a6d50ce60de831c8c68197df674eeb878d4ff34bb1aca5d1f3cb346c9075dba",
   "licence": "apache-2.0",
-  "profile": {"pooling": "cls", "normalize": true, "query_prefix": "", "document_prefix": "", "input_names": ["input_ids", "attention_mask", "token_type_ids"], "window": 512, "native_dims": null, "matryoshka_dims": [], "logits": "single", "external_data": false},
+  "profile": {"pooling": "cls", "normalize": true, "query_prefix": "", "document_prefix": "", "input_names": ["input_ids", "attention_mask", "token_type_ids"], "window": 512, "native_dims": null, "matryoshka_dims": [], "logits": "single", "external_data": false, "truncation_layer_norm": false},
   "tokenizer": {"pad_token": "[PAD]", "pad_id": 0, "single_special_tokens": 2, "pair_special_tokens": 3},
   "golden": [
     {"query": "how do I restart a docker container", "passage": "Run docker restart followed by the name or the id of the container to stop it and start it again.", "score": 7.797538},

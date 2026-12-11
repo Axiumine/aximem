@@ -191,11 +191,11 @@ def measured_gpu_memory_mib(kind: str, repository: str, width: int) -> int:
 
 
 def survey_record(path: Path, repository: str) -> dict[str, Any]:
-    """The record of the survey for the model that ``repository`` names (the id of the ONNX
-    files, which is the id EMBEDDING_MODEL or RERANKING_MODEL takes)."""
+    """The record of the survey for the model that ``repository`` names: the id that a user
+    types in EMBEDDING_MODEL or RERANKING_MODEL (or the mirror that holds its ONNX files)."""
     records = json.loads(path.read_text(encoding="utf-8"))
-    found = [r for r in records if r["onnx_repo"] == repository] or [
-        r for r in records if r["repo"] == repository
+    found = [r for r in records if r["repo"] == repository] or [
+        r for r in records if r["onnx_repo"] == repository
     ]
     if not found:
         raise SystemExit(f"{repository} is not in the survey {path}")
@@ -256,6 +256,7 @@ def build_fixture(
     """The fixture of ``repository`` (an embedder or a reranker): the answers of the CPU
     reference and the facts around them, without the GPU memory."""
     from app.config.settings import settings
+    from app.repositories.embeddings import tensorrt_model
     from app.repositories.embeddings.supported_models import profile_for
     from app.repositories.embeddings.tensorrt_model import PINNED_REVISIONS, fetch_model
 
@@ -272,11 +273,13 @@ def build_fixture(
     described = profile_record(profile, graph_inputs(files.onnx), data_sha is not None)
     if embedder:
         described["native_dims"] = len(entries["golden"][0]["vector"])
+    mirror = getattr(tensorrt_model, "ONNX_SOURCES", {}).get(repository)  # holds the ONNX files
     return {
         "slug": slug_of(repository),
         "kind": kind,
         "repository": repository,
         "revision": sha or revision,
+        **({"onnx_repository": mirror} if mirror else {}),
         "onnx_sha256": files.onnx_sha256,
         **({"onnx_data_sha256": data_sha} if data_sha else {}),
         "licence": licence or declared or licence_of(repository),
@@ -318,7 +321,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
         prog="python -m scripts.record_model_fixture",
         description=(__doc__ or "").split("\n\n", maxsplit=1)[0],
     )
-    parser.add_argument("repository", help="the repository id, as EMBEDDING_MODEL names it")
+    parser.add_argument("repository", help="the model id, as a user types it in EMBEDDING_MODEL")
     parser.add_argument("--kind", choices=("embedder", "reranker"), required=True)
     parser.add_argument("--licence", help="the licence (default: the survey's, else the HF card)")
     parser.add_argument(

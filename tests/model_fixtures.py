@@ -17,6 +17,7 @@ The recorder (``scripts/record_model_fixture.py``) writes more, which the matrix
 (the file the reference was computed from, which the engine must be built from), ``licence`` and ``gpu_memory_mib`` (the
 numbers of the table of supported models), ``tokenizer`` (the pad token and the special tokens a text and a pair take) and, for
 an embedder, a ``query_vector`` in each ``golden`` entry (the reference of the query side, with the query prefix). A model whose
+ONNX export is in another repository (a mirror) names it in ``onnx_repository``: ``repository`` is the id a user types. A model whose
 weights are in a second file has ``onnx_data_sha256``, and a model that can be cut to narrower widths has ``matryoshka``: for each
 width (a string key) the document-side vectors of the first golden texts, cut to it. They are optional in the format, so a
 fixture of the first form is still valid; ``incomplete`` lists what a model of the matrix lacks.
@@ -29,7 +30,7 @@ FIXTURE_DIR = Path(__file__).parent / "fixtures" / "models"
 KINDS = ("embedder", "reranker")
 TOP_KEYS = {"slug", "kind", "repository", "revision", "profile", "golden", "pairs", "expected_limit"}
 REQUIRED_EXTRA_KEYS = {"onnx_sha256", "licence", "gpu_memory_mib", "tokenizer"}
-EXTRA_KEYS = REQUIRED_EXTRA_KEYS | {"onnx_data_sha256", "matryoshka"}
+EXTRA_KEYS = REQUIRED_EXTRA_KEYS | {"onnx_data_sha256", "matryoshka", "onnx_repository"}
 GOLDEN_KEYS = {"embedder": {"text", "vector"}, "reranker": {"query", "passage", "score"}}
 GOLDEN_EXTRA_KEYS = {"embedder": {"query_vector"}, "reranker": set()}
 TOKENIZER_KEYS = {"pad_token", "pad_id", "single_special_tokens", "pair_special_tokens"}
@@ -57,17 +58,25 @@ def _is_sha256(value: Any) -> bool:
     return isinstance(value, str) and len(value) == 64 and set(value) <= set("0123456789abcdef")
 
 
+def _is_positive_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 1
+
+
+def _is_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value)
+
+
 def _scalar_problems(data: dict[str, Any]) -> list[str]:
-    """What is wrong with the SHA-256s, the licence and the GPU memory, which a fixture may hold."""
+    """What is wrong with the SHA-256s, the licence, the mirror and the GPU memory, which a fixture may hold."""
     found: list[str] = [
         f"{key} must be 64 lowercase hexadecimal digits"
         for key in ("onnx_sha256", "onnx_data_sha256") if key in data and not _is_sha256(data[key])
     ]
-    licence = data.get("licence", "x")
-    if not isinstance(licence, str) or not licence:
-        found.append("licence must be a non-empty string")
-    memory = data.get("gpu_memory_mib", 1)
-    if not isinstance(memory, int) or isinstance(memory, bool) or memory < 1:
+    found += [
+        f"{key} must be a non-empty string"
+        for key in ("licence", "onnx_repository") if key in data and not _is_text(data[key])
+    ]
+    if "gpu_memory_mib" in data and not _is_positive_int(data["gpu_memory_mib"]):
         found.append("gpu_memory_mib must be a positive integer")
     return found
 

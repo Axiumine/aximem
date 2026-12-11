@@ -17,6 +17,7 @@ from tokenizers.models import WordLevel
 from tokenizers.pre_tokenizers import Whitespace
 
 from app.config.settings import Settings
+from app.repositories.embeddings import tensorrt_model
 from app.repositories.embeddings.supported_models import SUPPORTED_MODELS, profile_for
 from app.repositories.embeddings.tensorrt_model import PINNED_REVISIONS
 from scripts import gen_model_table, record_model_fixture
@@ -53,6 +54,7 @@ def test_a_fixture_is_complete_named_after_its_model_and_pinned_to_the_revision_
     assert model_fixtures.incomplete(fixture) == []
     assert fixture["slug"] == slug == fixture["repository"].replace("/", "--")
     assert fixture["revision"] == PINNED_REVISIONS.get(fixture["repository"], "main")
+    assert fixture.get("onnx_repository") == getattr(tensorrt_model, "ONNX_SOURCES", {}).get(fixture["repository"])
 
 
 @pytest.mark.parametrize("slug", SLUGS)
@@ -329,10 +331,11 @@ SURVEY = [
 ]
 
 
-def test_the_survey_is_searched_by_the_repository_that_holds_the_onnx_files_and_then_by_the_model_id(tmp_path):
+def test_the_survey_is_searched_by_the_id_a_user_types_and_then_by_the_mirror_that_holds_the_onnx_files(tmp_path):
     path = tmp_path / "survey.json"
     path.write_text(json.dumps(SURVEY), encoding="utf-8")
 
+    assert record_model_fixture.survey_record(path, "intfloat/e5-small-v2")["onnx_repo"] == "Xenova/e5-small-v2"
     assert record_model_fixture.survey_record(path, "Xenova/e5-small-v2")["repo"] == "intfloat/e5-small-v2"
     assert record_model_fixture.survey_record(path, "BAAI/bge-reranker-v2-m3")["sha"] == "c" * 40
     with pytest.raises(SystemExit, match="x/unknown is not in the survey"):
@@ -390,6 +393,8 @@ def test_the_cut_vectors_and_the_second_file_of_a_fixture_follow_the_format_and_
     assert model_fixtures.incomplete(good) == []
     assert model_fixtures.incomplete(cut_fixture()) == ["missing key 'matryoshka' (the profile names narrower widths)"]
     assert model_fixtures.problems(cut_fixture(onnx_data_sha256="xyz")) == ["onnx_data_sha256 must be 64 lowercase hexadecimal digits"]
+    assert model_fixtures.problems(cut_fixture(onnx_repository="Xenova/e5-small-v2")) == []
+    assert model_fixtures.problems(cut_fixture(onnx_repository="")) == ["onnx_repository must be a non-empty string"]
     for bad in ({"2": [[1, 0, 0]]}, {"two": [[1, 0]]}, {"2": [[1, 0]] * 3}, {"2": []}, {}, []):
         [problem] = model_fixtures.problems(cut_fixture(matryoshka=bad))
         assert problem.startswith("matryoshka")
