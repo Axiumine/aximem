@@ -257,6 +257,14 @@ as long as the settings still describe that: the same model, with CLS pooling an
 prefix on it is refused until the memories are embedded again, and so is a model that pools by mean or has a prefix of its
 own (e5, nomic, ...), which is another model as well.
 
+**What the record does not see.** It takes the pooling and the prefixes from the settings and the line of the model in the
+supported models, not from the files that the engine read. A supported model is recorded as it runs, but for a model that is
+not on the list the files may say what the record does not: a model whose `1_Pooling/config.json` says mean pooling, with
+`EMBEDDING_POOLING` blank, is pooled by mean and recorded as `cls`, and the same holds for a prefix that only its
+`config_sentence_transformers.json` gives. A change of the model's name is still caught, but a change of what only its files
+say is not compared. For a model that is not on the list, set `EMBEDDING_POOLING` and the two prefixes, so that the record
+says what the embedder does.
+
 **To change the model, the pooling or a prefix**, stop every server, set the new settings and run the migration; the
 new generation records the new profile, and the server starts on it:
 

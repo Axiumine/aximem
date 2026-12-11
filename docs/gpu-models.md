@@ -77,41 +77,39 @@ fixture, so this page claims no model that the gate does not run.
 
 ### Embedders
 
-| Model | Dimensions | Window | Pooling | Query prefix | Document prefix | Licence | GPU memory |
-|---|---|---|---|---|---|---|---|
-| `BAAI/bge-small-en-v1.5` (default) | 384 | 512 | CLS | none | none | MIT | 370 MiB |
-| `BAAI/bge-base-en-v1.5` | 768 | 512 | CLS | none | none | MIT | 702 MiB |
-| `BAAI/bge-large-en-v1.5` | 1024 | 512 | CLS | none | none | MIT | 1.6 GiB |
-| `BAAI/bge-m3` | 1024 | 512 | CLS | none | none | MIT | 2.5 GiB |
-| `Snowflake/snowflake-arctic-embed-m-v1.5` | 768 (768, 256 by truncation) | 512 | CLS | `Represent this sentence for searching relevant passages: ` | none | Apache-2.0 | 700 MiB |
-| `Xenova/bge-small-en-v1.5` | 384 | 512 | CLS | none | none | MIT | 370 MiB |
-| `intfloat/e5-base-v2` | 768 | 512 | MEAN | `query: ` | `passage: ` | MIT | 702 MiB |
-| `intfloat/e5-large-v2` | 1024 | 512 | MEAN | `query: ` | `passage: ` | MIT | 1.6 GiB |
-| `intfloat/e5-small-v2` | 384 | 512 | MEAN | `query: ` | `passage: ` | MIT | 370 MiB |
-| `intfloat/multilingual-e5-base` | 768 | 512 | MEAN | `query: ` | `passage: ` | MIT | 1.4 GiB |
-| `intfloat/multilingual-e5-large` | 1024 | 512 | MEAN | `query: ` | `passage: ` | MIT | 2.5 GiB |
-| `intfloat/multilingual-e5-small` | 384 | 512 | MEAN | `query: ` | `passage: ` | MIT | 724 MiB |
-| `mixedbread-ai/mxbai-embed-large-v1` | 1024 (1024, 512 by truncation) | 512 | CLS | `Represent this sentence for searching relevant passages: ` | none | Apache-2.0 | 1.6 GiB |
-| `nomic-ai/nomic-embed-text-v1.5` | 768 (768, 512, 256, 128, 64 by truncation) | 512 | MEAN | `search_query: ` | `search_document: ` | Apache-2.0 | 854 MiB |
-| `sentence-transformers/all-MiniLM-L6-v2` | 384 | 256 | MEAN | none | none | Apache-2.0 | 178 MiB |
-| `sentence-transformers/all-mpnet-base-v2` | 768 | 384 | MEAN | none | none | Apache-2.0 | 758 MiB |
+| Model | Dimensions | Window | Pooling | Query prefix | Document prefix | Size limit | Licence | GPU memory |
+|---|---|---|---|---|---|---|---|---|
+| `BAAI/bge-small-en-v1.5` (default) | 384 | 512 | CLS | none | none | 510 | MIT | 370 MiB |
+| `BAAI/bge-base-en-v1.5` | 768 | 512 | CLS | none | none | 510 | MIT | 702 MiB |
+| `BAAI/bge-large-en-v1.5` | 1024 | 512 | CLS | none | none | 510 | MIT | 1.6 GiB |
+| `BAAI/bge-m3` | 1024 | 512 | CLS | none | none | 510 | MIT | 2.5 GiB |
+| `Snowflake/snowflake-arctic-embed-m-v1.5` | 768 (768, 256 by truncation) | 512 | CLS | `Represent this sentence for searching relevant passages: ` | none | 510 | Apache-2.0 | 700 MiB |
+| `Xenova/bge-small-en-v1.5` | 384 | 512 | CLS | none | none | 510 | MIT | 370 MiB |
+| `intfloat/e5-base-v2` | 768 | 512 | MEAN | `query: ` | `passage: ` | 508 | MIT | 702 MiB |
+| `intfloat/e5-large-v2` | 1024 | 512 | MEAN | `query: ` | `passage: ` | 508 | MIT | 1.6 GiB |
+| `intfloat/e5-small-v2` | 384 | 512 | MEAN | `query: ` | `passage: ` | 508 | MIT | 370 MiB |
+| `intfloat/multilingual-e5-base` | 768 | 512 | MEAN | `query: ` | `passage: ` | 508 | MIT | 1.4 GiB |
+| `intfloat/multilingual-e5-large` | 1024 | 512 | MEAN | `query: ` | `passage: ` | 508 | MIT | 2.5 GiB |
+| `intfloat/multilingual-e5-small` | 384 | 512 | MEAN | `query: ` | `passage: ` | 508 | MIT | 724 MiB |
+| `mixedbread-ai/mxbai-embed-large-v1` | 1024 (1024, 512 by truncation) | 512 | CLS | `Represent this sentence for searching relevant passages: ` | none | 510 | Apache-2.0 | 1.6 GiB |
+| `nomic-ai/nomic-embed-text-v1.5` | 768 (768, 512, 256, 128, 64 by truncation) | 512 | MEAN | `search_query: ` | `search_document: ` | 506 | Apache-2.0 | 854 MiB |
+| `sentence-transformers/all-MiniLM-L6-v2` | 384 | 256 | MEAN | none | none | 254 | Apache-2.0 | 178 MiB |
+| `sentence-transformers/all-mpnet-base-v2` | 768 | 384 | MEAN | none | none | 382 | Apache-2.0 | 758 MiB |
 
 ### Rerankers
 
-| Model | Window | Scores | Licence | GPU memory |
-|---|---|---|---|---|
-| `Xenova/ms-marco-MiniLM-L-12-v2` (default) | 512 | one logit | Apache-2.0 | 706 MiB |
-| `Alibaba-NLP/gte-reranker-modernbert-base` | 512 | one logit | Apache-2.0 | 1.2 GiB |
-| `BAAI/bge-reranker-base` | 512 | one logit | MIT | 1.8 GiB |
-| `BAAI/bge-reranker-large` | 512 | one logit | MIT | 3.0 GiB |
-| `BAAI/bge-reranker-v2-m3` | 512 | one logit | Apache-2.0 | 3.1 GiB |
-| `cross-encoder/ms-marco-MiniLM-L-12-v2` | 512 | one logit | Apache-2.0 | 728 MiB |
-| `cross-encoder/ms-marco-MiniLM-L-6-v2` | 512 | one logit | Apache-2.0 | 696 MiB |
-| `mixedbread-ai/mxbai-rerank-base-v1` | 512 | one logit | Apache-2.0 | 2.6 GiB |
+| Model | Window | Scores | Size limit | Licence | GPU memory |
+|---|---|---|---|---|---|
+| `Xenova/ms-marco-MiniLM-L-12-v2` (default) | 512 | one logit | 445 | Apache-2.0 | 706 MiB |
+| `Alibaba-NLP/gte-reranker-modernbert-base` | 512 | one logit | 445 | Apache-2.0 | 1.2 GiB |
+| `BAAI/bge-reranker-base` | 512 | one logit | 444 | MIT | 1.8 GiB |
+| `BAAI/bge-reranker-large` | 512 | one logit | 444 | MIT | 3.0 GiB |
+| `BAAI/bge-reranker-v2-m3` | 512 | one logit | 444 | Apache-2.0 | 3.1 GiB |
+| `cross-encoder/ms-marco-MiniLM-L-12-v2` | 512 | one logit | 445 | Apache-2.0 | 728 MiB |
+| `cross-encoder/ms-marco-MiniLM-L-6-v2` | 512 | one logit | 445 | Apache-2.0 | 696 MiB |
+| `mixedbread-ai/mxbai-rerank-base-v1` | 512 | one logit | 445 | Apache-2.0 | 2.6 GiB |
 
 GPU memory is what the engine of the model holds at the default largest batch (8 texts for an embedder, 20 pairs for a reranker), measured by the model matrix, without the CUDA context that the engines share.
-
-<!-- G: size limit -->
 
 How to read the tables:
 
@@ -119,6 +117,10 @@ How to read the tables:
   read more: `nomic-ai/nomic-embed-text-v1.5` (2048) and `BAAI/bge-m3` (8192); `MODEL_WINDOW_CAP` raises what is read of them
   (see [Window](#window)). `all-MiniLM-L6-v2` (256) and `all-mpnet-base-v2` (384) have a shorter window than the cap and
   keep it. A reranker always reads 512 tokens, whatever its model could read, and `MODEL_WINDOW_CAP` does not apply to it.
+- **Size limit** is the most tokens a memory may have for this model alone: for an embedder its window less the special
+  tokens around a text and less the tokens of its document prefix, for a reranker its window less the reserved query
+  (`MEMORY_QUERY_RESERVED_TOKENS`, 64) and less the special tokens of a pair. The number that clients are told is the
+  smaller of the embedder's and the reranker's; see [The size of a memory](#the-size-of-a-memory).
 - **Dimensions** is the width of the vector. A model that can be cut (Matryoshka) lists the narrower widths it may be cut
   to: set `EMBEDDING_DIMENSIONS` to one of them (see [Matryoshka widths](#matryoshka-widths)).
 - **Pooling** is how the token vectors become one vector: `CLS` (the vector of the first token, as the bge models define
@@ -150,8 +152,9 @@ are not comparable with the stored ones: the server refuses to start on a collec
 | A smaller vector (less storage) | `nomic-ai/nomic-embed-text-v1.5`, `mixedbread-ai/mxbai-embed-large-v1`, `Snowflake/snowflake-arctic-embed-m-v1.5` | `EMBEDDING_DIMENSIONS` to one of the widths of the table |
 | Another reranker (a larger one, or `BAAI/bge-reranker-v2-m3` for other languages) | `BAAI/bge-reranker-base`, `-large`, `-v2-m3`, `mixedbread-ai/mxbai-rerank-base-v1`, `Alibaba-NLP/gte-reranker-modernbert-base` | `RERANKING_MODEL` |
 
-A reranker reads 512 tokens whatever the embedder reads, and the size of a memory is limited by every model that reads it.
-<!-- G: size limit -->
+A reranker reads 512 tokens whatever the embedder reads, and the size of a memory is limited by every model that reads it:
+the number that clients are told is the smaller of the embedder's and the reranker's limit (see
+[The size of a memory](#the-size-of-a-memory)).
 
 The table does not rank the models by quality: pick by what the model is for, and by what its GPU memory leaves for the
 other process on the card. Leave the settings that describe a listed model alone (`EMBEDDING_POOLING`, the two prefixes):
@@ -218,7 +221,9 @@ files and settings leave its pooling, its normalisation or its window unsaid is 
 [Startup refusal causes](#startup-refusal-causes)): the server does not guess them. A mirror of a model (a `Xenova/...`
 repository) usually has none of the sentence-transformers files, so a mirror that is not on the list is refused for that
 reason.
-To bring a model onto the list, see [Adding a model](quality-gates.md#adding-a-model).
+The record of the memory collection does not see what only the files of such a model say (see
+[embedding migration](embedding_migration.md#changing-the-model-the-pooling-or-a-prefix)): set the pooling and the prefixes
+by their settings. To bring a model onto the list, see [Adding a model](quality-gates.md#adding-a-model).
 
 ## The embedder
 
@@ -270,50 +275,108 @@ model, width, pooling or prefix change ([embedding migration](embedding_migratio
 
 ### The size of a memory
 
-Both models read at most 512 tokens (`MAX_SEQUENCE` in `tensorrt_model.py`, which is `MODEL_WINDOW` in
-`app/utils/token_window.py`) and drop the rest. Technical notes run at about 3 characters per token, so the
-character limits alone do not keep a memory inside the window. `create_memory` and `update_memory` therefore count the
-memory with the tokenizer of each local model that reads it (`TensorRTEmbeddingsAdapter.count_tokens` and
-`TensorRTRerankAdapter.count_tokens`, each a copy of the model's tokenizer that does not truncate) and refuse one that is
-too long. Each model checks the text it really reads, against what it leaves:
+Each model reads at most as many tokens as its own window (512 for the models the server ships with; the profile of
+the model says it) and drops the rest. Technical notes run at about 3 characters
+per token, so the character limits alone do not keep a memory inside the window. `create_memory` and `update_memory`
+therefore count the memory with the tokenizer of each model the server holds the tokenizer of (the local TensorRT models
+through `count_tokens`, a copy of the model's tokenizer that does not truncate, and a remote model whose tokenizer is
+named, see below) and refuse one that is too long. Each model checks the text it really reads, against what it leaves:
 
 | Model | Counts | Limit |
 |---|---|---|
-| Embedder | The embedding text (`build_embedding_text`: title, content, context, keywords and tags) | 512 minus the special tokens around a single text (`[CLS]` text `[SEP]`) = **510** for a BERT embedder |
-| Local TensorRT reranker | The labelled memory text (`build_memory_text`: the same fields with a label before each, about 11 to 20 tokens more), with its own tokenizer | 512 minus the tokens reserved for its query (`MEMORY_QUERY_RESERVED_TOKENS`, 64 by default) minus the special tokens of its own pair: 3 for a BERT reranker (`[CLS]` query `[SEP]` memory `[SEP]`, the default), 4 for an XLM-RoBERTa one (`<s>` query `</s></s>` memory `</s>`); the tokenizer says |
+| Embedder | The embedding text (`build_embedding_text`: title, content, context, keywords and tags) | Its window, minus the special tokens around a single text (`[CLS]` text `[SEP]`: 2 for a BERT model), minus the tokens of its **document prefix** (`passage: ` for e5, `search_document: ` for nomic; none for bge), which sit in the window too |
+| Reranker | The labelled memory text (`build_memory_text`: the same fields with a label before each, about 11 to 20 tokens more), with its own tokenizer | Its window, minus the tokens reserved for its query (`MEMORY_QUERY_RESERVED_TOKENS`, 64 by default), minus the special tokens of its own pair: 3 for a BERT reranker (`[CLS]` query `[SEP]` memory `[SEP]`), 4 for an XLM-RoBERTa one (`<s>` query `</s></s>` memory `</s>`); the tokenizer says. A reranker has no prefix: only an embedder writes one |
 
-When reranking is off, or `RERANKING_PROVIDER=HTTP`, there is no reranker view; a remote embeddings provider (an
-`EMBEDDING_PROVIDER` that is not `TensorRT`) has no embedder view either, because the server holds neither tokenizer.
+A longer window gives a longer limit and a shorter one a shorter limit. With the models of the table of
+supported models (`supported_models.py`), which read their windows from their files (the cap `MODEL_WINDOW_CAP` applies to
+the local embedder):
+
+| Embedder | Window | Special tokens | Document prefix | Limit |
+|---|---|---|---|---|
+| `BAAI/bge-small-en-v1.5` (the default) | 512 | 2 | none | **510** |
+| `intfloat/e5-small-v2` | 512 | 2 | `passage: ` (2 tokens) | **508** |
+| `nomic-ai/nomic-embed-text-v1.5` with the default `MODEL_WINDOW_CAP=512` | 512 | 2 | `search_document: ` (4 tokens) | **506** |
+| `nomic-ai/nomic-embed-text-v1.5` with `MODEL_WINDOW_CAP=2048` | 2048 | 2 | `search_document: ` (4 tokens) | **2042** |
+| `sentence-transformers/all-mpnet-base-v2` | 384 | 2 | none | **382** |
+| `sentence-transformers/all-MiniLM-L6-v2` | 256 | 2 | none | **254** |
+| `BAAI/bge-m3` with `MODEL_WINDOW_CAP=8192` | 8192 | 2 | none | **8190** |
+
+| Reranker | Window | Special tokens of a pair | Limit with the default reserve of 64 |
+|---|---|---|---|
+| `Xenova/ms-marco-MiniLM-L-12-v2` (the default) | 512 | 3 | **445** |
+| `BAAI/bge-reranker-base` | 512 | 4 | **444** |
+| `Alibaba-NLP/gte-reranker-modernbert-base` | 512 | 3 | **445** |
+| `BAAI/bge-reranker-v2-m3` | 512 | 4 | **444** |
+
+(Two of these rerankers could read 8192 tokens, but a local reranker always reads 512, whatever its model card says: its engine
+is built for 512 tokens and `MODEL_WINDOW_CAP` does not apply to it, so they report window 512.) The number of tokens of a
+prefix is the one the tokenizer of the model counts for it without the space that ends it, which a tokenizer joins to the
+first word of the text: the numbers above are those of the real tokenizers, and a test holds them.
+
 The server finds out which tokenizers it holds once its models have loaded and computes the limit from them. The number
 that clients are told (in the MCP server instructions and in the descriptions of `create_memory` and `update_memory`,
-which are built at that moment too) is the one the server enforces: the reranker's when it counts, since the reranker
-leaves the least room and so decides in practice; the embedder's when it is the only local model; and when neither
-tokenizer is local, no number at all, because then only the character limits apply.
+which are built at that moment too) is the one the server enforces: the **smaller** of the limits it holds, since that
+model leaves the least room (the reranker's with the default models, the embedder's when its window is the shorter one, as
+for MiniLM-L6); when a model's tokenizer is not held, only the other one counts; and when none is held, no number at all,
+because then only the character limits apply.
 
 | Setup | Limit that is told and enforced | Counted with |
 |---|---|---|
 | Default models (bge-small embedder, MiniLM reranker) | **445 tokens** (512 - 64 - 3) | the reranker's tokenizer |
 | `RERANKING_MODEL=BAAI/bge-reranker-base` (XLM-RoBERTa) | **444 tokens** (512 - 64 - 4) | the reranker's tokenizer |
-| Reranking off, or `RERANKING_PROVIDER=HTTP`, with the local embedder | **510 tokens** (512 - 2) | the embedder's tokenizer |
-| Remote embedder and no local reranker | No token limit: only the character limits apply | none |
+| `EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2` with the default reranker | **254 tokens** (256 - 2) | the embedder's tokenizer |
+| Reranking off, or a remote reranker with no tokenizer named, with the local bge embedder | **510 tokens** (512 - 2) | the embedder's tokenizer |
+| Remote embedder and remote reranker, no tokenizer named for either | No token limit: only the character limits apply | none |
+
+### Remote models: `EMBEDDING_TOKENIZER` and `RERANKING_TOKENIZER`
+
+A remote embedder (OpenAI, Azure OpenAI, Google, Ollama, the gateway) and the HTTP reranker tokenize on their own side, so
+the server counts a memory for them only with a tokenizer of its own. It holds one in two ways:
+
+- **tiktoken, for the OpenAI models.** With `EMBEDDING_PROVIDER=OpenAI` or `Azure`, a blank `EMBEDDING_TOKENIZER` asks
+  tiktoken for the encoding of `EMBEDDING_MODEL` (for Azure, then of the deployment name `AZURE_DEPLOYMENT`):
+  `text-embedding-3-small`, `text-embedding-3-large` and `text-embedding-ada-002` use `cl100k_base` and read **8191
+  tokens**, so the limit is 8191 and no special token is added. tiktoken fetches the data of an encoding on first use:
+  `cl100k_base` is the one the token counter loads already (`TIKTOKEN_CACHE_DIR` holds it on a host without a network, see
+  [the pre-load](#model-files-and-offline-hosts)), any other encoding is loaded at start-up within
+  `TIKTOKEN_LOAD_TIMEOUT_SECONDS` and refuses the start with one line when it cannot.
+- **A `tokenizer.json`, for any other model.** `EMBEDDING_TOKENIZER` (every remote embedder) or `RERANKING_TOKENIZER` (the HTTP
+  reranker) names a tiktoken encoding (`cl100k_base`) or the path of the model's `tokenizer.json`, which you download from
+  the model's Hugging Face page (the server fetches nothing for this). The special tokens come from the file (a BERT
+  tokenizer adds 2 around a text and 3 around a pair). The window is `EMBEDDING_WINDOW` or `RERANKING_WINDOW`: 8191 when the
+  tokenizer is a tiktoken encoding of an embedder, else **512** when the setting is blank, so set it for a model that reads
+  more or fewer tokens (the model card or the server's context setting says how many).
+
+The limit is then the same arithmetic as for a local model: the window, less the special tokens and the prefix
+(`EMBEDDING_DOCUMENT_PREFIX`, which the remote adapters write too) for an embedder; the window, less the reserved query and
+the special tokens of a pair for the reranker. A query to a counted remote embedder is counted too, so `query_cut` works
+for it (`embedder_read`). A file that is not there or cannot be parsed refuses the start with one line naming the setting.
+
+With **no tokenizer** for a provider (the default for Ollama, Google, the gateway and the HTTP reranker, and for an
+OpenAI-compatible server whose model name tiktoken does not know) the behaviour is the one before: no token limit for that
+model, only the character limits, and the start-up line names the model: `memory size limit: no token limit, only the
+character limits apply (the embedder is remote and has no tokenizer set: set EMBEDDING_TOKENIZER to count its tokens)`.
 
 The start-up log says which of these a machine is in, in one line, once the models have loaded: for example
 `memory size limit: 445 tokens, counted with the reranker's tokenizer`, or `memory size limit: no token limit, only the
 character limits apply`. Check that line on each machine: it confirms the number that its clients are told. A different
-`MEMORY_QUERY_RESERVED_TOKENS` or reranker changes the number, and the line follows it.
+model, window, prefix, `MEMORY_QUERY_RESERVED_TOKENS` or reranker changes the number, and the line follows it.
 
-A memory is refused when the text of any local model has more tokens than that model's limit, and the refusal names the
+A memory is refused when the text of any counted model has more tokens than that model's limit, and the refusal names the
 model whose tokenizer counted, the count and the limit (`MemoryTooLongError`): "This memory is 446 tokens counted with
 the reranker's tokenizer, the limit is 445: ... Split it into linked memories". When more than one view is over, the view
 that goes furthest over its limit is reported. Nothing is embedded or stored. An edit that leaves the text alone is not
-refused, so a memory stored before the limit existed can still be edited.
+refused, so a memory stored before the limit existed can still be edited. A setup whose window leaves no room for one
+token of a memory (a prefix as long as the window, a reserve too large for the window) is refused at start with one line
+that says so.
 
 With the default models the embedder's own limit (510) never decides: its tokenizer is the reranker's, and the labelled
 text the reranker reads has every token of the embedding text and the labels besides, so it is never shorter, and the
 reranker's 445 is reached first. Every memory is therefore accepted or refused exactly as before the embedder had a limit
 of its own, with the same count and limit in the refusal (a test sweeps memories of several shapes across both limits to
-prove it). The embedder's 510 matters when the reranker's tokenizer counts fewer tokens than the embedder's for the same
-text (an XLM-RoBERTa reranker on Chinese text), or when there is no reranker view.
+prove it). The embedder's limit matters when the reranker's tokenizer counts fewer tokens than the embedder's for the same
+text (an XLM-RoBERTa reranker on Chinese text), when there is no reranker view, or when the embedder's window is the
+shorter one.
 
 This rule is about the two ML models. The tokenizer has no weights and runs no inference, so counting tokens does not
 bring a CPU model path back.

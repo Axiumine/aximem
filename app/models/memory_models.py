@@ -581,8 +581,8 @@ class MemoryQueryRequest(BaseModel):
         ...,
         description=(
             "A short phrase, under ~50 words, e.g. 'Python logging best practices'. A longer query "
-            "is cut: the models read at most 510 tokens, the reranker often far fewer, and the "
-            "response says how much was read (query_cut)"
+            "is cut: the models read a limited window of tokens, the reranker often far fewer, and "
+            "the response says how much was read (query_cut)"
         ),
     )
     query_context: _QueryContext = Field(
@@ -645,7 +645,13 @@ class QueryReading(BaseModel):
     """
 
     query_tokens: int = Field(..., description="Tokens in the query")
-    embedder_read: int = Field(..., description="Tokens of the query that vector search read (at most 510)")
+    embedder_read: int = Field(
+        ...,
+        description=(
+            "Tokens of the query that vector search read (at most the embedder's window less its "
+            "special tokens and its query prefix)"
+        ),
+    )
     reranker_read: int | None = Field(
         default=None,
         description=(

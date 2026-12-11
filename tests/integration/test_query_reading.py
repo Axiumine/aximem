@@ -14,15 +14,22 @@ from types import SimpleNamespace
 import pytest
 
 from app.config.settings import settings
+from app.repositories.embeddings.model_profile import ModelProfile
 from app.repositories.qdrant.memory_search import QdrantMemorySearchMixin
 from app.utils.embedding_helpers import QUERY_PREFIX, build_contextual_query
 
 
 class Counter:
-    """A tokenizer that counts one token per character, or per word, and notes what it was asked."""
+    """A tokenizer that counts one token per character, or per word, and notes what it was asked.
 
-    def __init__(self, unit):
+    It reads 512 tokens, with two special tokens around a text and no prefix, as a BERT embedder does.
+    """
+
+    text_special_tokens = 2
+
+    def __init__(self, unit, profile=None):
         self.unit, self.asked = unit, []
+        self.profile = profile or ModelProfile(repository="counter")
 
     def count_tokens(self, texts):
         self.asked.append(list(texts))
@@ -113,6 +120,34 @@ def test_the_embedder_reads_at_most_its_window_less_its_two_special_tokens():
     result = reading(Counter("word"), " ".join(["w"] * 700), "", None)
 
     assert (result.query_tokens, result.embedder_read) == (700, 510)
+
+
+@pytest.mark.parametrize(("window", "query_prefix", "document_prefix", "read"), [
+    (512, "", "", 510),
+    (512, "query: ", "passage: ", 510 - 1),  # a word is a token here, so the prefix "query:" costs one
+    (2048, "search_query: ", "", 2046 - 1),
+    (256, "", "", 254),
+    (384, "", "search_document: ", 382),  # the document prefix is the other side's: it does not take room from a query
+    (8, "a b c d e f", "", 0),  # a prefix as long as the window leaves no room for the query, and never a negative one
+])
+def test_the_embedder_reads_its_own_window_less_the_special_tokens_and_the_prefix_of_a_query(
+    window, query_prefix, document_prefix, read,
+):
+    profile = ModelProfile(
+        repository="counter", window=window, query_prefix=query_prefix, document_prefix=document_prefix,
+    )
+
+    result = reading(Counter("word", profile), " ".join(["w"] * 5000), "", None)
+
+    assert (result.query_tokens, result.embedder_read) == (5000, read)
+
+
+def test_a_query_shorter_than_the_room_is_read_whole():
+    profile = ModelProfile(repository="counter", window=512, query_prefix="query: ")
+
+    result = reading(Counter("word", profile), "alpha beta", "", None)
+
+    assert (result.query_tokens, result.embedder_read) == (2, 2)
 
 
 @pytest.mark.parametrize(("enabled", "words"), [(True, 3), (False, None)])

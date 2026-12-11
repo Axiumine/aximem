@@ -15,6 +15,26 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **The size limit of a memory follows the window, the special tokens and the prefix of each model, and a remote model is counted too.**
+  The limit was a constant of 512 tokens for every model; it is now each model's own window: the embedder counts the embedding
+  text against its profile's window minus the special tokens around a text minus the tokens of its document prefix (510 for
+  `bge-small`, 508 for e5 with `passage: `, 254 for MiniLM-L6, 2042 for nomic read up to 2048, 8190 for bge-m3 read up to 8192), the
+  reranker counts the labelled text against its own window minus `MEMORY_QUERY_RESERVED_TOKENS` minus the special tokens of its
+  pair (445 for the default; a reranker has no prefix), and the number clients are told is the **smaller** of the limits the server
+  holds (it was the reranker's whenever there was one, which is wrong for an embedder with a shorter window). `query_cut` reports
+  `embedder_read` against the embedder's room for a query (window less special tokens less the query prefix). A window that leaves
+  no room for one token of a memory (a prefix as long as the window, a reserve too large) refuses the start with one line. With the
+  default models every outcome is unchanged. **Remote models:** a remote embedder (OpenAI, Azure OpenAI, Google, Ollama, the gateway)
+  and the HTTP reranker had no token limit; they now get one when the server holds their tokenizer: tiktoken for the OpenAI and Azure
+  OpenAI embedding models by name (`cl100k_base`, 8191 tokens), and the new settings `EMBEDDING_TOKENIZER` and `RERANKING_TOKENIZER`
+  (a tiktoken encoding or the path of a `tokenizer.json`) with `EMBEDDING_WINDOW` and `RERANKING_WINDOW` (blank: 8191 with a tiktoken
+  encoding, 512 with a tokenizer file) for any other model. A provider with no tokenizer keeps today's behaviour (only the character
+  limits) and the start-up line names it: `memory size limit: no token limit, ... (the embedder is remote and has no tokenizer set:
+  set EMBEDDING_TOKENIZER to count its tokens)`. tiktoken (MIT) was already a runtime dependency; nothing new is downloaded except
+  the data tiktoken fetches for an encoding other than `cl100k_base`, bounded by `TIKTOKEN_LOAD_TIMEOUT_SECONDS`.
+  `app/repositories/embeddings/remote_window.py`, `app/repositories/qdrant/memory_base.py`, `app/utils/token_window.py`;
+  documented under "The size of a memory" in `docs/gpu-models.md` and in `docs/configuration.md`.
+
 - **The gates that load the GPU models take a machine-wide lock, so two of them never run at once.** A gate group of `snapshots`,
   `tests-fast`, `tests`, `e2e-qdrant`, `memray` or `mutation` (and one gate of them run by hand) waits for an `flock` on
   `/dev/shm/aximem-gpu.lock` (`AXIMEM_GPU_LOCK`) before it starts; a second gate, of another worktree or of the runner, says who holds it and
@@ -58,7 +78,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   `SUPPORTED_MODELS`, its pins and a fixture (`scripts/record_model_fixture.py`), and `scripts/gen_model_table.py` writes the tables of
   [docs/gpu-models.md](docs/gpu-models.md#supported-models), refusing an entry that has no fixture. Documented in
   [docs/gpu-models.md](docs/gpu-models.md#supported-models), [docs/embedding_migration.md](docs/embedding_migration.md#changing-the-model-the-pooling-or-a-prefix)
-  and [docs/quality-gates.md](docs/quality-gates.md#the-model-matrix-gate). <!-- G: size limit -->
+  and [docs/quality-gates.md](docs/quality-gates.md#the-model-matrix-gate). The size limit of a memory, which follows the window and the document prefix of each of these models, is the entry on the size limit above.
 
 - **The `qodana` gate takes its token from Infisical when the machine is set up for it** (owner decision 2026-12-08: Infisical for
   the Qodana token only). A machine with the `INFISICAL_*` connection (process environment, `.env`, or the `.env` of the main

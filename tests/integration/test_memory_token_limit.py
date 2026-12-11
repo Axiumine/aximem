@@ -20,6 +20,7 @@ import pytest
 from app.config.settings import settings
 from app.exceptions import MemoryTooLongError
 from app.models.memory_models import MemoryCreate, MemoryUpdate
+from app.repositories.embeddings.model_profile import ModelProfile
 from app.repositories.embeddings.reranker_adapter import HttpRerankAdapter
 from app.utils.embedding_helpers import (
     build_contextual_query,
@@ -114,7 +115,7 @@ async def test_the_limit_follows_the_reserved_query_setting(world, monkeypatch, 
     with pytest.raises(MemoryTooLongError) as refused:
         await repo.create_memory(tenant, memory_with_tokens(embedder.real, limit + 1))
 
-    assert memory_token_limit(reserve) == limit
+    assert memory_token_limit(MODEL_WINDOW, reserve) == limit
     assert repo.size_limit().reranker == limit
     assert repo.size_limit().embedder == EMBEDDER_LIMIT  # the embedder has no query beside its text: the reserve is not its concern
     assert (refused.value.tokens, refused.value.limit) == (limit + 1, limit)
@@ -295,7 +296,7 @@ async def test_with_the_default_models_every_outcome_is_the_one_the_old_check_ga
         memory = memory_with_tokens(counter, target, **shape)
         embedding_tokens, memory_tokens = counter.count_tokens([build_embedding_text(memory), build_memory_text(memory)])
         old_tokens = max(embedding_tokens, memory_tokens)  # how the check counted: the longer of the two texts
-        refused_before = old_tokens > memory_token_limit(settings.MEMORY_QUERY_RESERVED_TOKENS)
+        refused_before = old_tokens > memory_token_limit(MODEL_WINDOW, settings.MEMORY_QUERY_RESERVED_TOKENS)
 
         try:
             repo._ensure_fits(memory)
@@ -357,7 +358,7 @@ async def test_a_remote_reranker_has_no_tokenizer_here_so_the_embedders_window_i
     repo = isolated_stack.memory_repository(embedding_spy, HttpRerankAdapter())
 
     assert repo.pair_window is None
-    assert repo.size_limit() == MemorySizeLimit(embedder=EMBEDDER_LIMIT, reranker=None)
+    assert repo.size_limit() == MemorySizeLimit(embedder=EMBEDDER_LIMIT, reranker=None, uncounted=(RERANKER,))
     repo._ensure_fits(embedding_text_with_tokens(embedding_spy.real, EMBEDDER_LIMIT))
     with pytest.raises(MemoryTooLongError) as refused:
         repo._ensure_fits(embedding_text_with_tokens(embedding_spy.real, EMBEDDER_LIMIT + 1))
@@ -374,7 +375,7 @@ async def test_a_remote_embedder_with_no_reranker_has_no_token_limit(isolated_st
     stored = await repo.create_memory(uuid4(), over)
 
     assert repo.token_counter is None
-    assert repo.size_limit() == MemorySizeLimit()
+    assert repo.size_limit() == MemorySizeLimit(uncounted=(EMBEDDER,))
     assert repo.size_limit().decisive is None
     assert stored.content == over.content  # only the character limits of the request model apply to it
 
@@ -391,7 +392,7 @@ async def test_a_real_remote_embedder_and_a_remote_reranker_have_no_token_limit(
         stored = await repo.create_memory(uuid4(), long_memory)
 
     assert (repo.token_counter, repo.pair_window) == (None, None)
-    assert repo.size_limit() == MemorySizeLimit()
+    assert repo.size_limit() == MemorySizeLimit(uncounted=(EMBEDDER, RERANKER))
     assert stored.content == long_memory.content
 
 
@@ -405,7 +406,7 @@ async def test_a_local_reranker_alone_still_holds_a_memory_to_its_own_limit(
     with pytest.raises(MemoryTooLongError) as refused:
         await repo.create_memory(uuid4(), memory_with_tokens(tensorrt_embedder, LIMIT + 1))
 
-    assert repo.size_limit() == MemorySizeLimit(embedder=None, reranker=LIMIT)
+    assert repo.size_limit() == MemorySizeLimit(embedder=None, reranker=LIMIT, uncounted=(EMBEDDER,))
     assert stored.id is not None
     assert (refused.value.tokens, refused.value.limit, refused.value.model) == (LIMIT + 1, LIMIT, RERANKER)
 
@@ -467,7 +468,7 @@ async def test_the_limit_of_the_xlmr_reranker_follows_the_reserved_query_setting
     with pytest.raises(MemoryTooLongError) as refused:
         await repo.create_memory(tenant, memory_with_tokens(xlmr, 309))
 
-    assert memory_token_limit(200, 4) == 308
+    assert memory_token_limit(MODEL_WINDOW, 200, 4) == 308
     assert repo.size_limit().reranker == 308
     assert (refused.value.tokens, refused.value.limit) == (309, 308)
 
@@ -540,8 +541,12 @@ async def counted(isolated_stack, tensorrt_embedder, xlmr_reranker):
     """A repository whose counters a test replaces: (embedder count, reranker count, special tokens of each) -> the repository."""
     def build(embedder_count, reranker_count, text_specials=2, pair_specials=4):
         repo = isolated_stack.memory_repository(tensorrt_embedder, xlmr_reranker)
-        repo.token_counter = None if embedder_count is None else Counts([embedder_count], text_special_tokens=text_specials)
-        repo.pair_window = None if reranker_count is None else Counts([reranker_count], pair_special_tokens=pair_specials)
+        repo.token_counter = None if embedder_count is None else Counts(
+            [embedder_count], text_special_tokens=text_specials, profile=ModelProfile(repository="counted"),
+        )
+        repo.pair_window = None if reranker_count is None else Counts(
+            [reranker_count], pair_special_tokens=pair_specials, window=MODEL_WINDOW,
+        )
         return repo
 
     return build
@@ -585,7 +590,7 @@ async def test_a_reranker_that_cannot_count_leaves_only_the_embedder_view(counte
     with pytest.raises(MemoryTooLongError) as refused:
         repo._ensure_fits(A_MEMORY)
 
-    assert repo.size_limit() == MemorySizeLimit(embedder=510)
+    assert repo.size_limit() == MemorySizeLimit(embedder=510, uncounted=(RERANKER,))
     assert (refused.value.tokens, refused.value.limit, refused.value.model) == (511, 510, EMBEDDER)
 
 
@@ -597,7 +602,7 @@ async def test_an_embedder_that_cannot_count_leaves_the_reranker_view_alone(coun
     with pytest.raises(MemoryTooLongError) as refused:
         counted(None, 509)._ensure_fits(A_MEMORY)
 
-    assert repo.size_limit() == MemorySizeLimit(reranker=508)
+    assert repo.size_limit() == MemorySizeLimit(reranker=508, uncounted=(EMBEDDER,))
     assert (refused.value.tokens, refused.value.limit, refused.value.model) == (509, 508, RERANKER)
 
 
@@ -607,7 +612,7 @@ async def test_nothing_is_counted_or_refused_when_neither_model_has_a_tokenizer_
     repo._ensure_fits(A_MEMORY)
 
     assert repo.size_views() == []
-    assert repo.size_limit() == MemorySizeLimit()
+    assert repo.size_limit() == MemorySizeLimit(uncounted=(EMBEDDER, RERANKER))
 
 
 async def test_a_refusal_is_counted_once_for_the_metrics(counted):

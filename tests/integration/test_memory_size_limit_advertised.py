@@ -11,7 +11,8 @@ told, and store a memory of exactly that size and one of one token more:
 - the default models: the embedder bge-small and the reranker MiniLM (both BERT): 445 tokens, counted with the reranker's tokenizer
 - an XLM-RoBERTa reranker (``BAAI/bge-reranker-base``): 444 tokens, counted with the reranker's tokenizer
 - the embedder alone (reranking off): 510 tokens, counted with the embedder's tokenizer
-- no local tokenizer (a remote embedder, reranking off): no token limit, only the character limits apply
+- no tokenizer held (a remote embedder with none named, reranking off): no token limit, only the character limits apply
+- a remote embedder whose tokenizer is named (``EMBEDDING_TOKENIZER``, reranking off): the limit of its window, counted with that tokenizer
 """
 import logging
 import re
@@ -28,9 +29,10 @@ from app.config.settings import settings
 from app.exceptions import MemoryTooLongError
 from app.models.memory_models import MemoryCreate
 from app.models.tenant_models import Tenant
+from app.repositories.embeddings import tensorrt_model
 from app.routes.mcp.instructions import server_instructions
 from app.utils.embedding_helpers import build_embedding_text, build_memory_text
-from app.utils.token_window import MemorySizeLimit
+from app.utils.token_window import EMBEDDER, MemorySizeLimit
 from tests.conftest import XLM_ROBERTA_RERANKER
 from tests.embedding_provider_server import FakeEmbeddingProvider, adapter_for
 from tests.token_limit_support import TokenizerCounter, memory_with_tokens, words
@@ -49,7 +51,7 @@ class Setup:
 
 @contextmanager
 def prepared(name, request, monkeypatch, tensorrt_embedder):
-    """One of the four model setups, put in place of the settings (the models are the session's real ones, or a remote stand-in)."""
+    """One of the five model setups, put in place of the settings (the models are the session's real ones, or a remote stand-in)."""
     match name:
         case "default":
             yield Setup(
@@ -73,18 +75,36 @@ def prepared(name, request, monkeypatch, tensorrt_embedder):
                 "embedder-only", MemorySizeLimit(embedder=510),
                 "memory size limit: 510 tokens, counted with the embedder's tokenizer", tensorrt_embedder, build_embedding_text,
             )
+        case "remote-counted":
+            # A remote embedder whose tokenizer the operator names (here the file of the bge model that the local one counts with)
+            request.getfixturevalue("isolated_qdrant")
+            monkeypatch.setattr(settings, "RERANKING_ENABLED", False)
+            monkeypatch.setattr(settings, "EMBEDDING_TOKENIZER", str(tensorrt_model.fetch_model(
+                settings.EMBEDDING_MODEL, settings.EMBEDDING_MODEL_DIR, "EMBEDDING_MODEL",
+            ).tokenizer))
+            with FakeEmbeddingProvider([0.25] * settings.EMBEDDING_DIMENSIONS) as provider:
+                adapter_for("Ollama", provider, monkeypatch)
+                monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "Ollama")
+                yield Setup(
+                    "remote-counted", MemorySizeLimit(embedder=510),
+                    "memory size limit: 510 tokens, counted with the embedder's tokenizer", tensorrt_embedder, build_embedding_text,
+                )
         case _:
             request.getfixturevalue("isolated_qdrant")  # collections of its own: the shared ones hold vectors of the TensorRT embedder
             monkeypatch.setattr(settings, "RERANKING_ENABLED", False)
             with FakeEmbeddingProvider([0.25] * settings.EMBEDDING_DIMENSIONS) as provider:
                 adapter_for("Ollama", provider, monkeypatch)  # points OLLAMA_BASE_URL at the stand-in
                 monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "Ollama")
-                yield Setup("remote", MemorySizeLimit(), "memory size limit: no token limit, only the character limits apply")
+                yield Setup(
+                    "remote", MemorySizeLimit(uncounted=(EMBEDDER,)),
+                    "memory size limit: no token limit, only the character limits apply "
+                    "(the embedder is remote and has no tokenizer set: set EMBEDDING_TOKENIZER to count its tokens)",
+                )
 
 
-@pytest.fixture(params=["default", "xlmr", "embedder-only", "remote"])
+@pytest.fixture(params=["default", "xlmr", "embedder-only", "remote", "remote-counted"])
 def setup(request, runtime_settings, monkeypatch, tensorrt_embedder):
-    """Each of the four setups in turn."""
+    """Each of the five setups in turn."""
     with prepared(request.param, request, monkeypatch, tensorrt_embedder) as chosen:
         yield chosen
 
@@ -96,7 +116,7 @@ def remote_setup(request, runtime_settings, monkeypatch, tensorrt_embedder):
         yield chosen
 
 
-@pytest.fixture(params=["default", "xlmr", "embedder-only"])
+@pytest.fixture(params=["default", "xlmr", "embedder-only", "remote-counted"])
 def counted_setup(request, runtime_settings, monkeypatch, tensorrt_embedder):
     """Each setup in which a tokenizer is local, so that a memory can be refused for its tokens."""
     with prepared(request.param, request, monkeypatch, tensorrt_embedder) as chosen:
