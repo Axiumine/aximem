@@ -238,7 +238,7 @@ def test_a_fixture_is_named_after_its_repository_the_way_the_model_directory_is(
 
 
 def test_the_limit_of_an_embedder_is_its_window_less_its_special_tokens_and_its_document_prefix(tmp_path):
-    vocabulary = {"[UNK]": 0, "query": 1, ":": 2, "passage": 3}
+    vocabulary = {"[UNK]": 0, "query": 1, ":": 2, "passage": 3, "hello": 4, "world": 5}
     tokenizer = Tokenizer(WordLevel(vocabulary, unk_token="[UNK]"))
     tokenizer.pre_tokenizer = Whitespace()
     path = tmp_path / "tokenizer.json"
@@ -451,3 +451,16 @@ def test_the_inputs_of_a_profile_are_the_same_in_any_order_and_a_field_can_be_le
         "input_names": (["input_ids"], ["attention_mask", "input_ids", "token_type_ids"]),
     }
     assert support.profile_differences({"window": 8}, resolved, ignore=("window",)) == {}
+
+
+def test_a_prefix_costs_what_it_adds_in_front_of_a_text_and_not_what_it_is_alone(tmp_path):
+    from tokenizers.pre_tokenizers import Metaspace
+
+    vocabulary = {"[UNK]": 0, "▁passage:": 1, "▁": 2, "▁hello": 3, "▁world": 4}
+    tokenizer = Tokenizer(WordLevel(vocabulary, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = Metaspace()
+    path = tmp_path / "tokenizer.json"
+    tokenizer.save(str(path))
+
+    assert len(tokenizer.encode("passage: ", add_special_tokens=False).ids) == 2  # the space alone is a token
+    assert record_model_fixture.prefix_tokens(path, "passage: ") == 1  # it joins the next word in front of a text
