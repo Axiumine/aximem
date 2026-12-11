@@ -206,6 +206,10 @@ def test_the_embedder_is_cached_under_its_role_and_the_settings_that_shape_it(mo
                 "embedder",
                 settings.EMBEDDING_MODEL,
                 settings.EMBEDDING_DIMENSIONS,
+                settings.EMBEDDING_POOLING,
+                settings.EMBEDDING_QUERY_PREFIX,
+                settings.EMBEDDING_DOCUMENT_PREFIX,
+                settings.MODEL_WINDOW_CAP,
                 settings.EMBEDDING_TF32,
                 settings.EMBEDDING_MAX_BATCH,
                 settings.EMBEDDING_MODEL_DIR,
@@ -218,6 +222,10 @@ def test_the_embedder_is_cached_under_its_role_and_the_settings_that_shape_it(mo
     for name, value in [
         ("EMBEDDING_MODEL", "other/model"),
         ("EMBEDDING_DIMENSIONS", 128),
+        ("EMBEDDING_POOLING", "mean"),
+        ("EMBEDDING_QUERY_PREFIX", "query: "),
+        ("EMBEDDING_DOCUMENT_PREFIX", "passage: "),
+        ("MODEL_WINDOW_CAP", settings.MODEL_WINDOW_CAP + 1),
         ("EMBEDDING_TF32", not settings.EMBEDDING_TF32),
         ("EMBEDDING_MAX_BATCH", settings.EMBEDDING_MAX_BATCH + 1),
         ("EMBEDDING_MODEL_DIR", "/models/other"),
@@ -228,7 +236,7 @@ def test_the_embedder_is_cached_under_its_role_and_the_settings_that_shape_it(mo
         assert all(engine is not earlier for earlier in seen), name
         assert bootstrap._shared_tensorrt_embedder() is engine
         seen.append(engine)
-    assert len(_built(engines)) == 7
+    assert len(_built(engines)) == 11
 
 
 def test_the_reranker_is_cached_under_its_role_and_the_settings_that_shape_it(monkeypatch, engines):

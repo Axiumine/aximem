@@ -15,6 +15,26 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **The size limit of a memory follows the window, the special tokens and the prefix of each model, and a remote model is counted too.**
+  The limit was a constant of 512 tokens for every model; it is now each model's own window: the embedder counts the embedding
+  text against its profile's window minus the special tokens around a text minus the tokens of its document prefix (510 for
+  `bge-small`, 508 for e5 with `passage: `, 254 for MiniLM-L6, 2042 for nomic read up to 2048, 8190 for bge-m3 read up to 8192), the
+  reranker counts the labelled text against its own window minus `MEMORY_QUERY_RESERVED_TOKENS` minus the special tokens of its
+  pair (445 for the default; a reranker has no prefix), and the number clients are told is the **smaller** of the limits the server
+  holds (it was the reranker's whenever there was one, which is wrong for an embedder with a shorter window). `query_cut` reports
+  `embedder_read` against the embedder's room for a query (window less special tokens less the query prefix). A window that leaves
+  no room for one token of a memory (a prefix as long as the window, a reserve too large) refuses the start with one line. With the
+  default models every outcome is unchanged. **Remote models:** a remote embedder (OpenAI, Azure OpenAI, Google, Ollama, the gateway)
+  and the HTTP reranker had no token limit; they now get one when the server holds their tokenizer: tiktoken for the OpenAI and Azure
+  OpenAI embedding models by name (`cl100k_base`, 8191 tokens), and the new settings `EMBEDDING_TOKENIZER` and `RERANKING_TOKENIZER`
+  (a tiktoken encoding or the path of a `tokenizer.json`) with `EMBEDDING_WINDOW` and `RERANKING_WINDOW` (blank: 8191 with a tiktoken
+  encoding, 512 with a tokenizer file) for any other model. A provider with no tokenizer keeps today's behaviour (only the character
+  limits) and the start-up line names it: `memory size limit: no token limit, ... (the embedder is remote and has no tokenizer set:
+  set EMBEDDING_TOKENIZER to count its tokens)`. tiktoken (MIT) was already a runtime dependency; nothing new is downloaded except
+  the data tiktoken fetches for an encoding other than `cl100k_base`, bounded by `TIKTOKEN_LOAD_TIMEOUT_SECONDS`.
+  `app/repositories/embeddings/remote_window.py`, `app/repositories/qdrant/memory_base.py`, `app/utils/token_window.py`;
+  documented under "The size of a memory" in `docs/gpu-models.md` and in `docs/configuration.md`.
+
 - **The `mutation` gate names the modules of a branch against the remote `dev`.** The base of a feature branch is the commit where it
   left `dev` of its remote (its upstream's, the one being pushed to, or `origin`), so a push mutates what the pull request into `dev`
   changes: not the modules that other pull requests changed before the branch merged `dev` in (a push named 9 modules for a change of
@@ -27,6 +47,44 @@ without the mark, with the commit that landed it, in the commit that lands it.
   waits. The preflight of the tests waits for free GPU memory, but two processes that start together both find it free and the second ran out of
   memory, which failed a local `pre-commit` and the runner's push run on the same day. A lock that cannot be opened is reported and the gate runs without it.
   `scripts/quality/gpu_lock.py`; documented under "The GPU lock" in `docs/quality-gates.md`.
+
+- **Any embedder or reranker of the supported list can be used, with the pooling, prefixes and window that the model says, and a gate
+  proves each of them.** The local embedder assumed the bge models (CLS pooling, no prefix, 512 tokens, one logit for a reranker), so
+  a model with another pooling or a prefix gave vectors that were valid and wrong. `SUPPORTED_MODELS`
+  (`app/repositories/embeddings/supported_models.py`) now lists 24 models, 16 embedders (bge small, base, large and m3, e5 and
+  multilingual-e5 small, base and large, nomic-embed-text-v1.5, mxbai-embed-large-v1, snowflake-arctic-embed-m-v1.5, all-MiniLM-L6-v2,
+  all-mpnet-base-v2, and the `Xenova` copy of bge-small) and 8 rerankers, and the server resolves the profile of an embedder at
+  start, field by field: the setting, then the model's own files (`1_Pooling/config.json`, `modules.json`,
+  `config_sentence_transformers.json`, `config.json`, `tokenizer_config.json`, `sentence_bert_config.json`), then the list. A model
+  that states no pooling, normalisation or window, or one the embedder cannot run (a pooling other than CLS or mean, a dense layer after
+  the pooling, an input the embedder does not feed, an output that is not a hidden state per token), is refused with the new start-up
+  cause `model-unsupported`. Pooling is CLS (the default, as before) or mean (in float64); the window is the lowest of the position
+  limit (less 2 for the roberta, xlm-roberta, mpnet and camembert families), the tokenizer's maximum and `max_seq_length`, capped by
+  the new `MODEL_WINDOW_CAP` (default 512, which keeps today's GPU memory; a reranker always reads 512); a Matryoshka model
+  (nomic, mxbai, arctic) can be cut to the widths of its line with `EMBEDDING_DIMENSIONS` and the vector is scaled to length 1 again
+  (nomic applies its layer norm first); the engine inputs come from the engine; a model with several ONNX outputs (arctic, bge-m3) is
+  read from `last_hidden_state` or `token_embeddings`. New settings `EMBEDDING_POOLING`, `EMBEDDING_QUERY_PREFIX` and
+  `EMBEDDING_DOCUMENT_PREFIX` (the two prefixes apply to every embeddings provider, are written verbatim before the text, and blank
+  means the model's own), and `MODEL_WINDOW_CAP`; a search embeds its query with the new `embed_query` (the query side) and a save
+  with the document side, which for e5 and nomic is another text. **Model files:** a model whose weights are in
+  `onnx/model.onnx_data` has that file fetched and hashed (its digest is part of the engine fingerprint); the metadata files are
+  fetched from the model's own repository; the revision and the SHA-256 of every file of the 25 pinned repositories (the 24 models and the
+  mirror of `e5-small-v2`) are written in `tensorrt_model.py`, and a file that differs is refused; `intfloat/e5-small-v2` and
+  `BAAI/bge-reranker-v2-m3` take their ONNX export from a mirror (`ONNX_SOURCES`); any other repository still loads at `main`, with a
+  warning at every start that it is not in the supported list and untested. **Reranker:** the layout of the output is read at start,
+  one logit as before or two (not relevant, relevant) scored by the second, and any other shape refuses the start with
+  `model-unavailable`; the `rerank_score` is on the scale of its model, and only the order is a contract. **Layout guard:** the
+  collection generation records the pooling and the two prefixes (and the revision when the model names one) beside the model and the
+  width, and a start, or a write, under another profile is refused with `re-embed needed` and the differences named; a collection
+  made before profiles counts as CLS pooling and no prefix, so the default model keeps starting; `aximem-admin re-embed` writes the new
+  profile. **The `model-matrix` gate** (`scripts/quality/model_matrix.py`, in `pre-push` before `mutation`, only when a push touches
+  the models or the matrix) builds each listed model on the GPU and holds it to its CPU fp32 reference: `tests/models` and the
+  fixtures of `tests/fixtures/models` (vectors to a cosine of 0.9999, rerank scores to 1e-3, prefixes, Matryoshka widths, retrieval and
+  relevance pairs, each embedder and reranker pair from a save to a reranked search); a model is added by an entry of
+  `SUPPORTED_MODELS`, its pins and a fixture (`scripts/record_model_fixture.py`), and `scripts/gen_model_table.py` writes the tables of
+  [docs/gpu-models.md](docs/gpu-models.md#supported-models), refusing an entry that has no fixture. Documented in
+  [docs/gpu-models.md](docs/gpu-models.md#supported-models), [docs/embedding_migration.md](docs/embedding_migration.md#changing-the-model-the-pooling-or-a-prefix)
+  and [docs/quality-gates.md](docs/quality-gates.md#the-model-matrix-gate). The size limit of a memory, which follows the window and the document prefix of each of these models, is the entry on the size limit above. Qodana no longer reads the pinned revisions of `tensorrt_model.py` as a hardcoded password: `qodana.yaml` leaves that one inspection out for that one file, which holds no credential.
 
 - **The `qodana` gate takes its token from Infisical when the machine is set up for it** (owner decision 2026-12-08: Infisical for
   the Qodana token only). A machine with the `INFISICAL_*` connection (process environment, `.env`, or the `.env` of the main
@@ -80,7 +138,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   `jmespath` 1.1.0, `python-dateutil` 2.9.0.post0 and `s3transfer` 0.19.3 and moves no other pin; the AWS client libraries,
   which the SDK's AWS authentication uses, make an install of the package larger.
 - **An example systemd unit and a guide to run the server as a service** ([docs/systemd.md](docs/systemd.md), files in
-  `contrib/systemd/`). `aximem.service` runs `aximem serve --transport http` as a dedicated unprivileged account, with the
+  `contrib/systemd/`). `aximem.service` runs `aximem-admin serve --transport http` as a dedicated unprivileged account, with the
   program installed as a uv tool under `/opt/aximem` (outside every home directory), `StateDirectory=aximem` holding the models,
   the engines, the token-counter data and the backups (`EMBEDDING_MODEL_DIR`, `RERANKING_MODEL_DIR`,
   `EMBEDDING_ENGINE_CACHE_DIR`, `RERANKING_ENGINE_CACHE_DIR`, `BACKUP_DIR`, `TIKTOKEN_CACHE_DIR`), and the settings and secrets in
@@ -88,8 +146,8 @@ without the mark, with the commit that landed it, in the commit that lands it.
   (`NoNewPrivileges`, `PrivateTmp`, `ProtectHome`, `ProtectSystem=strict` and others) was tried with the TensorRT embedder and
   reranker on an NVIDIA GPU and leaves the device files open: `PrivateDevices` is not set, and the unit says why. It restarts on
   failure without a start limit, because the server refuses to start while the GPU, the driver or Qdrant is unavailable.
-  `aximem-export.service` and `aximem-export.timer` run `aximem export` every day to `/var/backups/aximem`. The guide covers the
-  install, the first start (the engines are built), upgrades, a changed embedding model (`aximem re-embed` with the service
+  `aximem-export.service` and `aximem-export.timer` run `aximem-admin export` every day to `/var/backups/aximem`. The guide covers the
+  install, the first start (the engines are built), upgrades, a changed embedding model (`aximem-admin re-embed` with the service
   stopped), a Prometheus scrape configuration with the firewall rule that keeps the metrics endpoint private, registering the
   server in an MCP client, and the failures one meets. The README and the Configuration Guide link to it. These are examples, not
   an installer, and nothing in `app/` changed.
@@ -114,7 +172,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 - **A Prometheus metrics endpoint, off by default** (item 2.9 of the owner's plan, for the Grafana dashboard of item 3.6). With
   `METRICS_ENABLED=true` the server serves its own numbers in the Prometheus text format from a small HTTP server of its own, on
-  `METRICS_LISTEN` (`host:port`, `127.0.0.1:9464` by default), apart from the MCP and REST server; `aximem serve` refuses to
+  `METRICS_LISTEN` (`host:port`, `127.0.0.1:9464` by default), apart from the MCP and REST server; `aximem-admin serve` refuses to
   start with `Error: METRICS_LISTEN cannot be served on <host>:<port>: <cause>` when the address is taken, and only a server
   starts it (the local CLI builds its own runtime and never binds the port). It uses the standard `prometheus_client` library,
   a new dependency (`prometheus-client` 0.26.0, pinned in `pyproject.toml` and `uv.lock`), and a registry of its own with the
@@ -445,7 +503,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   memories` (a `MemoryTooLongError`, a `ValueError` that MCP clients are shown as written, and a 400 on REST). Nothing is embedded
   or stored. The 2,000-character limit stays as a first, cheap check, and the tool descriptions say about 1,200 characters of
   technical text instead of "max ~400 words". What does not change: an edit that leaves the text alone (importance, project) is not
-  refused, so a memory stored before the limit stays editable; `aximem import` and `re-embed` do not check the size; with a remote
+  refused, so a memory stored before the limit stays editable; `aximem-admin import` and `re-embed` do not check the size; with a remote
   embeddings provider (the server holds no tokenizer for it) only the character limits apply. New setting
   `MEMORY_QUERY_RESERVED_TOKENS` (default 64, 0 to 508).
   - **The reranker shortens the query, never the memory.** The pair is truncated on the query side only (the tokenizer's
@@ -463,7 +521,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
     `main` and the Python package `app`;
   - the variables are `AXIMEM_SERVER`, `AXIMEM_TOKEN`, `AXIMEM_SCOPES` and `AXIMEM_ALLOWED_HOSTS` (and `AXIMEM_VERSION` for the
     Nix build). A variable of the old names (any `AXMEM_*`, in the environment or in a settings file) is **refused, not
-    ignored**: the server (`aximem serve` and the launcher with `--transport`) and the CLI commands that run in this process
+    ignored**: the server (`aximem-admin serve` and the launcher with `--transport`) and the CLI commands that run in this process
     (local mode: no `--server`) end at start with `Error: Variables of the old product name are set and are not read any more:
     AXMEM_SCOPES (now AXIMEM_SCOPES), ...`, which names each variable and its `AXIMEM_` name, even when the new one is set too
     and never with a value (the operator commands and the CLI against a `--server` do not use the scope ceiling and do not check). Ignoring an `AXMEM_SCOPES` would have raised the instance ceiling to `*`
@@ -476,7 +534,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
     name (its tools were `mcp__axmem__...`);
   - the metadata key under which a memory collection records its embedder is `aximem_embedder` (it was `axmem_embedder`), and
     the format name of an export file is `aximem-export` (it was `axmem-export`). Both new names are the only ones written, and
-    what the release candidates wrote is still read, because it is data and not a name: `aximem import` accepts an export
+    what the release candidates wrote is still read, because it is data and not a name: `aximem-admin import` accepts an export
     whose header says `axmem-export` (same version, so a backup of `axmem` 0.6.0rc1 or rc2 imports), and a memory collection
     that records its embedder only under `axmem_embedder` is judged by that record (a different embedder is refused as before)
     and gets the record again under the new key at the next start, with one info line;
@@ -495,7 +553,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   - move the settings file `~/.config/axmem/.env` to `~/.config/aximem/.env` and rename `AXMEM_SERVER`, `AXMEM_TOKEN`,
     `AXMEM_SCOPES` and `AXMEM_ALLOWED_HOSTS` wherever they are set (a shell profile, a unit file, a client configuration, a
     settings file): the start is refused while one is left;
-  - nothing to do for an export file written by a release candidate: `aximem import <file>` reads it.
+  - nothing to do for an export file written by a release candidate: `aximem-admin import <file>` reads it.
 
   The old PyPI project `axmem` holds `0.6.0rc1` and `0.6.0rc2`; the first `aximem` release is pending, and until it exists the
   README tells how to install from a checkout. The two old versions are to be yanked with the reason "renamed to aximem".
@@ -508,7 +566,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   of the server: the embedder and the reranker together hold 1.26 GiB with the defaults, against 4.09 GiB (measured on an RTX PRO
   4000 Blackwell, driver 620.70.10, TensorRT 11.4.0.106), and each further reranker worker 0.56 GiB more, against 1.79 GiB.
   Search and saving are not affected: a search is one query and 20 candidates, one pass each, and a save is one text. Longer lists
-  were already split into chunks of the largest batch, so `aximem import` and `aximem re-embed` make more embedder passes:
+  were already split into chunks of the largest batch, so `aximem-admin import` and `aximem-admin re-embed` make more embedder passes:
   1,000 memory-sized texts (about 360 tokens) took 2.30 s at a batch of 8 and 2.92 s at 64 on a nearly idle card, and 2.76 s at 1.
   The sequence limit stays 512 tokens, and results do not depend on the batch: the vectors of engines of batch 1 to 64 differ by at
   most 2e-7 per component and the rerank scores of batch 10 to 64 by at most 3e-6, in the same order. The largest batch is part of

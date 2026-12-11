@@ -664,26 +664,28 @@ one later does not make memories that were stored under the old limit unreadable
 - **Description**: Maximum characters for memory content, a first and cheap check
 - **Rationale**: Enforces single-concept atomic memories (Zettelkasten principle)
 - **Note**: The real limit is in tokens (see `MEMORY_QUERY_RESERVED_TOKENS`): about 1,200 characters of technical text.
-  For longer content, split it into several atomic memories and link them. With no local tokenizer (a remote embedder and
-  no local reranker) this character limit, and the ones of the other fields, are the only size limits
+  For longer content, split it into several atomic memories and link them. With no tokenizer held for any model (a remote
+  embedder and a remote or no reranker, with no `EMBEDDING_TOKENIZER` or `RERANKING_TOKENIZER` named) this character limit,
+  and the ones of the other fields, are the only size limits
 - **Example**: `MEMORY_CONTENT_MAX_LENGTH=2000`
 
 ### `MEMORY_QUERY_RESERVED_TOKENS`
 - **Default**: `64` (0 to 508)
-- **Description**: Tokens of the 512-token window of the local reranker that are kept for its query when a memory is
-  checked for size. A memory may have 512 minus this value minus the special tokens of the reranker's pair (3 for a BERT
-  reranker, 4 for XLM-RoBERTa), counted with the reranker's own tokenizer: 445 tokens with the default models and this
-  default, 444 with `BAAI/bge-reranker-base`
+- **Description**: Tokens of the reranker's window that are kept for its query when a memory is checked for size. A memory
+  may have the reranker's window (512 for the default models) minus this value minus the special tokens of the reranker's
+  pair (3 for a BERT reranker, 4 for XLM-RoBERTa), counted with the reranker's own tokenizer: 445 tokens with the default
+  models and this default, 444 with `BAAI/bge-reranker-base`; a reranker that reads a longer window leaves a longer limit
 - **Effect**: `create_memory` and `update_memory` refuse a memory over that count, naming the model that counted (`counted
   with the reranker's tokenizer`), the count and the limit. The embedder has a limit of its own that this value does not
-  touch: its window less the 2 special tokens of a single text (510), counted on the embedding text. The number clients are
-  told in the server instructions and the tool descriptions is the reranker's when the server holds its tokenizer, else the
-  embedder's, else none (only the character limits apply), and the start-up log line `memory size limit: ...` says which,
-  once the models have loaded. Raising the value shrinks the memories that are accepted and keeps more of a long query in the
-  reranker; it never makes the reranker cut a memory
-- **Applies to**: each model whose tokenizer the server holds (`EMBEDDING_PROVIDER=TensorRT` and `RERANKING_PROVIDER=TensorRT`;
-  the server holds no tokenizer for a remote provider, so there is no view of it, and with reranking off there is no reranker
-  view); see [GPU models](gpu-models.md#the-size-of-a-memory), which lists the expected number for each setup
+  touch: its window less the special tokens of a single text and the tokens of its document prefix (510 for the default
+  embedder, 508 for e5, 254 for MiniLM-L6), counted on the embedding text. The number clients are told in the server
+  instructions and the tool descriptions is the smaller of the limits the server holds, and the start-up log line `memory
+  size limit: ...` says which, once the models have loaded (none: only the character limits apply when no tokenizer is
+  held). Raising the value shrinks the memories that are accepted and keeps more of a long query in the reranker; it never
+  makes the reranker cut a memory. A value that leaves a reranker's window no room for one token of a memory refuses the start
+- **Applies to**: each model whose tokenizer the server holds (the local TensorRT models, and a remote model whose
+  tokenizer `EMBEDDING_TOKENIZER` or `RERANKING_TOKENIZER` names, or tiktoken knows for an OpenAI model); a model with none
+  has no view; see [GPU models](gpu-models.md#the-size-of-a-memory), which lists the expected number for each setup
 - **Example**: `MEMORY_QUERY_RESERVED_TOKENS=64`
 
 ### `MEMORY_CONTEXT_MAX_LENGTH`
@@ -868,7 +870,7 @@ ENFORCE_ENV_OVERWRITE=true
 - **Description**: Embedding generation provider
 - **Current Support**: TensorRT | Azure | Google | OpenAI | Ollama | gateway
 - **Values**:
-  - `TensorRT` - The model runs in the server process on an NVIDIA GPU with TensorRT, in strict fp32 (CLS pooling, unit-length vectors). No other service is needed. There is no CPU path and no fallback: a server that cannot start the engine refuses to start and says why. See [GPU models](gpu-models.md)
+  - `TensorRT` - The model runs in the server process on an NVIDIA GPU with TensorRT, in strict fp32 (the default model pools by CLS and gives unit-length vectors; see the [supported models](gpu-models.md#supported-models)). No other service is needed. There is no CPU path and no fallback: a server that cannot start the engine refuses to start and says why. See [GPU models](gpu-models.md)
   - `Azure`, `Google`, `OpenAI`, `Ollama` - Remote providers, configured below
   - `gateway` - An optional HTTP embeddings gateway, configured below
 - **Note**: Matched case-insensitively. Any other value (including the removed `FastEmbed`) stops startup with an error naming the setting; an empty value keeps the default. Changing the provider needs a re-embed of all existing memories, see the [Embedding Migration Guide](./embedding_migration.md). `gateway` is optional: no `GATEWAY_*` setting is used or required while another provider is selected, and the default configuration needs no network access once the model files and the tiktoken data are on disk
@@ -878,14 +880,34 @@ ENFORCE_ENV_OVERWRITE=true
 - **Default**: `BAAI/bge-small-en-v1.5`
 - **Description**: Embedding model identifier
 - **Properties**: 384 dimensions, optimized for semantic similarity
-- **Note**: For `TensorRT`, a Hugging Face repository id (`owner/name`) holding `onnx/model.onnx` and `tokenizer.json` of a BERT-style model whose first token (`[CLS]`) carries the embedding, as the bge models define it. The default is fetched at a pinned revision, and `Xenova/bge-small-en-v1.5` is the same file (same SHA-256). For the other providers it is the model name that provider expects. Changing this requires re-embedding all existing memories. See [Embedding Migration Guide](./embedding_migration.md)
+- **Note**: For `TensorRT`, a Hugging Face repository id (`owner/name`) holding `onnx/model.onnx` and `tokenizer.json`. Any embedder of the [supported models](gpu-models.md#supported-models) can be named (the bge, e5, multilingual-e5, nomic, mxbai, arctic, all-MiniLM, all-mpnet and bge-m3 families): its pooling, prefixes and window are read from the model's own files, and `EMBEDDING_DIMENSIONS` must be its width. The supported models are fetched at a pinned revision and checked against pinned SHA-256 digests (`Xenova/bge-small-en-v1.5` is the same file as the default). Any other repository is fetched at `main`, warned about at every start, and refused with the cause `model-unsupported` unless its own files say how to use it (see [Models that are not listed](gpu-models.md#models-that-are-not-listed)). For the other providers it is the model name that provider expects. Changing this requires re-embedding all existing memories. See [Embedding Migration Guide](./embedding_migration.md)
 - **Example**: `EMBEDDING_MODEL=BAAI/bge-small-en-v1.5`
 
 ### `EMBEDDING_DIMENSIONS`
 - **Default**: `384`
 - **Description**: Vector dimensions for embeddings
-- **Note**: Must match the model's output dimensions. With `TensorRT` the server embeds one text at startup and refuses to start with an error that names both widths when they differ; with `gateway`, `Azure`, `Google`, `OpenAI` and `Ollama` every reply is checked (the vector must be exactly this wide and hold no NaN or infinite number; a wrong width is refused with `<provider> returned N-dimensional embeddings but EMBEDDING_DIMENSIONS is M`, and a re-embedding then records the batch as failed at once). Changing it for existing memories needs `--re-embed`
+- **Note**: Must match the model's output dimensions, or, for a model that can be cut to narrower widths (Matryoshka: `nomic-ai/nomic-embed-text-v1.5`, `mixedbread-ai/mxbai-embed-large-v1`, `Snowflake/snowflake-arctic-embed-m-v1.5`), one of the widths that its line in the [supported models](gpu-models.md#matryoshka-widths) lists. With `TensorRT` the server embeds one text at startup and refuses to start with an error that names both widths (or the widths the model can be cut to) when they differ; with `gateway`, `Azure`, `Google`, `OpenAI` and `Ollama` every reply is checked (the vector must be exactly this wide and hold no NaN or infinite number; a wrong width is refused with `<provider> returned N-dimensional embeddings but EMBEDDING_DIMENSIONS is M`, and a re-embedding then records the batch as failed at once). Changing it for existing memories needs `--re-embed`
 - **Example**: `EMBEDDING_DIMENSIONS=384`
+
+### `EMBEDDING_POOLING`
+- **Default**: blank (the model's own files, else its line in the supported models: CLS for the bge models; a model that states none is refused)
+- **Values**: `cls`, `mean`, blank
+- **Description**: How the local embedder turns the token vectors of a text into one vector: the vector of the first token (`cls`, what the bge models define) or the mean of all of them over the attention mask (`mean`, what e5, nomic and the sentence-transformers models define)
+- **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. A blank value takes the pooling the model's own `1_Pooling/config.json` states, else its line of the [supported models](gpu-models.md#what-the-server-reads-from-a-model); a model that states none is refused (`model-unsupported`). A set value wins over both. A change makes every stored vector differ from a new one: the server refuses to start on a collection made with another pooling until you run `aximem-admin re-embed` ([embedding migration](embedding_migration.md))
+- **Example**: `EMBEDDING_POOLING=mean`
+
+### `EMBEDDING_QUERY_PREFIX` and `EMBEDDING_DOCUMENT_PREFIX`
+- **Default**: blank (the model's own prompts; none for the bge models)
+- **Description**: The text written before a search query and before a stored text when it is embedded, for models that were trained with one (`query: ` and `passage: ` for e5, `search_query: ` and `search_document: ` for nomic)
+- **Note**: Used by every embeddings provider (the remote adapters write them before the text too). A blank value is the model's own prefix for `TensorRT` (its `prompts`, else its line of the [supported models](gpu-models.md#prefixes)) and no prefix for the other providers; a set value replaces the model's prefix and is written verbatim, with no trimming. A search embeds its query with the query prefix and a save embeds the text with the document prefix. A prefix counts against the size limit of a memory, whose limit is the embedder's window less its special tokens and less the tokens of the document prefix (508 instead of 510 for `passage: `), and against the room of a search query, which the query prefix takes from. A change of either prefix is refused at start until you run `aximem-admin re-embed` ([embedding migration](embedding_migration.md#changing-the-model-the-pooling-or-a-prefix))
+- **Example**: `EMBEDDING_DOCUMENT_PREFIX=passage: `
+
+### `MODEL_WINDOW_CAP`
+- **Default**: `512`
+- **Values**: Integers from 8
+- **Description**: The most tokens a local model reads: the lower of this and the model's own window. A model with a longer window (8192 for nomic and bge-m3) is read up to this many tokens, which keeps the GPU memory of its engine as it is for a 512-token model
+- **Note**: Only used for the local TensorRT models; a local reranker always reads 512 tokens and ignores it. The window of a model is the lowest of the limits its files give, and this value only lowers it. The engine reserves GPU memory for the longest text it is built for, so a higher cap costs more GPU memory than the [table](gpu-models.md#supported-models) says. Changing it builds a new engine once. It is not part of the record of the memory collection: it only changes how many tokens of a long text are read
+- **Example**: `MODEL_WINDOW_CAP=512`
 
 ### `EMBEDDING_TF32`
 - **Default**: `false`
@@ -898,19 +920,19 @@ ENFORCE_ENV_OVERWRITE=true
 - **Default**: `8`
 - **Values**: Positive integers
 - **Description**: The largest batch of texts the embedder engine is built for. An execution context reserves GPU memory for the largest shape in the engine, so this is the main lever on the GPU memory of the embedder
-- **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. A search or a save embeds one text per call and is not affected; `aximem-admin import` and `aximem-admin re-embed` embed longer lists in chunks of this size, so a lower value means more passes and a slower run, and a higher value the reverse at the cost of GPU memory. The sequence length stays at 512 tokens. The value is part of the engine fingerprint: changing it builds a new engine once (about 6 to 8 seconds) and never loads one built for another batch. See [Choosing the batch sizes](../README.md#choosing-the-batch-sizes)
+- **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. A search or a save embeds one text per call and is not affected; `aximem-admin import` and `aximem-admin re-embed` embed longer lists in chunks of this size, so a lower value means more passes and a slower run, and a higher value the reverse at the cost of GPU memory. The sequence length stays at the window of the model (512 tokens for the default). The value is part of the engine fingerprint: changing it builds a new engine once (about 6 to 8 seconds) and never loads one built for another batch. See [Choosing the batch sizes](../README.md#choosing-the-batch-sizes)
 - **Example**: `EMBEDDING_MAX_BATCH=16`
 
 ### `EMBEDDING_MODEL_DIR`
 - **Default**: `models/embedder` in the platform user data directory (e.g., `~/.local/share/aximem/models/embedder`)
-- **Description**: Where the TensorRT embedder keeps the model files (`onnx/model.onnx`, `tokenizer.json`) and a `manifest.json` with their SHA-256, under a directory named after the repository (`BAAI--bge-small-en-v1.5`)
+- **Description**: Where the TensorRT embedder keeps the model files (`onnx/model.onnx`, `tokenizer.json`, the file of weights `onnx/model.onnx_data` of a model that has external data, and the small metadata files that say how the model is used) and a `manifest.json` with their SHA-256, under a directory named after the repository (`BAAI--bge-small-en-v1.5`)
 - **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. Files already present are never downloaded, so a host without internet access can be seeded by copying the directory, and `HF_HUB_OFFLINE=1` then keeps the Hugging Face client from trying (see [Model files and offline hosts](gpu-models.md#model-files-and-offline-hosts)). A file that no longer matches its recorded SHA-256 stops startup
 - **Example**: `EMBEDDING_MODEL_DIR=/var/lib/aximem/models/embedder`
 
 ### `EMBEDDING_ENGINE_CACHE_DIR`
 - **Default**: `models/tensorrt` in the platform user data directory (e.g., `~/.local/share/aximem/models/tensorrt`), the same default as `RERANKING_ENGINE_CACHE_DIR`
 - **Description**: Where the built embeddings engine is cached, one directory per fingerprint, inside a directory named after the model
-- **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. The fingerprint covers the model SHA-256, TensorRT version, GPU name, compute capability, driver major version, `EMBEDDING_TF32` and the optimization profile (batch 1 to `EMBEDDING_MAX_BATCH`, sequence 2 to 512); a change in any of them rebuilds the engine. The embedder and the reranker may share one cache directory because each engine has a directory of its own. See [GPU models](gpu-models.md#engine-cache)
+- **Note**: Only used when `EMBEDDING_PROVIDER=TensorRT`. The fingerprint covers the model SHA-256 (and that of its external data file), TensorRT version, GPU name, compute capability, driver major version, `EMBEDDING_TF32` and the optimization profile (batch 1 to `EMBEDDING_MAX_BATCH`, sequence 2 to the window of the model); a change in any of them rebuilds the engine. The pooling and the prefixes are not part of it. The embedder and the reranker may share one cache directory because each engine has a directory of its own. See [GPU models](gpu-models.md#engine-cache)
 - **Example**: `EMBEDDING_ENGINE_CACHE_DIR=/var/lib/aximem/models/tensorrt`
 
 ### `EMBEDDING_REQUEST_TIMEOUT_SECONDS`
@@ -919,6 +941,20 @@ ENFORCE_ENV_OVERWRITE=true
 - **Description**: Per-request timeout for the remote embedding providers (Azure, Google, OpenAI, Ollama and the gateway), so a server that accepts a connection but never answers fails the request instead of hanging it
 - **Note**: Ignored by TensorRT (local). The OpenAI and Azure SDK clients retry failed requests twice, so a single call can take up to three times this value; the gateway adapter makes up to four attempts per request. Raise it if your server needs longer to answer, for example while an Ollama model is loading
 - **Example**: `EMBEDDING_REQUEST_TIMEOUT_SECONDS=120`
+
+### `EMBEDDING_TOKENIZER`
+- **Default**: blank
+- **Values**: A tiktoken encoding name (`cl100k_base`), the path of a Hugging Face `tokenizer.json`, or blank
+- **Description**: The tokenizer the server counts a memory with for a **remote** embedder (Azure, Google, OpenAI, Ollama and the gateway), so that a memory the model would cut is refused instead of stored with its end unreadable by meaning. Blank asks tiktoken for the encoding of the OpenAI and Azure OpenAI models by name (`EMBEDDING_MODEL`, then `AZURE_DEPLOYMENT` for Azure): `text-embedding-3-small`, `text-embedding-3-large` and `text-embedding-ada-002` use `cl100k_base`
+- **Note**: Ignored by `TensorRT`, which holds its own tokenizer. With a blank value and a model tiktoken does not know (any model of Ollama, Google or the gateway, an OpenAI-compatible server with a model of its own) the server holds no tokenizer for the embedder and keeps no token limit for it, only the character limits; the start-up line `memory size limit: ...` says so and names this setting. A tokenizer file is downloaded by you from the model's page and its path given here (the server fetches nothing for it); a path that is not a file or a file that cannot be parsed refuses the start with one line. Any encoding other than `cl100k_base` is fetched by tiktoken on first use (`TIKTOKEN_CACHE_DIR` holds it on a host without a network, `TIKTOKEN_LOAD_TIMEOUT_SECONDS` bounds the wait). See [GPU models](gpu-models.md#remote-models-embedding_tokenizer-and-reranking_tokenizer)
+- **Example**: `EMBEDDING_TOKENIZER=/opt/models/nomic-embed-text/tokenizer.json`
+
+### `EMBEDDING_WINDOW`
+- **Default**: blank (8191 with a tiktoken encoding, 512 with a tokenizer file)
+- **Values**: Integers from 8, or blank
+- **Description**: The most tokens the remote embedder reads of one text, special tokens and prefix included. A memory may have this many tokens minus the special tokens the tokenizer adds around a text and minus the tokens of `EMBEDDING_DOCUMENT_PREFIX`
+- **Note**: Only used for a remote embedder whose tokenizer is held (see `EMBEDDING_TOKENIZER`). Set it for a model that reads more than 512 tokens or fewer (the model card, or the context length the server runs it with, says how many). The local TensorRT embedder reads its window from the model's files (see `MODEL_WINDOW_CAP`)
+- **Example**: `EMBEDDING_WINDOW=2048`
 
 ### `DENSE_SEARCH_CANDIDATES`
 - **Default**: `20`
@@ -1118,7 +1154,7 @@ A reply is checked before anything is stored: the number of vectors must equal t
 - **Default**: `Xenova/ms-marco-MiniLM-L-12-v2`
 - **Description**: Re-ranking model identifier
 - **Purpose**: Optimized for search result re-ranking
-- **Note**: For `TensorRT`, a Hugging Face repository id (`owner/name`) holding `onnx/model.onnx` and `tokenizer.json` of a cross-encoder with one logit per pair; the default is fetched at a pinned revision, any other at `main`. The tokenizer can be of any family: the pad token (`[PAD]` or `<pad>`), the special tokens of a pair and the inputs the model takes are read from the model, so `BAAI/bge-reranker-base` (XLM-RoBERTa) works as well as the BERT default; see [GPU models](gpu-models.md#other-models). For HTTP provider, set to the model name your endpoint expects (e.g., `jina-reranker-v2-base-multilingual`)
+- **Note**: For `TensorRT`, a Hugging Face repository id (`owner/name`) holding `onnx/model.onnx` and `tokenizer.json` of a cross-encoder with one logit per pair, or two (not relevant, relevant: the second is the score); any reranker of the [supported models](gpu-models.md#supported-models) is fetched at a pinned revision, any other at `main` with a warning at every start. The score is on the scale of the model, so only the order of the results is meant to be compared. The tokenizer can be of any family: the pad token (`[PAD]` or `<pad>`), the special tokens of a pair and the inputs the model takes are read from the model, so `BAAI/bge-reranker-base` (XLM-RoBERTa) works as well as the BERT default; see [GPU models](gpu-models.md#other-models). For HTTP provider, set to the model name your endpoint expects (e.g., `jina-reranker-v2-base-multilingual`)
 - **Example**: `RERANKING_MODEL=Xenova/ms-marco-MiniLM-L-12-v2`
 
 #### `RERANKING_WORKERS`
@@ -1158,7 +1194,7 @@ service, not this local setting.
 #### `RERANKING_ENGINE_CACHE_DIR`
 - **Default**: `models/tensorrt` in the platform user data directory (e.g., `~/.local/share/aximem/models/tensorrt`)
 - **Description**: Where built TensorRT engines are cached, one directory per fingerprint
-- **Note**: Only used when `RERANKING_PROVIDER=TensorRT`. The fingerprint covers the model SHA-256, TensorRT version, GPU name, compute capability, driver major version, `RERANKING_TF32` and the optimization profile (batch 1 to the largest batch, `RERANKING_MAX_BATCH`, sequence 2 to 512); a change in any of them rebuilds the engine, and directories of other fingerprints are removed and logged. See [GPU models](gpu-models.md#engine-cache)
+- **Note**: Only used when `RERANKING_PROVIDER=TensorRT`. The fingerprint covers the model SHA-256 (and that of its external data file), TensorRT version, GPU name, compute capability, driver major version, `RERANKING_TF32` and the optimization profile (batch 1 to the largest batch, `RERANKING_MAX_BATCH`, sequence 2 to 512); a change in any of them rebuilds the engine, and directories of other fingerprints are removed and logged. See [GPU models](gpu-models.md#engine-cache)
 - **Example**: `RERANKING_ENGINE_CACHE_DIR=/var/lib/aximem/models/tensorrt`
 
 #### `RERANKING_URL`
@@ -1185,6 +1221,20 @@ service, not this local setting.
 - **Description**: How long an HTTP re-ranking request may take (connect, send, and wait for the response) before the search fails
 - **Note**: Only used when `RERANKING_PROVIDER=HTTP`. Raise it for CPU-only rerank servers or services that load their model on first use, since each search scores up to `DENSE_SEARCH_CANDIDATES` documents in one request. Earlier versions allowed only 5 seconds and this was not configurable
 - **Example**: `RERANKING_TIMEOUT=120`
+
+#### `RERANKING_TOKENIZER`
+- **Default**: blank
+- **Values**: A tiktoken encoding name (`cl100k_base`), the path of a Hugging Face `tokenizer.json`, or blank
+- **Description**: The tokenizer the server counts a memory with for the HTTP reranker, so that a memory the service's model would cut is refused instead of stored. Blank: no tokenizer, so no token limit for the reranker (only the character limits, or the embedder's limit)
+- **Note**: Only used when `RERANKING_PROVIDER=HTTP`. A rerank service does not say which tokenizer its model uses: name the tokenizer file of that model (a BERT model adds 3 special tokens around a query and a document, an XLM-RoBERTa one 4). The start-up line `memory size limit: ...` says when the reranker has none. See [GPU models](gpu-models.md#remote-models-embedding_tokenizer-and-reranking_tokenizer)
+- **Example**: `RERANKING_TOKENIZER=/opt/models/jina-reranker/tokenizer.json`
+
+#### `RERANKING_WINDOW`
+- **Default**: blank (512)
+- **Values**: Integers from 8, or blank
+- **Description**: The most tokens the HTTP reranker's model reads of a query and a memory together. A memory may have this many tokens minus `MEMORY_QUERY_RESERVED_TOKENS` minus the special tokens of a pair
+- **Note**: Only used when `RERANKING_PROVIDER=HTTP` and `RERANKING_TOKENIZER` is set
+- **Example**: `RERANKING_WINDOW=8192`
 
 ---
 

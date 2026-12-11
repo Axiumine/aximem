@@ -352,27 +352,38 @@ def _log_release_failures(what: str, failures: list[tuple[str, str]]) -> None:
 
 
 class _Slot:
-    """One execution context with its own stream and device buffers; used by one thread at a time."""
+    """One execution context with its own stream and device buffers; used by one thread at a time.
 
-    def __init__(self, engine: Any, inputs: list[str], output: str, profile: OptimizationProfile) -> None:
+    Every output of the network has a buffer, because TensorRT refuses to run with an output that
+    has no address: the one a call asks for is copied back, and the others (the pooled vector that
+    an embedding model gives beside its token vectors, say) are written into their own buffers and
+    left there.
+    """
+
+    def __init__(
+        self, engine: Any, inputs: list[str], outputs: list[str], profile: OptimizationProfile,
+    ) -> None:
         self.context: Any = engine.create_execution_context()
         if self.context is None:
             raise TensorRTStartupError(
                 "engine-unusable", f"TensorRT cannot create an execution context: {TRT_LOGGER.last_error}",
             )
         self.inputs = inputs
-        self.output = output
+        self.outputs = outputs
+        self.output = outputs[0]  # the one a call returns unless it names another
         self.stream: Any = None
         self.buffers: dict[str, int] = {}
         try:
             self.dtypes = {
-                name: np.dtype(trt.nptype(engine.get_tensor_dtype(name))) for name in (*inputs, output)
+                name: np.dtype(trt.nptype(engine.get_tensor_dtype(name)))
+                for name in (*inputs, *outputs)
             }
             for name in inputs:
                 _set_shape(self.context, name, profile.max_shape)
-            output_shape = tuple(self.context.get_tensor_shape(output))
             capacity = {name: int(np.prod(profile.max_shape)) * self.dtypes[name].itemsize for name in inputs}
-            capacity[output] = int(np.prod(output_shape)) * self.dtypes[output].itemsize
+            for name in outputs:
+                shape = tuple(self.context.get_tensor_shape(name))
+                capacity[name] = int(np.prod(shape)) * self.dtypes[name].itemsize
             self.stream = cuda_check(cudart.cudaStreamCreate())
             for name, size in capacity.items():
                 self.buffers[name] = cuda_check(cudart.cudaMalloc(size))
@@ -382,8 +393,9 @@ class _Slot:
             _log_release_failures("A TensorRT execution slot failed half-way and was released", self.release())
             raise
 
-    def run(self, arrays: Mapping[str, np.ndarray]) -> np.ndarray:
-        """Copy the inputs to the device, execute, and return the output as a host array."""
+    def run(self, arrays: Mapping[str, np.ndarray], output: str | None = None) -> np.ndarray:
+        """Run on ``arrays`` and return ``output`` (the first by default) as a host array."""
+        wanted = output or self.output
         staged = {}
         for name in self.inputs:
             array = np.ascontiguousarray(arrays[name], dtype=self.dtypes[name])
@@ -394,11 +406,12 @@ class _Slot:
             ))
             self._bind(name, self.buffers[name])
             staged[name] = array  # the host memory must stay valid until the stream is synchronised
-        result = np.empty(tuple(self.context.get_tensor_shape(self.output)), dtype=self.dtypes[self.output])
-        self._bind(self.output, self.buffers[self.output])
+        result = np.empty(tuple(self.context.get_tensor_shape(wanted)), dtype=self.dtypes[wanted])
+        for name in self.outputs:
+            self._bind(name, self.buffers[name])
         self._enqueue()
         cuda_check(cudart.cudaMemcpyAsync(
-            result.ctypes.data, self.buffers[self.output], result.nbytes,
+            result.ctypes.data, self.buffers[wanted], result.nbytes,
             cudart.cudaMemcpyKind.cudaMemcpyDeviceToHost, self.stream,
         ))
         cuda_check(cudart.cudaStreamSynchronize(self.stream))
@@ -433,10 +446,14 @@ class _Slot:
 class TensorRTEngine:
     """A deserialized plan with ``contexts`` execution slots. ``infer`` is safe to call from any thread.
 
-    The engine has one output; ``infer`` returns it. A call fails with ``ProfileError`` when an input
-    shape lies outside the optimisation profile the plan was built for, and nothing is padded or
-    split here, so the caller keeps its shapes inside the profile.
+    ``infer`` returns one output: the first of the network, unless ``use_output`` named another. The
+    other outputs are computed and left in device buffers of their own. A call fails with
+    ``ProfileError`` when an input shape lies outside the optimisation profile the plan was built
+    for, and nothing is padded or split here, so the caller keeps its shapes inside the profile.
     """
+
+    # The output ``infer`` returns: None is the first of the network, until ``use_output`` names one
+    _output: str | None = None
 
     def __init__(self, plan: bytes, profile: OptimizationProfile, *, contexts: int = 1) -> None:
         self._runtime: Any = trt.Runtime(TRT_LOGGER)
@@ -455,9 +472,9 @@ class TensorRTEngine:
             names = [self._engine.get_tensor_name(i) for i in range(self._engine.num_io_tensors)]
             mode = self._engine.get_tensor_mode
             self.input_names = [n for n in names if mode(n) == trt.TensorIOMode.INPUT]
-            output = next(n for n in names if mode(n) == trt.TensorIOMode.OUTPUT)
+            self.output_names = [n for n in names if mode(n) == trt.TensorIOMode.OUTPUT]
             for _ in range(contexts):
-                self._slots.put(_Slot(self._engine, self.input_names, output, profile))
+                self._slots.put(_Slot(self._engine, self.input_names, self.output_names, profile))
                 self._size = self._slots.qsize()
         except BaseException:
             # An engine that cannot be built is never handed out, so nobody else could close the slots made before
@@ -465,6 +482,14 @@ class TensorRTEngine:
             # construction is the one that surfaces; a step of the release that fails is only logged.
             self.close()
             raise
+
+    def use_output(self, name: str) -> None:
+        """Make ``infer`` return the output called ``name``, which the engine has to have."""
+        if name not in self.output_names:
+            raise TensorRTError(
+                f"the model has no output {name!r}; its outputs are {', '.join(self.output_names)}",
+            )
+        self._output = name
 
     @property
     def failure(self) -> str:
@@ -476,13 +501,13 @@ class TensorRTEngine:
         return self._closing.is_set()
 
     def infer(self, arrays: Mapping[str, np.ndarray]) -> np.ndarray:
-        """Run the model on ``arrays`` (one per input name) and return its output."""
+        """Run the model on ``arrays`` (one per input name) and return its chosen output."""
         self._ensure_usable()
         if set(arrays) != set(self.input_names):
             raise TensorRTError(f"the model takes the inputs {sorted(self.input_names)}, got {sorted(arrays)}")
         with self._borrowed() as slot:
             try:
-                return slot.run(arrays)
+                return slot.run(arrays, self._output)
             except TensorRTError:
                 # A sticky CUDA error (an illegal address, a hardware fault) fails this call and every later one
                 # at the call itself, so the guard in the callers (``verify``, which runs after a call that

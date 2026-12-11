@@ -6,6 +6,7 @@
 """
 import logging
 import threading
+from collections.abc import Callable
 
 import tiktoken
 
@@ -98,9 +99,11 @@ def get_token_counter() -> TokenCounter:
     return _token_counter
 
 
-def _unavailable(reason: str) -> TokenizerUnavailableError:
+def _unavailable(
+    reason: str, what: str = "the tiktoken encoding of the token counter",
+) -> TokenizerUnavailableError:
     return TokenizerUnavailableError(
-        f"the tiktoken encoding of the token counter cannot be loaded ({reason}): tiktoken fetches its data from the "
+        f"{what} cannot be loaded ({reason}): tiktoken fetches its data from the "
         "network on first use, so give the server a directory that already holds it: fill it once on a host with "
         "network access (TIKTOKEN_CACHE_DIR=/opt/models/tiktoken uv run python -c "
         "'from app.utils.token_counter import TokenCounter; TokenCounter()') and start the server with "
@@ -127,21 +130,57 @@ def preload_token_counter(timeout_seconds: float, model: str = DEFAULT_MODEL) ->
     with _token_counter_lock:
         if _token_counter is not None and _token_counter.encoding is not None:
             return _token_counter
-        encodings: list[tiktoken.Encoding] = []
-        errors: list[BaseException] = []
-
-        def load() -> None:
-            try:
-                encodings.append(_load_encoding(model))
-            except BaseException as exc:  # noqa: BLE001 - whatever the load raised is the reason, reported by the caller
-                errors.append(exc)
-
-        loader = threading.Thread(target=load, name="tiktoken-preload", daemon=True)
-        loader.start()
-        loader.join(timeout_seconds)
-        if loader.is_alive():
-            raise _unavailable(f"no answer within {timeout_seconds:g} seconds, the limit is TIKTOKEN_LOAD_TIMEOUT_SECONDS")
-        if errors:
-            raise _unavailable(type(errors[0]).__name__) from errors[0]
-        _token_counter = TokenCounter(model, encoding=encodings[0])
+        encoding = _load_within(lambda: _load_encoding(model), timeout_seconds, _unavailable)
+        _token_counter = TokenCounter(model, encoding=encoding)
         return _token_counter
+
+
+def load_named_encoding(name: str, timeout_seconds: float) -> tiktoken.Encoding:
+    """The tiktoken encoding called ``name`` (``cl100k_base``), loaded within ``timeout_seconds``.
+
+    A remote embedder or reranker is counted with the encoding the operator named (or the one
+    tiktoken knows for the model), which is not always the one the server preloaded; it is
+    bounded like that one, so that a host that drops packets cannot stall the start.
+
+    Raises:
+        TokenizerUnavailableError: the encoding did not load in time, or failed to load
+    """
+    what = f"the tiktoken encoding {name!r}"
+
+    def refuse(reason: str) -> TokenizerUnavailableError:
+        return _unavailable(reason, what)
+
+    return _load_within(lambda: tiktoken.get_encoding(name), timeout_seconds, refuse)
+
+
+def _load_within[T](
+    load: Callable[[], T],
+    timeout_seconds: float,
+    refuse: Callable[[str], TokenizerUnavailableError],
+) -> T:
+    """What ``load`` returns, within ``timeout_seconds``; ``refuse`` makes the error of a load
+    that fails or does not finish.
+
+    The load runs in a daemon thread because a blocked download cannot be interrupted: on a
+    timeout the thread is left behind and the process ends without waiting for it.
+    """
+    loaded: list[T] = []
+    errors: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            loaded.append(load())
+        except BaseException as exc:  # noqa: BLE001 - whatever it raised is the reason, reported
+            errors.append(exc)
+
+    loader = threading.Thread(target=run, name="tiktoken-preload", daemon=True)
+    loader.start()
+    loader.join(timeout_seconds)
+    if loader.is_alive():
+        raise refuse(
+            f"no answer within {timeout_seconds:g} seconds, "
+            "the limit is TIKTOKEN_LOAD_TIMEOUT_SECONDS",
+        )
+    if errors:
+        raise refuse(type(errors[0]).__name__) from errors[0]
+    return loaded[0]

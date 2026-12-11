@@ -64,16 +64,18 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
         """Refuse a memory that has more tokens than a model reads, so that every word of what is
         stored can be found.
 
-        Each local model counts the text it really reads, with its own tokenizer, against what
-        it leaves (``size_views``): the embedder counts ``build_embedding_text`` against its
-        window less the special tokens of a single text (510 for a BERT model), and the reranker
-        counts ``build_memory_text``, the labelled text it reads beside the query, against its
+        Each model that the server holds the tokenizer of counts the text it really reads, with
+        its own tokenizer, against what it leaves (``size_views``): the embedder counts
+        ``build_embedding_text`` against its own window less the special tokens of a single text
+        and the tokens of its document prefix (510 for a BERT model of 512 tokens with no
+        prefix, 508 for e5, 2042 for nomic read up to 2048), and the reranker counts
+        ``build_memory_text``, the labelled text it reads beside the query, against its own
         window less the reserved query and the special tokens of its own pair (445 for a BERT
-        model, 444 for XLM-RoBERTa, whose SentencePiece tokenizer also counts more tokens for
-        the same text). A model whose tokenizer the server does not hold (a remote provider,
-        reranking off) has no view, so only the character limits of the request models apply
-        to it. The view that goes furthest over its limit is the one reported, with the name of
-        the model that counted.
+        model of 512 tokens, 444 for XLM-RoBERTa, whose SentencePiece tokenizer also counts more
+        tokens for the same text). A model whose tokenizer the server does not hold (a remote
+        provider with none named for it, reranking off) has no view, so only the character
+        limits of the request models apply to it. The view that goes furthest over its limit is
+        the one reported, with the name of the model that counted.
 
         Raises:
             MemoryTooLongError: If a view has more tokens than its limit; nothing is embedded or

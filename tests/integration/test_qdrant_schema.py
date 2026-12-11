@@ -322,19 +322,31 @@ async def recorded_embedder(pool, collection):
     [
         (
             {"EMBEDDING_PROVIDER": "TensorRT", "EMBEDDING_TF32": False},
-            {"provider": "TensorRT", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384, "precision": "fp32"},
+            {
+                "provider": "TensorRT", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384, "precision": "fp32",
+                "pooling": "cls", "query_prefix": "", "document_prefix": "",
+            },
         ),
         (
             {"EMBEDDING_PROVIDER": "TensorRT", "EMBEDDING_TF32": True},
-            {"provider": "TensorRT", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384, "precision": "tf32"},
+            {
+                "provider": "TensorRT", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384, "precision": "tf32",
+                "pooling": "cls", "query_prefix": "", "document_prefix": "",
+            },
         ),
         (
             {"EMBEDDING_PROVIDER": "gateway", "GATEWAY_BACKEND": "infinity", "GATEWAY_MODEL": "bge"},
-            {"provider": "gateway", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384, "gateway": "infinity/bge"},
+            {
+                "provider": "gateway", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384, "gateway": "infinity/bge",
+                "query_prefix": "", "document_prefix": "",
+            },
         ),
         (
             {"EMBEDDING_PROVIDER": "ollama"},
-            {"provider": "Ollama", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384},
+            {
+                "provider": "Ollama", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384,
+                "query_prefix": "", "document_prefix": "",
+            },
         ),
     ],
 )

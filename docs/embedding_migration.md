@@ -2,7 +2,7 @@
 
 When you switch embedding providers or models (e.g., from the default `TensorRT` provider to OpenAI, or from `bge-small-en-v1.5` to `text-embedding-3-small`), existing memory embeddings become incompatible. Different providers produce vectors with different dimensions and semantic spaces, so a search query embedded with the new provider won't match memories embedded with the old one.
 
-The default provider, `TensorRT`, embeds on the NVIDIA GPU of the machine that runs Aximem with `BAAI/bge-small-en-v1.5` (384 dimensions). Aximem refuses to start when `EMBEDDING_DIMENSIONS` is not the width the model produces, and when the settings describe another embedder than the one that made the stored vectors (every memory collection records the provider, model, width, precision and gateway backend it was filled with). The messages point here. Moving to another provider, or to a model of another width, is done with the steps below.
+The default provider, `TensorRT`, embeds on the NVIDIA GPU of the machine that runs Aximem with `BAAI/bge-small-en-v1.5` (384 dimensions). Aximem refuses to start when `EMBEDDING_DIMENSIONS` is not the width the model produces, and when the settings describe another embedder than the one that made the stored vectors (every memory collection records the provider, model, width, precision, gateway backend, pooling and prefixes it was filled with). The messages point here. Moving to another provider, or to a model of another width, is done with the steps below.
 
 Aximem includes a built-in CLI tool to handle this migration safely.
 
@@ -15,8 +15,10 @@ You need to run a re-embedding migration whenever you change any of these settin
 | Setting | Example Change |
 |---------|---------------|
 | `EMBEDDING_PROVIDER` | `TensorRT` -> `OpenAI`, or any provider -> `gateway` |
-| `EMBEDDING_MODEL` | `bge-small-en-v1.5` -> `text-embedding-3-small` |
-| `EMBEDDING_DIMENSIONS` | `384` -> `1536` |
+| `EMBEDDING_MODEL` | `bge-small-en-v1.5` -> `text-embedding-3-small`, or `BAAI/bge-small-en-v1.5` -> `intfloat/e5-small-v2` (same width, another vector space) |
+| `EMBEDDING_DIMENSIONS` | `384` -> `1536`, or `768` -> `256` for a model that can be cut |
+| `EMBEDDING_POOLING` | `cls` -> `mean` (TensorRT only) |
+| `EMBEDDING_QUERY_PREFIX`, `EMBEDDING_DOCUMENT_PREFIX` | none -> `query: ` and `passage: `; any provider |
 | `EMBEDDING_TF32` | `false` -> `true` (TensorRT only; TF32 changes the vectors slightly) |
 | `GATEWAY_BACKEND`, `GATEWAY_MODEL` | another backend or model behind the same gateway |
 
@@ -216,11 +218,78 @@ the source of truth for the links.
 
 ---
 
+## Changing the model, the pooling or a prefix
+
+The local embedder (`EMBEDDING_PROVIDER=TensorRT`) can run any embedder of the [supported
+models](gpu-models.md#supported-models), and two of them of the same width are still two vector spaces: `BAAI/bge-small-en-v1.5`
+and `intfloat/e5-small-v2` both give 384 numbers, and the numbers of one mean nothing to the other. The same holds for one
+model pooled two ways (`cls` or `mean`) and for one model with and without the text written before a stored text or a query
+(the prefix). A check of the width sees none of this, so every memory collection (every generation) records, beside the
+provider, the model, the width, the precision and the gateway backend, the **profile of the embedder** that filled it: the
+pooling (for the provider that pools its vectors, `TensorRT`), the prefix written before a stored text, the prefix written
+before a query, and the revision of the model when its profile names one. The profile is what the settings give, and
+where a setting is blank, what the model's own files and the list of supported models give
+([what the server reads from a model](gpu-models.md#what-the-server-reads-from-a-model)).
+
+The server compares the record with the profile of the settings when it starts, and again before the first write that
+carries a vector. A start with another profile is refused, naming every difference at once (the settings that describe the
+embedder are `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `EMBEDDING_TF32`, `GATEWAY_BACKEND`,
+`GATEWAY_MODEL`, `EMBEDDING_POOLING`, `EMBEDDING_QUERY_PREFIX` and `EMBEDDING_DOCUMENT_PREFIX`):
+
+```
+Qdrant collection aximem_memories_20261020t101500ab12 holds vectors made with provider TensorRT, model
+BAAI/bge-small-en-v1.5, dimensions 384, precision fp32, pooling cls, query_prefix '', document_prefix '', but the settings
+describe provider TensorRT, model intfloat/e5-small-v2, dimensions 384, precision fp32, pooling mean, query_prefix
+'query: ', document_prefix 'passage: ': re-embed needed (model is 'BAAI/bge-small-en-v1.5' in the collection but
+'intfloat/e5-small-v2' in the settings; pooling is 'cls' in the collection but 'mean' in the settings; query_prefix is '' in the
+collection but 'query: ' in the settings; document_prefix is '' in the collection but 'passage: ' in the settings). The
+settings that describe the embedder are ... Run `aximem-admin re-embed` to embed the memories again with the configured
+embedder, or change the settings back
+```
+
+A prefix is shown in quotes, so that an empty one and one that ends in a space can be seen. Both prefixes are in the record,
+although only the document prefix (and the pooling) changes the vectors that are stored: a changed query prefix is refused
+too, because the server cannot tell that the memories were made with the query prefix that it now searches with.
+
+**Collections made before profiles** record neither a pooling nor a prefix. They hold what the code of that time made, CLS
+pooling and no prefix, and the server judges them so: a collection of the default model keeps starting, and is not rewritten,
+as long as the settings still describe that: the same model, with CLS pooling and no prefix. `EMBEDDING_POOLING=mean` or a
+prefix on it is refused until the memories are embedded again, and so is a model that pools by mean or has a prefix of its
+own (e5, nomic, ...), which is another model as well.
+
+**What the record does not see.** It takes the pooling and the prefixes from the settings and the line of the model in the
+supported models, not from the files that the engine read. A supported model is recorded as it runs, but for a model that is
+not on the list the files may say what the record does not: a model whose `1_Pooling/config.json` says mean pooling, with
+`EMBEDDING_POOLING` blank, is pooled by mean and recorded as `cls`, and the same holds for a prefix that only its
+`config_sentence_transformers.json` gives. A change of the model's name is still caught, but a change of what only its files
+say is not compared. For a model that is not on the list, set `EMBEDDING_POOLING` and the two prefixes, so that the record
+says what the embedder does.
+
+**To change the model, the pooling or a prefix**, stop every server, set the new settings and run the migration; the
+new generation records the new profile, and the server starts on it:
+
+```bash
+# settings: the model, and its width; leave the pooling and the prefixes blank for a supported model
+EMBEDDING_MODEL=nomic-ai/nomic-embed-text-v1.5
+EMBEDDING_DIMENSIONS=768            # or 512, 256, 128, 64: nomic can be cut to these widths
+
+aximem-admin re-embed --dry-run         # the run opens Qdrant without insisting on the recorded embedder
+aximem-admin re-embed
+```
+
+`--re-embed` embeds every memory on the document side of the model (with the document prefix). What is not in the record:
+`MODEL_WINDOW_CAP` (it changes only how many tokens of a text longer than the old window are read), `EMBEDDING_MAX_BATCH`
+and the reranker, whose change needs no re-embedding. The prefix settings apply to every embeddings provider and are in the
+record of every provider, so a remote provider with a prefix is judged by the same rule; the pooling is recorded for
+`TensorRT` only.
+
+---
+
 ## A server that keeps running
 
 A server checks which embedder made the vectors of the live collection when it starts, and refuses to start when it
 is not its own. A server that was started before `aximem-admin re-embed` switched the alias to a generation of another
-embedder (another provider, model, width, precision or gateway backend) would otherwise go on writing vectors of the
+embedder (another provider, model, width, precision, gateway backend, pooling or prefix) would otherwise go on writing vectors of the
 old model into the new generation, where nothing compares them with the others. Every write that carries a vector
 (creating a memory, editing one, a targeted rebuild, `import`) therefore looks at the embedder the live generation
 records, the first time it sees a generation, and writes nothing when it is not the one this process embeds with (a
@@ -354,11 +423,11 @@ The first start downloads the model files once into `EMBEDDING_MODEL_DIR` and bu
 
 ### Another embedder of the same width at start-up
 
-A provider, model, precision (`EMBEDDING_TF32`) or gateway backend that produces the same width passes the width check, but its vectors are not comparable with the stored ones, so queries would match nothing useful. The server refuses to start with `Qdrant collection <name> holds vectors made with <the recorded embedder>, but the settings describe <the configured one>`. Set the embedding settings back, or run `aximem-admin re-embed`. A collection created before the record existed is taken to be the configured embedder's and records it, with a warning in the log.
+A provider, model, precision (`EMBEDDING_TF32`), gateway backend, pooling or prefix that produces the same width passes the width check, but its vectors are not comparable with the stored ones, so queries would match nothing useful. The server refuses to start with `Qdrant collection <name> holds vectors made with <the recorded embedder>, but the settings describe <the configured one>: re-embed needed (...)`, and the parenthesis names each difference. Set the embedding settings back, or run `aximem-admin re-embed` (see [Changing the model, the pooling or a prefix](#changing-the-model-the-pooling-or-a-prefix)). A collection created before the record existed is taken to be the configured embedder's, with the profile of the code of that time (CLS pooling, no prefix), and records it, with a warning in the log.
 
 ### Wrong width at start-up
 
-`EMBEDDING_DIMENSIONS` must equal the width the model produces. With the TensorRT provider the check runs at every start (and before `--re-embed` changes anything) and refuses with a `dimensions` cause that names both widths. The remote providers (`Azure`, `Google`, `OpenAI`, `Ollama`, `gateway`) are not asked at start-up, so they are checked on every reply instead: a vector of another width fails the call with `<provider> returned N-dimensional embeddings but EMBEDDING_DIMENSIONS is M`, before anything is stored or searched, and a `re-embed` or a targeted rebuild stops asking the provider text by text. Change `EMBEDDING_DIMENSIONS` to the width of the model, or choose a model of the width you configured; when the width of existing memories changes, `aximem-admin --re-embed` copies them into a collection of the new width with fresh vectors.
+`EMBEDDING_DIMENSIONS` must equal the width the model produces, or one of the narrower widths that a model which can be cut lists ([Matryoshka widths](gpu-models.md#matryoshka-widths)). With the TensorRT provider the check runs at every start (and before `--re-embed` changes anything) and refuses with a `dimensions` cause that names both widths. The remote providers (`Azure`, `Google`, `OpenAI`, `Ollama`, `gateway`) are not asked at start-up, so they are checked on every reply instead: a vector of another width fails the call with `<provider> returned N-dimensional embeddings but EMBEDDING_DIMENSIONS is M`, before anything is stored or searched, and a `re-embed` or a targeted rebuild stops asking the provider text by text. Change `EMBEDDING_DIMENSIONS` to the width of the model, or choose a model of the width you configured; when the width of existing memories changes, `aximem-admin re-embed` copies them into a collection of the new width with fresh vectors.
 
 ### TensorRT (local GPU) to OpenAI (cloud)
 

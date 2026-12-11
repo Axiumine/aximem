@@ -50,7 +50,9 @@ Hooks table in [docs/quality-gates.md](quality-gates.md#hooks).
 types, architecture tests, the package, snapshots, fast tests); `pre-push` runs the full pipeline: the
 same static gates over the whole project, trivy, malware and vex (the malicious-package check asks api.osv.dev) and the wheel (it installs the locked dependencies, so it needs the network),
 the architecture, integration and end-to-end suites with coverage (they start a real Qdrant
-node in Docker), the three-node Qdrant cluster e2e (Docker), **100 % combined coverage**, memory budgets (memray),
+node in Docker), the three-node Qdrant cluster e2e (Docker), **100 % combined coverage**, memory budgets (memray), the
+model matrix (every supported embedder and reranker against its CPU reference, when the push touches the models; to add a
+model see [Adding a model](quality-gates.md#adding-a-model)),
 Qodana and mutation testing of the `app/` modules that the push changes (the slowest gate: one run is stopped after 24
 hours, `MUTATION_TIMEOUT_S` changes the cap, and a run that reaches it fails the push and resumes on the next one; a branch
 that changes most of `app/` can also be scoped with `MUTATION_TARGETS` or left out once with `SKIP=mutation`, noted in

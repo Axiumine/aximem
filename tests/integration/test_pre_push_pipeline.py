@@ -25,7 +25,7 @@ STATIC_GATES = ["ruff", "imports", "bandit", "semgrep", "vulture", "radon-cc", "
 HOSTED_GATES = [*STATIC_GATES, "trivy", "malware", "vex", "mypy", "pylint", "architecture", "package", "wheel"]
 DOCUMENTED_CARD_BYTES = 24 * 1024**3  # docs/gpu-models.md: an RTX PRO 4000 Blackwell
 NEEDS_GPU_OR_DOCKER = {
-    "snapshots", "tests-fast", "tests", "e2e-qdrant", "coverage", "memray", "qodana", "mutation",
+    "snapshots", "tests-fast", "tests", "e2e-qdrant", "coverage", "memray", "model-matrix", "qodana", "mutation",
 }
 
 
@@ -49,6 +49,7 @@ def test_the_pre_push_pipeline_runs_each_gate_after_the_data_it_reads_and_mutati
     assert group_of["tests"] < group_of["coverage"] > group_of["e2e-qdrant"]  # coverage reads both data files
     assert group_of["coverage"] < group_of["mutation"]
     assert group_of["memray"] < group_of["mutation"]
+    assert group_of["model-matrix"] < group_of["mutation"]
     assert group_of["qodana"] < group_of["mutation"]
     assert groups[-1] == ["mutation"]  # the one gate that runs for hours starts only when every other gate passed
 
@@ -70,7 +71,7 @@ def test_the_gates_of_a_group_hold_no_more_engines_than_the_card_the_project_doc
 
 
 def test_every_gate_that_runs_pytest_on_the_models_is_counted_in_gpu_processes():
-    runs_models = {"snapshots", "tests-fast", "tests", "e2e-qdrant", "memray", "mutation"}
+    runs_models = {"snapshots", "tests-fast", "tests", "e2e-qdrant", "memray", "model-matrix", "mutation"}
 
     assert set(registry.GPU_PROCESSES) == runs_models
     assert registry.GPU_PROCESSES["mutation"] == testing.MUTATION_WORKERS

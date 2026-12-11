@@ -35,7 +35,7 @@ async def test_every_node_finds_a_note_by_an_identifier_that_vector_search_misse
     ))
     report = await wait_until_the_nodes_agree(cluster_stack)
     assert report.consistent, report
-    vector = await repo.embedding_adapter.generate_embedding("#2335")
+    vector = await repo.embedding_adapter.embed_query("#2335")
 
     for index in range(len(cluster.urls)):
         node = QdrantStore(cluster_stack.pool.only(index))

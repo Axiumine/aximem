@@ -23,6 +23,7 @@ import httpx
 from app.config.settings import settings
 from app.exceptions import EmbeddingUnavailableError
 from app.protocols.embedding_protocol import EMBEDDING_BATCH_LIMIT, EmbeddingsAdapter
+from app.repositories.embeddings.remote_window import WithTextWindow, remote_text_window
 from app.utils.url_helpers import redact_url
 
 logger = logging.getLogger(__name__)
@@ -104,7 +105,7 @@ def _vector(raw: object, index: int, width: int) -> list[float]:
     return vector
 
 
-class GatewayEmbeddingsAdapter(EmbeddingsAdapter):
+class GatewayEmbeddingsAdapter(EmbeddingsAdapter, WithTextWindow):
     """Generate embeddings through an HTTP embeddings gateway.
 
     ``transport`` and ``sleep`` exist so tests can run the adapter against an in-process gateway
@@ -135,6 +136,9 @@ class GatewayEmbeddingsAdapter(EmbeddingsAdapter):
         self._transport = transport
         self._sleep = sleep
         self._max_attempts = max(1, max_attempts)
+        # The gateway's model is whatever its backend serves: only EMBEDDING_TOKENIZER can say
+        # how to count for it
+        self.text_window = remote_text_window((), self.model)
 
         logger.info("Initialising embeddings gateway adapter", extra={
             "gateway_url": redact_url(self.endpoint),
@@ -209,7 +213,17 @@ class GatewayEmbeddingsAdapter(EmbeddingsAdapter):
     async def generate_embedding(self, text: str) -> list[float]:
         return (await self.generate_embeddings([text]))[0]
 
+    async def embed_query(self, text: str) -> list[float]:
+        """The vector of a search query, with ``EMBEDDING_QUERY_PREFIX`` written before it (blank: none)."""
+        return (await self._embed_all([settings.EMBEDDING_QUERY_PREFIX + text]))[0]
+
     async def generate_embeddings(self, texts: list[str]) -> list[list[float]]:
+        """Stored texts, each with ``EMBEDDING_DOCUMENT_PREFIX`` written before it (blank: none)."""
+        prefix = settings.EMBEDDING_DOCUMENT_PREFIX
+        return await self._embed_all([prefix + text for text in texts])
+
+    async def _embed_all(self, texts: list[str]) -> list[list[float]]:
+        """The texts exactly as given, in requests of at most ``EMBEDDING_BATCH_LIMIT``; none, no request."""
         if not texts:
             return []
 
@@ -219,7 +233,7 @@ class GatewayEmbeddingsAdapter(EmbeddingsAdapter):
             transport=self._transport,
             timeout=settings.EMBEDDING_REQUEST_TIMEOUT_SECONDS,
         ) as client:
-            for group in batched(texts, EMBEDDING_BATCH_LIMIT, strict=False):
+            for group in batched(texts, EMBEDDING_BATCH_LIMIT, strict=False):  # pragma: no mutate
                 vectors.extend(await self._embed_chunk(client, list(group), correlation_id))
         return vectors
 

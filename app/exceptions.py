@@ -90,7 +90,8 @@ class TensorRTStartupError(TensorRTError):
     """A local TensorRT model cannot start, so the server refuses to start.
 
     ``cause`` is one of ``no-gpu``, ``driver``, ``gpu-error``, ``tensorrt-missing``,
-    ``model-unavailable``, ``build-failed``, ``engine-unusable`` or ``dimensions``.
+    ``model-unavailable``, ``model-unsupported`` (the model's files do not say how to use it, or say
+    something the server does not run), ``build-failed``, ``engine-unusable`` or ``dimensions``.
     """
 
     def __init__(self, cause: str, message: str) -> None:
