@@ -165,5 +165,26 @@ def test_the_layer_norm_centres_each_row_and_divides_it_by_its_spread_plus_torch
     assert layer_norm(wide) == pytest.approx(np.array([[-3.0, -1.0, 1.0, 3.0]]) / np.sqrt(5.0 + 1e-5), abs=1e-14)
 
 
+def test_each_row_is_divided_by_its_own_spread_and_not_by_the_spread_of_all_the_rows():
+    rows = np.array([[0.0, 2.0], [0.0, 20.0], [-3.0, 3.0]])  # variances 1, 100 and 9: only a per-row norm tells them apart
+
+    assert layer_norm(rows) == pytest.approx(
+        np.array([[-1.0 / np.sqrt(1.0 + 1e-5), 1.0 / np.sqrt(1.0 + 1e-5)],
+                  [-10.0 / np.sqrt(100.0 + 1e-5), 10.0 / np.sqrt(100.0 + 1e-5)],
+                  [-3.0 / np.sqrt(9.0 + 1e-5), 3.0 / np.sqrt(9.0 + 1e-5)]]),
+        abs=1e-14,
+    )
+
+
+def test_the_layer_norm_gives_one_row_per_row_and_keeps_the_shape_whatever_the_spreads():
+    rows = np.array([[1.0, 2.0, 4.0], [10.0, 10.0, 40.0]])
+
+    normed = layer_norm(rows)
+
+    assert normed.shape == (2, 3)
+    assert normed.mean(axis=1) == pytest.approx([0.0, 0.0], abs=1e-12)
+    assert normed.var(axis=1) == pytest.approx([1.0, 1.0], rel=1e-4)  # each row is a unit spread, which one norm of all of them is not
+
+
 def test_a_row_of_equal_values_has_a_layer_norm_of_zeros_and_not_a_division_by_zero():
     assert layer_norm(np.array([[2.5, 2.5, 2.5]])) == pytest.approx(np.zeros((1, 3)), abs=0)
