@@ -234,24 +234,29 @@ def profile_notes(table: Any, surveyed: Any) -> list[str]:
 
 
 def read_survey(
-    survey: Path | None, repository: str, kind: str, profile: Any,
+    survey: Path | None, repository: str, kind: str, profile: Any, like: str | None = None,
 ) -> tuple[Any, str | None, str | None]:
     """The profile, the revision and the licence that the survey gives the model, each None
     (the profile as it was) when there is no survey. The notes of where the table differs go to
-    standard error."""
+    standard error.
+
+    ``like`` names a model of the survey whose profile and licence are this model's (a mirror
+    that holds the same ONNX file under another id): its revision is not, so none is returned.
+    """
     if survey is None:
         return profile, None, None
     from app.repositories.embeddings.supported_models import profile_for
 
-    record = survey_record(survey, repository)
+    record = survey_record(survey, like or repository)
     surveyed = surveyed_profile(profile, record, kind)
     for note in profile_notes(profile_for(repository, record["sha"]), surveyed):
         sys.stderr.write(f"note: {note}\n")
-    return surveyed, record["sha"], record["licence"].split()[0]
+    return surveyed, None if like else record["sha"], record["licence"].split()[0]
 
 
 def build_fixture(
     repository: str, kind: str, licence: str | None, survey: Path | None = None,
+    like: str | None = None,
 ) -> dict[str, Any]:
     """The fixture of ``repository`` (an embedder or a reranker): the answers of the CPU
     reference and the facts around them, without the GPU memory."""
@@ -265,7 +270,7 @@ def build_fixture(
     directory = settings.EMBEDDING_MODEL_DIR if embedder else settings.RERANKING_MODEL_DIR
     revision = PINNED_REVISIONS.get(repository, "main")
     table = profile_for(repository, revision)
-    profile, sha, declared = read_survey(survey, repository, kind, table)
+    profile, sha, declared = read_survey(survey, repository, kind, table, like)
     files: Any = fetch_model(repository, directory, setting)
     data_sha = getattr(files, "onnx_data_sha256", None)  # set when the weights are a second file
     entries = (embedder_entries if embedder else reranker_entries)(files, profile)
@@ -328,6 +333,9 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
         "--survey", type=Path, help="the survey of the models (model-survey.json): its profile",
     )
     parser.add_argument(
+        "--like", help="take the profile of this survey model (the same ONNX file, another id)",
+    )
+    parser.add_argument(
         "--no-gpu-memory",
         action="store_true",
         help="do not build the engine: keep the memory of the fixture that is there",
@@ -356,7 +364,9 @@ def main(argv: list[str] | None = None) -> int:
     path = args.out / f"{slug_of(args.repository)}.json"
     if args.memory_only:
         return write_memory(path, args.kind, args.repository)
-    fixture = build_fixture(args.repository, args.kind, args.licence, args.survey)
+    fixture = build_fixture(
+        args.repository, args.kind, args.licence, args.survey, args.like,
+    )
     if args.no_gpu_memory:
         memory = kept_gpu_memory(path)
     else:
