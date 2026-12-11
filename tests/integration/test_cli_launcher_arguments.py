@@ -16,7 +16,7 @@ import pytest
 
 import main
 from app.config.settings import settings
-from app.routes.cli.parser import build_parser
+from app.routes.cli.parser import build_admin_parser
 from app.services.re_embedding_service import ReEmbeddingService
 
 # Legitimate IPv6 link-local host with a zone id: contains a literal '%'.
@@ -39,7 +39,7 @@ def recorded_runners(monkeypatch):
 
 
 def _invoke(monkeypatch, argv):
-    monkeypatch.setattr(sys, "argv", ["aximem", *argv])
+    monkeypatch.setattr(sys, "argv", ["aximem-admin", *argv])
     return main.cli()
 
 
@@ -142,7 +142,7 @@ def test_legacy_bare_and_transport_flags_still_start_the_server(monkeypatch, rec
 
 
 def test_serve_subcommand_help_renders_host_with_percent(percent_host):
-    parser = build_parser()  # Python 3.14 validates help strings right here
+    parser = build_admin_parser()  # Python 3.14 validates help strings right here
     serve = parser._subparsers._group_actions[0].choices["serve"]
 
     assert percent_host in serve.format_help()

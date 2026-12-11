@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only AND MIT
 
-"""Throwaway Aximem server: a real `aximem serve` subprocess the agent can reach.
+"""Throwaway Aximem server: a real `aximem-admin serve` subprocess the agent can reach.
 
 The Qdrant node the harness itself is configured for, in collections under a prefix made for the run
 and deleted at teardown, no auth, the TensorRT embedder with the default (warm) model and engine
@@ -87,19 +87,19 @@ def _plain_client_factory(url: str, token: str | None):  # noqa: ARG001 - factor
 
 
 def _server_executable() -> str:
-    """The `aximem` console script of the environment running the harness.
+    """The `aximem-admin` console script of the environment running the harness.
 
     PATH is only the fallback (a system python with a globally installed aximem):
-    a different venv's `aximem` earlier on PATH must not silently stand in for the
+    a different venv's `aximem-admin` earlier on PATH must not silently stand in for the
     interpreter under test, and the harness must also work from an un-activated venv.
     """
-    own = Path(sys.executable).with_name("aximem" + (".exe" if os.name == "nt" else ""))
+    own = Path(sys.executable).with_name("aximem-admin" + (".exe" if os.name == "nt" else ""))
     if own.is_file():
         return str(own)
-    on_path = shutil.which("aximem")
+    on_path = shutil.which("aximem-admin")
     if on_path is None:
         raise HarnessInfraError(
-            f"aximem console script is neither next to {sys.executable} nor on PATH "
+            f"aximem-admin console script is neither next to {sys.executable} nor on PATH "
             "- run the harness via `uv run`",
         )
     return on_path

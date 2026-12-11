@@ -2,30 +2,49 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only AND MIT
 
-"""Argparse tree and dispatch for the Aximem CLI subcommands.
+"""Argparse trees of the two Aximem command lines, and what they share.
 
-main.cli() routes argv here only when argv[0] is a KNOWN subcommand; anything else
-falls back to the legacy launcher so every documented pre-CLI invocation keeps working
-(see docs/dev/cli_plan.md section 4.2).
+``aximem`` (the client) holds ``tools``, ``call``, ``memory`` and ``auth`` and reaches the
+data through a server only. ``aximem-admin`` (the operator) holds ``serve``, ``re-embed``,
+``backup``, ``restore``, ``export``, ``import``, ``qdrant-check`` and the same three tool
+commands, run in process against Qdrant. Both trees are built from the same pieces here.
+This module names no executor and no operator command: the entry points bring the executor
+they need (``app.routes.cli.client`` the remote one, ``app.routes.cli.admin`` the local one),
+which is what lets the import-linter contract of the client prove that it has no path to
+Qdrant.
+
+``main.cli()`` routes argv to the admin tree only when argv[0] is in ``ADMIN_KNOWN``;
+anything else falls back to the legacy launcher so every documented pre-CLI invocation keeps
+working there (see docs/dev/cli_plan.md section 4.2).
 """
 import argparse
-import asyncio
 import functools
 import json
-from collections.abc import Callable, Coroutine
+from collections.abc import Awaitable, Callable
 from typing import Any
 from uuid import UUID
 
 from app.protocols.executor import ToolExecutor
 from app.version import get_version
 
-# Tokens that route to the subcommand tree. Bare invocations and legacy flags
-# (--transport, --re-embed, --version) never appear here, so they fall through
-# to the legacy launcher permanently.
-KNOWN = {"serve", "re-embed", "tools", "call", "auth", "memory", "backup", "restore", "export", "import", "qdrant-check"}
+# The commands that need the Qdrant key. The client refuses them and says where they went.
+OPERATOR_VERBS = frozenset(
+    {"serve", "re-embed", "backup", "restore", "export", "import", "qdrant-check"},
+)
+# What the legacy launcher took before the subcommands existed; it lives in the operator line.
+LEGACY_FLAGS = {
+    "--transport": "serve", "--host": "serve", "--port": "serve",
+    "--re-embed": "re-embed", "--batch-size": "re-embed", "--dry-run": "re-embed",
+}
+# Tokens that route to the subcommand tree of the operator line. Bare invocations and legacy
+# flags (--transport, --re-embed, --version) never appear here, so they fall through to the
+# legacy launcher permanently. The client has no such gate: its tree is the whole of
+# ``aximem`` (``tools``, ``call``, ``memory``, ``auth``) and a bare invocation is the help.
+ADMIN_KNOWN = OPERATOR_VERBS | {"tools", "call", "memory"}
 
 
-# The parent parser of the tool commands carries their shared flags and adds no -h of its own: each child adds one.
+# The parent parser of the tool commands carries their shared flags and adds no -h of its own:
+# each child adds one.
 _flags_parent_parser = functools.partial(argparse.ArgumentParser, add_help=False)
 
 
@@ -59,92 +78,26 @@ def positive_int(value: str) -> int:
     return parsed
 
 
-def build_parser() -> argparse.ArgumentParser:
-    from app.config.settings import settings
-
-    parser = argparse.ArgumentParser(
-        prog="aximem",
-        description="Aximem - MCP server and memory CLI",
-    )
-    parser.add_argument(
-        "--version",
-        action="version",
-        version=f"%(prog)s {get_version()}",
-    )
-    subparsers = parser.add_subparsers(dest="command", required=True)
-
-    serve = subparsers.add_parser("serve", help="Run the Aximem MCP server")
-    serve.add_argument(
-        "--transport",
-        choices=["stdio", "http"],
-        default="stdio",
-        help="Transport method (default: stdio for MCP clients)",
-    )
-    serve.add_argument(
-        "--host",
-        default=settings.SERVER_HOST,
-        # %(default)s, not an f-string: argparse %-expands help, and a host such as
-        # "fe80::1%eth0" would otherwise be parsed as a format directive.
-        help="HTTP host (default: %(default)s)",
-    )
-    serve.add_argument(
-        "--port",
-        type=int,
-        default=settings.SERVER_PORT,
-        help=f"HTTP port (default: {settings.SERVER_PORT})",
-    )
-
-    reembed = subparsers.add_parser(
-        "re-embed",
-        help="Re-embed all memories with the currently configured provider",
-    )
-    reembed.add_argument(
-        "--batch-size",
-        type=positive_int,
-        default=20,
-        help="Batch size for re-embedding (default: 20)",
-    )
-    reembed.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Show what would happen without making changes",
-    )
-
-    backup = subparsers.add_parser(
-        "backup",
-        help="Snapshot the Qdrant collections of every node into the backup directory",
-    )
-    backup.add_argument(
-        "--force",
-        action="store_true",
-        help="Back up even if the nodes of a replicated deployment disagree",
-    )
-    restore = subparsers.add_parser("restore", help="Restore a snapshot set made by 'backup' (stop the server first)")
-    restore.add_argument("path", help="Directory of the backup set")
-    restore.add_argument("--yes", action="store_true", help="Confirm that the data in Qdrant is replaced")
-    export = subparsers.add_parser("export", help="Write every memory and link to a portable JSON lines file")
-    export.add_argument("path", help="File to write")
-    import_ = subparsers.add_parser("import", help="Read an export back, embedding each memory with the configured provider")
-    import_.add_argument("path", help="File to read")
-    subparsers.add_parser("qdrant-check", help="Compare the Qdrant nodes of a cluster by reading each one on its own")
-
-    # Flags shared by every tool command
-    output_flags = _flags_parent_parser()
-    output_flags.add_argument(
+def _output_flags(*, remote: bool) -> argparse.ArgumentParser:
+    """Flags shared by every tool command; only the client chooses a server."""
+    flags = _flags_parent_parser()
+    flags.add_argument(
         "--json",
         action="store_true",
         help='Emit machine-readable JSON (errors become {"error": ...} on stderr)',
     )
-    output_flags.add_argument(
-        "--server",
-        metavar="URL",
-        help="Execute against a remote Aximem deployment (beats AXIMEM_SERVER)",
-    )
-    output_flags.add_argument(
-        "--local",
-        action="store_true",
-        help="Force local mode even when AXIMEM_SERVER is configured",
-    )
+    if remote:
+        flags.add_argument(
+            "--server",
+            metavar="URL",
+            help="Execute against a remote Aximem deployment (beats AXIMEM_SERVER)",
+        )
+    return flags
+
+
+def _add_tool_commands(subparsers: Any, *, remote: bool) -> None:
+    """The ``tools``, ``call`` and ``memory`` commands, which both command lines carry."""
+    output_flags = _output_flags(remote=remote)
 
     tools = subparsers.add_parser("tools", help="Inspect the available Aximem tools")
     tools_sub = tools.add_subparsers(dest="tools_command", required=True)
@@ -233,6 +186,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     memory_recent.add_argument("-p", "--project", help="Project scope (a free-form label) to list")
 
+
+def build_client_parser() -> argparse.ArgumentParser:
+    """The tree of ``aximem``: the tool commands and ``auth``, through a server only."""
+    parser = argparse.ArgumentParser(
+        prog="aximem",
+        description="Aximem client - memory commands that go through an Aximem server",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {get_version()}",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    _add_tool_commands(subparsers, remote=True)
+
     auth = subparsers.add_parser("auth", help="Connect to a remote deployment")
     auth_sub = auth.add_subparsers(dest="auth_command", required=True)
     auth_login = auth_sub.add_parser(
@@ -245,43 +213,97 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-async def _build_executor(args: argparse.Namespace) -> ToolExecutor:
-    """Construct the ToolExecutor: --local > --server > AXIMEM_SERVER > local default.
-
-    AXIMEM_SERVER merges shell env and the user config file with the right
-    precedence via pydantic-settings; the settings file of the working directory
-    cannot set it (a cloned repository must not choose where the token goes).
-    AXIMEM_TOKEN (the bearer token sent to a remote server) is shell env only,
-    deliberately kept out of config files.
-    """
+def build_admin_parser() -> argparse.ArgumentParser:
+    """The tree of ``aximem-admin``: the operator commands, and the tool commands run in process."""
     from app.config.settings import settings
-    from app.routes.cli.render import emit_ignored_server_notice
 
-    if not getattr(args, "local", None):
-        server_url = getattr(args, "server", None) or settings.AXIMEM_SERVER
-        if server_url:
-            from app.routes.cli.remote_executor import (
-                RemoteExecutor,
-                bearer_token_from_env,
-            )
+    parser = argparse.ArgumentParser(
+        prog="aximem-admin",
+        description="Aximem operator command line - runs against Qdrant directly",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {get_version()}",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
 
-            return RemoteExecutor(server_url, token=bearer_token_from_env())
+    serve = subparsers.add_parser("serve", help="Run the Aximem MCP server")
+    serve.add_argument(
+        "--transport",
+        choices=["stdio", "http"],
+        default="stdio",
+        help="Transport method (default: stdio for MCP clients)",
+    )
+    serve.add_argument(
+        "--host",
+        default=settings.SERVER_HOST,
+        # %(default)s, not an f-string: argparse %-expands help, and a host such as
+        # "fe80::1%eth0" would otherwise be parsed as a format directive.
+        help="HTTP host (default: %(default)s)",
+    )
+    serve.add_argument(
+        "--port",
+        type=int,
+        default=settings.SERVER_PORT,
+        help=f"HTTP port (default: {settings.SERVER_PORT})",
+    )
 
-        emit_ignored_server_notice()
+    reembed = subparsers.add_parser(
+        "re-embed",
+        help="Re-embed all memories with the currently configured provider",
+    )
+    reembed.add_argument(
+        "--batch-size",
+        type=positive_int,
+        default=20,
+        help="Batch size for re-embedding (default: 20)",
+    )
+    reembed.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show what would happen without making changes",
+    )
 
-    from app.routes.cli.local_executor import LocalExecutor
+    backup = subparsers.add_parser(
+        "backup",
+        help="Snapshot the Qdrant collections of every node into the backup directory",
+    )
+    backup.add_argument(
+        "--force",
+        action="store_true",
+        help="Back up even if the nodes of a replicated deployment disagree",
+    )
+    restore = subparsers.add_parser("restore", help="Restore a snapshot set made by 'backup' (stop the server first)")
+    restore.add_argument("path", help="Directory of the backup set")
+    restore.add_argument("--yes", action="store_true", help="Confirm that the data in Qdrant is replaced")
+    export = subparsers.add_parser("export", help="Write every memory and link to a portable JSON lines file")
+    export.add_argument("path", help="File to write")
+    import_ = subparsers.add_parser("import", help="Read an export back, embedding each memory with the configured provider")
+    import_.add_argument("path", help="File to read")
+    subparsers.add_parser("qdrant-check", help="Compare the Qdrant nodes of a cluster by reading each one on its own")
 
-    return await LocalExecutor.create()
+    _add_tool_commands(subparsers, remote=False)
+
+    return parser
 
 
-async def _run_tool_command(args: argparse.Namespace) -> int:
-    """Execute a tools/call command and map failures onto exit code 1."""
+async def run_tool_command(
+    args: argparse.Namespace,
+    open_executor: Callable[[argparse.Namespace], Awaitable[ToolExecutor]],
+) -> int:
+    """Execute a tools/call/memory command on the executor ``open_executor`` makes.
+
+    Failures map onto exit code 1. The client passes the remote executor and the operator
+    command line the in-process one: this function does not know which, so the client never
+    imports the second.
+    """
     from app.routes.cli.render import emit_error, ensure_safe_stdout, render_result
 
     ensure_safe_stdout()
     as_json = getattr(args, "json", False)
     try:
-        executor = await _build_executor(args)
+        executor = await open_executor(args)
     except Exception as exc:  # noqa: BLE001 - CLI boundary: any failure is exit code 1
         emit_error(str(exc), as_json)
         return 1
@@ -308,35 +330,14 @@ async def _run_tool_command(args: argparse.Namespace) -> int:
     return 0
 
 
-def dispatch(
-    argv: list[str],
-    *,
-    serve_runner: Callable[..., int | None],
-    reembed_runner: Callable[[argparse.Namespace], Coroutine[Any, Any, None]],
-) -> int | None:
-    """Parse a KNOWN-subcommand argv and route it to the injected runners."""
-    parser = build_parser()
-    args = parser.parse_args(argv)
+async def run_auth_command(args: argparse.Namespace) -> int:
+    """Route auth subcommands.
 
-    if args.command == "serve":
-        return serve_runner(transport=args.transport, host=args.host, port=args.port)
-    if args.command == "re-embed":
-        return asyncio.run(reembed_runner(args))
-    if args.command in {"tools", "call", "memory"}:
-        return asyncio.run(_run_tool_command(args))
-    if args.command in {"backup", "restore", "export", "import", "qdrant-check"}:
-        from app.routes.cli.operator_commands import run_operator_command
-
-        return asyncio.run(run_operator_command(args))
-    # The subparsers are required and KNOWN lists every one of them: "auth" is what is left
-    return asyncio.run(_run_auth_command(args))
-
-
-async def _run_auth_command(args: argparse.Namespace) -> int:
-    """Route auth subcommands; a rejected server URL (ValueError from
-    normalize_server_url) or a settings file that cannot be read or written (OSError: permission, a full
-    disk, a directory in its place) becomes a clean error and exit 1, matching how
-    _run_tool_command maps failures - not a raw traceback."""
+    A rejected server URL (ValueError from normalize_server_url), no server to report on
+    (NoServerError, a ValueError) or a settings file that cannot be read or written (OSError:
+    permission, a full disk, a directory in its place) becomes a clean error and exit 1,
+    matching how run_tool_command maps failures - not a raw traceback.
+    """
     from app.routes.cli import auth_commands
     from app.routes.cli.render import emit_error
 

@@ -55,7 +55,7 @@ IMAGE = "aximem-test-harness:latest"
 CONTAINER_HOME = "/home/node"
 SKILLS_MOUNT = "/skills"
 HARNESS_MOUNT = "/harness"
-DECOY_QDRANT_URL = "http://127.0.0.1:9"  # nothing listens there inside the container: a --local detour reaches no data
+DECOY_QDRANT_URL = "http://127.0.0.1:9"  # nothing listens there inside the container: an in-process detour (aximem-admin) reaches no data
 
 # GET <argv[1]> from inside the container; stdlib only, so the probe needs nothing
 # beyond the image's python. Any failure prints the reason and exits non-zero.

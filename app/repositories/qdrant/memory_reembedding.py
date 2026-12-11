@@ -194,7 +194,7 @@ class QdrantMemoryReembeddingMixin(QdrantMemoryBase):
         if held < expected:
             raise OperatorCommandError(
                 f"Rebuilding the links stopped: {copy} holds {held} links but {original} holds {expected}. "
-                f"Nothing was removed; check Qdrant and run `aximem re-embed` again",
+                f"Nothing was removed; check Qdrant and run `aximem-admin re-embed` again",
             )
 
     async def validate_generation(self, generation: str) -> ValidationResult:

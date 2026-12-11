@@ -224,6 +224,31 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Changed
 
+- **Breaking: two command lines, `aximem` for clients and `aximem-admin` for operators** (owner decision 2026-12-11). A person who
+  hands the CLI to an agent could not allow `aximem memory search` without allowing `aximem restore --yes`, and the client could
+  go straight to Qdrant. Both console scripts come from the same wheel. `aximem` keeps `tools`, `call`, `memory`, `auth` and
+  `--version` and reaches the data through a server only: `--local` is gone (an unknown flag), and with neither `--server` nor
+  `AXIMEM_SERVER` it ends with exit code 1 and the line "no server set: run `aximem auth login --server URL`" instead of
+  falling back to Qdrant; a bare `aximem` prints the help. Every command that needs the Qdrant key moved to `aximem-admin`;
+  `aximem` refuses the old spelling with exit code 2 and "moved to `aximem-admin <verb>`", with no alias that still runs it.
+  `aximem-admin tools|call|memory` always run in process (no `--server`, no `--local`), and `uv run main.py` is the admin path.
+  The split is proved, not assumed: an import-linter contract (`cli-client`) forbids the client module from reaching
+  `app.bootstrap`, the in-process executor, the operator commands, `app.repositories` and `qdrant_client`, and a test lists the
+  modules that a client process really loads. The package gate refuses a wheel whose `entry_points.txt` is not both scripts, and the
+  wheel gate runs `--help` of each. What moved:
+
+  | Before | Now |
+  |---|---|
+  | `aximem serve`, bare `aximem`, `aximem --transport ...` | `aximem-admin serve`, bare `aximem-admin`, `aximem-admin --transport ...` |
+  | `aximem re-embed`, `aximem --re-embed` | `aximem-admin re-embed` |
+  | `aximem backup`, `restore`, `export`, `import`, `qdrant-check` | `aximem-admin backup`, `restore`, `export`, `import`, `qdrant-check` |
+  | `aximem tools`, `call`, `memory` with `--local` or with no server set | `aximem-admin tools`, `call`, `memory` (in process) |
+  | `aximem tools`, `call`, `memory` with `--server` or `AXIMEM_SERVER` | unchanged |
+
+  The Nix app and wrapper run `aximem-admin`; the messages that told an operator to run `aximem re-embed` say
+  `aximem-admin re-embed`; the release smoke script and the test harness start the server with `aximem-admin`.
+  `app/routes/cli/client.py`, `admin.py` and `parser.py` (the two trees and the runners that name no executor).
+
 - **The `mutation` gate mutates the functions that a push changes, not whole modules** (owner decision). A change of 25
   modules and 7,800 lines is about 8,000 mutants, 15 to 18 hours of the GPU, more than the 4 hours that the runner job may take. The
   gate now selects every function or method (and nothing else, since that is all mutmut mutates) that has a line the push adds or

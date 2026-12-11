@@ -8,8 +8,10 @@ libraries have licenses of their own (docs/gpu-models.md, "Licenses of the model
 them at run time, and none of them may end up in a built package. The gate builds both artefacts from the files a
 build picks up and holds them to an allow-list: Python source under the packages of ``pyproject.toml``, the dist-info
 of the wheel, the license files, and nothing else; no file above a size cap; no binary content under a ``.py`` name.
-A wheel must be pure Python, its metadata must name the license expression of ``pyproject.toml``, and both
-license files must travel with each artefact.
+A wheel must be pure Python, its metadata must name the license expression of
+``pyproject.toml``, both license files must travel with each artefact, and its
+``entry_points.txt`` must hold the console scripts of ``pyproject.toml`` and no other
+(``aximem``, the client, and ``aximem-admin``, the operator command line).
 
 ``gate_package`` runs from the hooks and from hosted CI. ``check_dist`` also checks a ``dist/`` that was built
 elsewhere: ``publish.yml`` runs it on the files it is about to upload.
@@ -60,6 +62,7 @@ class Layout:
 
     license_expression: str
     license_files: tuple[str, ...]
+    console_scripts: dict[str, str]  # the commands the wheel installs, name -> "module:function"
     source_roots: frozenset[str]  # the top-level names of the wheel's packages
     sdist_roots: frozenset[str]  # the top-level names of everything an sdist may hold
 
@@ -83,6 +86,7 @@ def load_layout(root: Path = ROOT) -> Layout:
     return Layout(
         license_expression=project["license"],
         license_files=tuple(project["license-files"]),
+        console_scripts=dict(project["scripts"]),
         source_roots=frozenset(_top(name) for name in targets["wheel"]["packages"]),
         sdist_roots=frozenset(_top(name) for name in targets["sdist"]["include"]) | SDIST_GENERATED,
     )
@@ -150,6 +154,21 @@ def _license_problems(metadata: str, layout: Layout) -> list[str]:
     return problems
 
 
+def _entry_point_problems(entry_points: str, layout: Layout) -> list[str]:
+    """The console scripts that an ``entry_points.txt`` names, against ``pyproject.toml``."""
+    found: dict[str, str] = {}
+    section = ""
+    for line in map(str.strip, entry_points.splitlines()):
+        if line.startswith("["):
+            section = line.strip("[]")
+        elif section == "console_scripts" and "=" in line:
+            name, _, target = line.partition("=")
+            found[name.strip()] = target.strip()
+    if found == layout.console_scripts:
+        return []
+    return [f"entry_points.txt: console scripts are {found}, not {layout.console_scripts}"]
+
+
 def _wheel_problems(archive: zipfile.ZipFile, layout: Layout) -> list[str]:
     names = set(archive.namelist())
     dist_info = next((name.split("/")[0] for name in names if name.endswith(".dist-info/METADATA")), None)
@@ -157,6 +176,12 @@ def _wheel_problems(archive: zipfile.ZipFile, layout: Layout) -> list[str]:
         return ["no .dist-info/METADATA"]
     wheel = Parser().parsestr(archive.read(f"{dist_info}/WHEEL").decode("utf-8"))
     problems = _license_problems(archive.read(f"{dist_info}/METADATA").decode("utf-8"), layout)
+    entry_points = f"{dist_info}/entry_points.txt"
+    problems += (
+        _entry_point_problems(archive.read(entry_points).decode("utf-8"), layout)
+        if entry_points in names
+        else [f"{entry_points}: missing"]
+    )
     problems += [
         f"{dist_info}/licenses/{name}: missing"
         for name in layout.license_files

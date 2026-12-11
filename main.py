@@ -619,21 +619,18 @@ def _serve(transport: str, host: str, port: int) -> int | None:
 
 
 def _legacy_launcher(argv: list[str]) -> int | None:
-    """Pre-subcommand argument surface, kept working indefinitely."""
+    """Pre-subcommand argument surface, kept working indefinitely (in ``aximem-admin``)."""
     from app.routes.cli.parser import positive_int
 
-    # cli()'s KNOWN-gate sends a bare `--help` here, so this epilog is the only place
-    # a top-level `aximem --help` can surface the subcommands. Canonical per-verb
+    # cli()'s ADMIN_KNOWN-gate sends a bare `--help` here, so this epilog is the only place
+    # a top-level `aximem-admin --help` can surface the subcommands. Canonical per-verb
     # help lives in app/routes/cli/parser.py; this is just a discoverability pointer.
     parser = argparse.ArgumentParser(
-        description="Aximem - MCP Server for AI Agent Memory",
+        prog="aximem-admin",
+        description="Aximem operator command line - runs against Qdrant directly "
+                    "(bare, or with --transport, it starts the MCP server)",
         epilog=(
-            "Subcommands (run 'aximem <command> --help' for details):\n"
-            "  memory    Curated memory commands (search, save, get, recent)\n"
-            "  tools     Inspect the available Aximem tools (list, info)\n"
-            "  call      Execute any Aximem tool by name\n"
-            "  auth      Connect to a remote deployment "
-            "(login, status)\n"
+            "Subcommands (run 'aximem-admin <command> --help' for details):\n"
             "  serve     Run the Aximem MCP server\n"
             "  re-embed  Re-embed all memories with the configured provider\n"
             "  backup    Snapshot the Qdrant collections of every node\n"
@@ -641,6 +638,9 @@ def _legacy_launcher(argv: list[str]) -> int | None:
             "  export    Write every memory and link to a portable JSON lines file\n"
             "  import    Read such a file back, embedding each memory again\n"
             "  qdrant-check  Compare the Qdrant nodes of a cluster by reading each one\n"
+            "  memory    Curated memory commands, run in process (search, save, get, recent)\n"
+            "  tools     Inspect the available Aximem tools, run in process (list, info)\n"
+            "  call      Execute any Aximem tool by name, in process\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -696,7 +696,7 @@ def _legacy_launcher(argv: list[str]) -> int | None:
         return None
 
     # Re-embed-only flags: without --re-embed they would be silently ignored and the
-    # real server started instead, unlike `aximem serve`, which rejects them.
+    # real server started instead, unlike `aximem-admin serve`, which rejects them.
     stray = [
         flag
         for flag, given in (
@@ -712,11 +712,12 @@ def _legacy_launcher(argv: list[str]) -> int | None:
 
 
 def cli() -> int | None:
-    """Command-line entry point: subcommand dispatch with a permanent legacy fallback."""
+    """Entry point of ``aximem-admin``: subcommand dispatch with a permanent legacy fallback."""
     argv = sys.argv[1:]
 
-    from app.routes.cli.parser import KNOWN, dispatch
-    if argv and argv[0] in KNOWN:
+    from app.routes.cli.admin import dispatch
+    from app.routes.cli.parser import ADMIN_KNOWN
+    if argv and argv[0] in ADMIN_KNOWN:
         return dispatch(argv, serve_runner=_serve, reembed_runner=_run_reembed)
 
     return _legacy_launcher(argv)

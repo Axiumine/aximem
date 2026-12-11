@@ -77,31 +77,6 @@
       "type": null
     }
   ],
-  "aximem backup": [
-    {
-      "choices": null,
-      "default": null,
-      "flags": [
-        "-h",
-        "--help"
-      ],
-      "help": "show this help message and exit",
-      "nargs": 0,
-      "required": false,
-      "type": null
-    },
-    {
-      "choices": null,
-      "default": false,
-      "flags": [
-        "--force"
-      ],
-      "help": "Back up even if the nodes of a replicated deployment disagree",
-      "nargs": 0,
-      "required": false,
-      "type": null
-    }
-  ],
   "aximem call": [
     {
       "choices": null,
@@ -139,17 +114,6 @@
     },
     {
       "choices": null,
-      "default": false,
-      "flags": [
-        "--local"
-      ],
-      "help": "Force local mode even when AXIMEM_SERVER is configured",
-      "nargs": 0,
-      "required": false,
-      "type": null
-    },
-    {
-      "choices": null,
       "default": null,
       "flags": [
         "tool"
@@ -169,56 +133,6 @@
       "nargs": null,
       "required": false,
       "type": "_json_object"
-    }
-  ],
-  "aximem export": [
-    {
-      "choices": null,
-      "default": null,
-      "flags": [
-        "-h",
-        "--help"
-      ],
-      "help": "show this help message and exit",
-      "nargs": 0,
-      "required": false,
-      "type": null
-    },
-    {
-      "choices": null,
-      "default": null,
-      "flags": [
-        "path"
-      ],
-      "help": "File to write",
-      "nargs": null,
-      "required": true,
-      "type": null
-    }
-  ],
-  "aximem import": [
-    {
-      "choices": null,
-      "default": null,
-      "flags": [
-        "-h",
-        "--help"
-      ],
-      "help": "show this help message and exit",
-      "nargs": 0,
-      "required": false,
-      "type": null
-    },
-    {
-      "choices": null,
-      "default": null,
-      "flags": [
-        "path"
-      ],
-      "help": "File to read",
-      "nargs": null,
-      "required": true,
-      "type": null
     }
   ],
   "aximem memory": [
@@ -272,17 +186,6 @@
     },
     {
       "choices": null,
-      "default": false,
-      "flags": [
-        "--local"
-      ],
-      "help": "Force local mode even when AXIMEM_SERVER is configured",
-      "nargs": 0,
-      "required": false,
-      "type": null
-    },
-    {
-      "choices": null,
       "default": null,
       "flags": [
         "memory_id"
@@ -325,17 +228,6 @@
       ],
       "help": "Execute against a remote Aximem deployment (beats AXIMEM_SERVER)",
       "nargs": null,
-      "required": false,
-      "type": null
-    },
-    {
-      "choices": null,
-      "default": false,
-      "flags": [
-        "--local"
-      ],
-      "help": "Force local mode even when AXIMEM_SERVER is configured",
-      "nargs": 0,
       "required": false,
       "type": null
     },
@@ -396,17 +288,6 @@
       ],
       "help": "Execute against a remote Aximem deployment (beats AXIMEM_SERVER)",
       "nargs": null,
-      "required": false,
-      "type": null
-    },
-    {
-      "choices": null,
-      "default": false,
-      "flags": [
-        "--local"
-      ],
-      "help": "Force local mode even when AXIMEM_SERVER is configured",
-      "nargs": 0,
       "required": false,
       "type": null
     },
@@ -493,17 +374,6 @@
     },
     {
       "choices": null,
-      "default": false,
-      "flags": [
-        "--local"
-      ],
-      "help": "Force local mode even when AXIMEM_SERVER is configured",
-      "nargs": 0,
-      "required": false,
-      "type": null
-    },
-    {
-      "choices": null,
       "default": null,
       "flags": [
         "query"
@@ -548,142 +418,6 @@
       "nargs": null,
       "required": false,
       "type": null
-    }
-  ],
-  "aximem qdrant-check": [
-    {
-      "choices": null,
-      "default": null,
-      "flags": [
-        "-h",
-        "--help"
-      ],
-      "help": "show this help message and exit",
-      "nargs": 0,
-      "required": false,
-      "type": null
-    }
-  ],
-  "aximem re-embed": [
-    {
-      "choices": null,
-      "default": null,
-      "flags": [
-        "-h",
-        "--help"
-      ],
-      "help": "show this help message and exit",
-      "nargs": 0,
-      "required": false,
-      "type": null
-    },
-    {
-      "choices": null,
-      "default": 20,
-      "flags": [
-        "--batch-size"
-      ],
-      "help": "Batch size for re-embedding (default: 20)",
-      "nargs": null,
-      "required": false,
-      "type": "positive_int"
-    },
-    {
-      "choices": null,
-      "default": false,
-      "flags": [
-        "--dry-run"
-      ],
-      "help": "Show what would happen without making changes",
-      "nargs": 0,
-      "required": false,
-      "type": null
-    }
-  ],
-  "aximem restore": [
-    {
-      "choices": null,
-      "default": null,
-      "flags": [
-        "-h",
-        "--help"
-      ],
-      "help": "show this help message and exit",
-      "nargs": 0,
-      "required": false,
-      "type": null
-    },
-    {
-      "choices": null,
-      "default": null,
-      "flags": [
-        "path"
-      ],
-      "help": "Directory of the backup set",
-      "nargs": null,
-      "required": true,
-      "type": null
-    },
-    {
-      "choices": null,
-      "default": false,
-      "flags": [
-        "--yes"
-      ],
-      "help": "Confirm that the data in Qdrant is replaced",
-      "nargs": 0,
-      "required": false,
-      "type": null
-    }
-  ],
-  "aximem serve": [
-    {
-      "choices": null,
-      "default": null,
-      "flags": [
-        "-h",
-        "--help"
-      ],
-      "help": "show this help message and exit",
-      "nargs": 0,
-      "required": false,
-      "type": null
-    },
-    {
-      "choices": [
-        "http",
-        "stdio"
-      ],
-      "default": "stdio",
-      "flags": [
-        "--transport"
-      ],
-      "help": "Transport method (default: stdio for MCP clients)",
-      "nargs": null,
-      "required": false,
-      "type": null
-    },
-    {
-      "choices": null,
-      "default": "0.0.0.0",
-      "flags": [
-        "--host"
-      ],
-      "help": "HTTP host (default: %(default)s)",
-      "nargs": null,
-      "required": false,
-      "type": null
-    },
-    {
-      "choices": null,
-      "default": 8020,
-      "flags": [
-        "--port"
-      ],
-      "help": "HTTP port (default: 8020)",
-      "nargs": null,
-      "required": false,
-      "type": "int"
     }
   ],
   "aximem tools": [
@@ -737,17 +471,6 @@
     },
     {
       "choices": null,
-      "default": false,
-      "flags": [
-        "--local"
-      ],
-      "help": "Force local mode even when AXIMEM_SERVER is configured",
-      "nargs": 0,
-      "required": false,
-      "type": null
-    },
-    {
-      "choices": null,
       "default": null,
       "flags": [
         "tool"
@@ -790,17 +513,6 @@
       ],
       "help": "Execute against a remote Aximem deployment (beats AXIMEM_SERVER)",
       "nargs": null,
-      "required": false,
-      "type": null
-    },
-    {
-      "choices": null,
-      "default": false,
-      "flags": [
-        "--local"
-      ],
-      "help": "Force local mode even when AXIMEM_SERVER is configured",
-      "nargs": 0,
       "required": false,
       "type": null
     },

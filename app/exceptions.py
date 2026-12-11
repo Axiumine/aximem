@@ -27,7 +27,7 @@ class EmbedderChangedError(ConflictError):
     does not help; the server has to be restarted with the settings of the embedder that made the collection. A refusal that
     follows a write (the switch came while the memory was being stored or edited) says that the write was made into the
     previous generation and may or may not have been carried over, so the memory is to be looked for before it is repeated.
-    One that follows a batch of an ``aximem import`` says the same of the import, which is repeated after the restart instead:
+    One that follows a batch of an ``aximem-admin import`` says the same of the import, which is repeated after the restart instead:
     a memory that exists is left as it is, so nothing is stored twice."""
 
 

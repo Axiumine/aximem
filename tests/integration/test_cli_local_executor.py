@@ -13,7 +13,9 @@ from fastmcp.exceptions import ToolError
 
 from app.bootstrap import build_runtime
 from app.config.settings import settings
+from app.routes.cli.admin import open_local_executor
 from app.routes.cli.local_executor import LocalExecutor
+from app.routes.cli.parser import build_admin_parser
 
 
 @pytest.fixture
@@ -100,3 +102,15 @@ async def test_the_local_cli_describes_the_memory_tools_with_the_limit_the_runti
     assert "a memory over 445 tokens, counted with the reranker's tokenizer, is refused" in documented["description"]
     assert "a memory over 445 tokens, counted with the reranker's tokenizer, is refused" in content["description"]
     assert "a memory over 445 tokens, counted with the reranker's tokenizer, is refused" in updated["description"]
+
+
+async def test_the_operator_line_always_opens_the_in_process_executor_whatever_server_is_set(runtime_settings, monkeypatch):
+    """``aximem-admin tools|call|memory`` have no ``--server``: a configured server is for the ``aximem`` client."""
+    monkeypatch.setattr(settings, "AXIMEM_SERVER", "http://127.0.0.1:9/mcp")
+
+    executor = await open_local_executor(build_admin_parser().parse_args(["tools", "list"]))
+
+    try:
+        assert isinstance(executor, LocalExecutor)
+    finally:
+        await executor.close()

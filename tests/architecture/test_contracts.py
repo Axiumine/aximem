@@ -30,6 +30,12 @@ CASES = [
     ("routes", "app.routes.mcp.handler", "app.repositories.provider"),
     ("cli", "app.routes.cli.handler", "app.repositories.provider"),
     ("cli", "app.routes.cli.handler", "app.bootstrap"),
+    ("cli-client", "app.routes.cli.client", "app.bootstrap"),
+    ("cli-client", "app.routes.cli.client", "app.routes.cli.local_executor"),
+    ("cli-client", "app.routes.cli.client", "app.routes.cli.operator_commands"),
+    ("cli-client", "app.routes.cli.client", "app.routes.cli.admin"),
+    ("cli-client", "app.routes.cli.client", "app.repositories.provider"),
+    ("cli-client", "app.routes.cli.client", "qdrant_client"),
 ]
 
 

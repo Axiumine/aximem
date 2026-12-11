@@ -94,12 +94,15 @@
             installPhase = ''
               mkdir -p $out/bin $out/lib
               cp -r app main.py $out/lib/
+              # aximem is the client (a server only), aximem-admin the operator command line that serves
               makeWrapper ${aximemEnv}/bin/aximem $out/bin/aximem \
+                --prefix PYTHONPATH : "$out/lib"
+              makeWrapper ${aximemEnv}/bin/aximem-admin $out/bin/aximem-admin \
                 --prefix PYTHONPATH : "$out/lib"
             '';
             meta = {
               description = "MCP Server for AI Agent Memory";
-              mainProgram = "aximem";
+              mainProgram = "aximem-admin";
             };
           };
         in
@@ -126,12 +129,12 @@
           apps = {
             aximem = {
               type = "app";
-              program = "${appPkg}/bin/aximem";
+              program = "${appPkg}/bin/aximem-admin";
               meta.description = "Run the Aximem MCP server";
             };
             default = {
               type = "app";
-              program = "${appPkg}/bin/aximem";
+              program = "${appPkg}/bin/aximem-admin";
               meta.description = "Run the Aximem MCP server";
             };
           };
