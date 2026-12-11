@@ -32,6 +32,7 @@ from app.repositories.embeddings.tensorrt_runtime import process_gpu_bytes
 from tests.reranker_logits_support import LAYOUTS, place_toy_model
 
 DEFAULT_MODEL = "Xenova/ms-marco-MiniLM-L-12-v2"
+XLMR_MODEL = "BAAI/bge-reranker-base"
 MAX_BATCH = 4
 TOLERANCE = 1e-4
 
@@ -173,13 +174,18 @@ def test_a_model_the_table_does_not_list_is_read_from_its_engine_alone(monkeypat
 # Small real models of each layout
 # --------------------------------------------------------------------------
 @pytest.fixture(scope="module")
-def toy_models(tensorrt_reranker, tmp_path_factory):
+def default_tokenizer(tensorrt_reranker):
+    """The tokenizer file of the default reranker (WordPiece, lower case) and the id of the word the toys look for."""
+    tokenizer = fetch_model(DEFAULT_MODEL, settings.RERANKING_MODEL_DIR, "RERANKING_MODEL").tokenizer
+    return tokenizer, Tokenizer.from_file(str(tokenizer)).token_to_id("panda")
+
+
+@pytest.fixture(scope="module")
+def toy_models(default_tokenizer, tmp_path_factory):
     """A model directory with a model of each layout, placed as a fetched model is, and a cache for its engines."""
     models = tmp_path_factory.mktemp("toy-models")
-    tokenizer = fetch_model(DEFAULT_MODEL, settings.RERANKING_MODEL_DIR, "RERANKING_MODEL").tokenizer
-    word = Tokenizer.from_file(str(tokenizer)).token_to_id("panda")
     for layout in LAYOUTS:
-        place_toy_model(models, f"toy/{layout}", layout, tokenizer, word)
+        place_toy_model(models, f"toy/{layout}", layout, *default_tokenizer)
     return models
 
 
@@ -390,3 +396,48 @@ def test_a_refused_start_leaves_the_shared_reranker_working(tensorrt_reranker, t
         build(toy_models, "three")
 
     assert tensorrt_reranker.score(QUERY, DOCUMENTS) == pytest.approx(before, abs=1e-6)
+
+
+def test_the_pair_the_start_probes_with_is_read_by_the_tokenizer_of_the_model_as_it_is_written(xlmr_reranker, tmp_path):
+    """The shape of a model that gives a score for each token is the number of tokens of the pair it was probed with,
+    so the words of that pair count in a tokenizer that tells upper case from lower."""
+    tokenizer = fetch_model(XLMR_MODEL, settings.RERANKING_MODEL_DIR, "RERANKING_MODEL").tokenizer
+    cased = Tokenizer.from_file(str(tokenizer))
+    place_toy_model(tmp_path / "models", "toy/tokens", "tokens", tokenizer, 5)
+    tokens = len(cased.encode("warm-up query", "warm-up document").ids)
+    assert len(cased.encode("WARM-UP QUERY", "warm-up document").ids) != tokens  # the premise of the test
+    assert len(cased.encode("warm-up query", "WARM-UP DOCUMENT").ids) != tokens
+
+    error, _ = refused_start(
+        lambda: TensorRTRerankAdapter(
+            model="toy/tokens", model_dir=str(tmp_path / "models"), cache_dir=str(tmp_path / "engines"),
+            max_batch=MAX_BATCH,
+        ),
+    )
+
+    assert error.cause == "model-unavailable"
+    assert str(error).startswith(f"RERANKING_MODEL='toy/tokens' gives an output of shape (1, {tokens}) for one pair.")
+
+
+def test_an_engine_is_built_from_the_data_file_beside_the_model_and_not_reused_for_another_one(
+    default_tokenizer, tmp_path,
+):
+    """Two models with the same graph and the same name, whose weights differ in ``onnx/model.onnx_data``, share one
+    engine cache: the second must not be given the engine of the first."""
+    engines = tmp_path / "engines"
+    scores = {}
+    for step in (8.0, 20.0):
+        models = tmp_path / f"models-{step}"
+        place_toy_model(models, "toy/external", "pair", *default_tokenizer, step=step)
+        adapter = TensorRTRerankAdapter(
+            model="toy/external", model_dir=str(models), cache_dir=str(engines), max_batch=MAX_BATCH,
+        )
+        try:
+            scores[step] = (adapter.score(QUERY, DOCUMENTS), adapter.startup.cache_hit, adapter.startup.engine_dir)
+        finally:
+            adapter.close()
+
+    assert scores[8.0][0] == pytest.approx([-4.0, 4.0, 12.0], abs=1e-6)  # one hit: 1 * 8 - 4
+    assert scores[20.0][0] == pytest.approx([-4.0, 16.0, 36.0], abs=1e-6)  # one hit: 1 * 20 - 4
+    assert (scores[8.0][1], scores[20.0][1]) == (False, False)  # the second engine was built, not found
+    assert scores[8.0][2] != scores[20.0][2]  # the fingerprint of an engine names the data file it was built from

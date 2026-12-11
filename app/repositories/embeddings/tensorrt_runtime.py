@@ -452,6 +452,9 @@ class TensorRTEngine:
     for, and nothing is padded or split here, so the caller keeps its shapes inside the profile.
     """
 
+    # The output ``infer`` returns: None is the first of the network, until ``use_output`` names one
+    _output: str | None = None
+
     def __init__(self, plan: bytes, profile: OptimizationProfile, *, contexts: int = 1) -> None:
         self._runtime: Any = trt.Runtime(TRT_LOGGER)
         self._engine: Any = self._runtime.deserialize_cuda_engine(plan)
@@ -470,7 +473,6 @@ class TensorRTEngine:
             mode = self._engine.get_tensor_mode
             self.input_names = [n for n in names if mode(n) == trt.TensorIOMode.INPUT]
             self.output_names = [n for n in names if mode(n) == trt.TensorIOMode.OUTPUT]
-            self._output = self.output_names[0]
             for _ in range(contexts):
                 self._slots.put(_Slot(self._engine, self.input_names, self.output_names, profile))
                 self._size = self._slots.qsize()
