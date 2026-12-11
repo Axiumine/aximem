@@ -7,7 +7,17 @@ from __future__ import annotations
 
 import os
 
-from . import malware, package, sbom, security, static, testing, vex, wheel
+from . import (
+    malware,
+    model_matrix,
+    package,
+    sbom,
+    security,
+    static,
+    testing,
+    vex,
+    wheel,
+)
 from .core import GateFn
 
 GATES: dict[str, tuple[GateFn, str]] = {
@@ -39,6 +49,10 @@ GATES: dict[str, tuple[GateFn, str]] = {
     "e2e-qdrant": (testing.gate_e2e_qdrant, "three-node Qdrant cluster e2e (docker) with coverage"),
     "coverage": (testing.gate_coverage, "100% line+branch coverage"),
     "memray": (testing.gate_memray, "memory budgets (pytest-memray)"),
+    "model-matrix": (
+        model_matrix.gate_model_matrix,
+        "each listed embedder and reranker against its CPU fp32 reference, each pair end to end",
+    ),
     "trivy": (security.gate_trivy, "trivy vuln/secret/misconfig scan"),
     "malware": (malware.gate_malware, "no locked dependency has an OSV MAL- (malicious package) advisory"),
     "vex": (vex.gate_vex, "OpenVEX document is well formed and explains every accepted finding"),
@@ -63,6 +77,7 @@ GPU_PROCESSES: dict[str, int] = {
     "tests": 1,
     "e2e-qdrant": 1,
     "memray": 1,
+    "model-matrix": 1,
     "mutation": testing.MUTATION_WORKERS,
 }
 
@@ -89,6 +104,9 @@ STAGES: dict[str, list[list[str]]] = {
         ["sbom"],
         ["tests", "e2e-qdrant", "qodana"],
         ["coverage", "memray"],
+        # The models are held to their CPU reference when the push touches them (model_matrix.py).
+        # It loads one engine pair at a time: it runs alone, before the mutation workers.
+        ["model-matrix"],
         ["mutation"],
     ],
     "ci": _HOSTED,
