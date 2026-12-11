@@ -77,10 +77,10 @@ without reading other memories? Is it ONE decision, fact, or pattern? A sprawlin
 overview" fails the test — split it.
 
 - Ideal content is about 1,200 characters of technical text at most. The server counts the memory in tokens and
-  refuses one over the limit it tells in its instructions and in the description of `create_memory` (445 tokens with the
-  default models; the refusal says "N tokens counted with the reranker's tokenizer, the limit is M"): split it into linked
-  memories, never shorten it by dropping facts. Limits: title ≤200 chars, content ≤2000, context ≤500,
-  keywords ≤10 (each ≤100 chars), tags ≤10 (each ≤100 chars). Title and content must not
+  refuses one over the limit it tells in its instructions and in the description of `create_memory` (445 tokens with
+  the default models, another number with other models; the refusal says "N tokens counted with the reranker's
+  tokenizer, the limit is M"): split it into linked memories, never shorten it by dropping facts. Limits: title ≤200
+  chars, content ≤2000, context ≤500, keywords ≤10 (each ≤100 chars), tags ≤10 (each ≤100 chars). Title and content must not
   be blank.
 - Set `importance` from the rubric below. About 70% of memories belong at 7–8; reserve 9–10.
 

@@ -23,6 +23,7 @@ import httpx
 from app.config.settings import settings
 from app.exceptions import EmbeddingUnavailableError
 from app.protocols.embedding_protocol import EMBEDDING_BATCH_LIMIT, EmbeddingsAdapter
+from app.repositories.embeddings.remote_window import WithTextWindow, remote_text_window
 from app.utils.url_helpers import redact_url
 
 logger = logging.getLogger(__name__)
@@ -104,7 +105,7 @@ def _vector(raw: object, index: int, width: int) -> list[float]:
     return vector
 
 
-class GatewayEmbeddingsAdapter(EmbeddingsAdapter):
+class GatewayEmbeddingsAdapter(EmbeddingsAdapter, WithTextWindow):
     """Generate embeddings through an HTTP embeddings gateway.
 
     ``transport`` and ``sleep`` exist so tests can run the adapter against an in-process gateway
@@ -135,6 +136,9 @@ class GatewayEmbeddingsAdapter(EmbeddingsAdapter):
         self._transport = transport
         self._sleep = sleep
         self._max_attempts = max(1, max_attempts)
+        # The gateway's model is whatever its backend serves: only EMBEDDING_TOKENIZER can say
+        # how to count for it
+        self.text_window = remote_text_window((), self.model)
 
         logger.info("Initialising embeddings gateway adapter", extra={
             "gateway_url": redact_url(self.endpoint),

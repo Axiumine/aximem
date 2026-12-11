@@ -42,6 +42,7 @@ from app.protocols.metrics_protocol import NO_METRICS, Metrics
 from app.repositories.embeddings.supported_models import SUPPORTED_MODELS
 from app.repositories.embeddings.tensorrt_cache import open_engine
 from app.repositories.embeddings.tensorrt_common import (
+    MAX_SEQUENCE,
     MIN_SEQUENCE,
     StartupReport,
     engine_profile,
@@ -141,6 +142,8 @@ class TensorRTRerankAdapter:
         self._counter = counting_tokenizer(self._tokenizer)
         # What the model's own tokenizer adds around a pair: 3 for BERT ([CLS] [SEP] [SEP]), 4 for XLM-RoBERTa (<s> </s></s> </s>)
         self.pair_special_tokens: int = self._tokenizer.num_special_tokens_to_add(is_pair=True)
+        # The most tokens of a pair it reads: what its engine is built for and its tokenizer cuts to
+        self.window: int = MAX_SEQUENCE
         opened = open_engine(
             onnx_path=files.onnx,
             model_sha256=files.onnx_sha256,
