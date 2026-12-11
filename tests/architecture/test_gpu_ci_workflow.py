@@ -211,14 +211,16 @@ def test_the_preflight_comes_before_anything_is_installed_and_the_install_before
     assert commands.index("uv sync --locked --all-extras --dev") < min(gates)
 
 
-def test_the_mutation_job_names_the_modules_from_the_base_of_the_event_and_runs_only_when_there_are_some():
+def test_the_mutation_job_names_the_base_of_the_event_and_runs_only_when_a_module_of_app_changed():
     steps = {step["name"]: step for step in JOBS["gpu-mutation"]["steps"]}
     pick = steps["Name the modules that the change touches"]
-    mutate = steps["Run mutation testing on the changed modules"]
+    mutate = steps["Run mutation testing on the changed functions"]
 
     assert "github.event.pull_request.base.sha" in pick["env"]["BASE_SHA"]
-    assert "MUTATION_TARGETS=" in pick["run"]
-    assert mutate["if"] == "env.MUTATION_TARGETS != ''"
+    assert "MUTATION_BASE=" in pick["run"]
+    assert "MUTATION_TARGETS" not in pick["run"]  # a list of modules would win over the scope of the gate: whole modules
+    assert mutate["if"] == "env.MUTATION_BASE != ''"
+    assert "MUTATION_TARGETS" not in mutate.get("env", {})
     assert int(mutate["env"]["MUTATION_TIMEOUT_S"]) <= 6 * 3600
     assert JOBS["gpu-mutation"]["steps"][0]["with"]["fetch-depth"] == 0
 

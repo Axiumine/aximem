@@ -22,6 +22,8 @@ def _no_inherited_git_environment(monkeypatch):
     for name in [key for key in os.environ if key.startswith("GIT_")]:
         monkeypatch.delenv(name)
     monkeypatch.delenv("QUALITY_PUSH_REMOTE", raising=False)
+    monkeypatch.delenv("MUTATION_SCOPE", raising=False)
+    monkeypatch.delenv("MUTATION_BASE", raising=False)
     # nor the configuration of whoever runs them: a global commit.gpgsign=true would sign the commits of the temporary repositories
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -199,6 +201,7 @@ def test_mutation_targets_are_the_app_modules_that_the_push_adds_to_the_upstream
     _clone_of_a_branch(tmp_path, monkeypatch, upstream="axiumine/main", origin_main=True)
     _push_changing(tmp_path, "app/utils/clock.py", "app/note.txt", "tests/test_clock.py", "scripts/tool.py")
     monkeypatch.delenv("MUTATION_TARGETS", raising=False)
+    monkeypatch.setenv("MUTATION_SCOPE", "modules")  # the functions of a push: test_mutation_functions.py
 
     assert testing.mutation_targets(core.Ctx(stage="pre-push", files=None)) == ["app.utils.clock.*"]
 
@@ -210,6 +213,7 @@ def test_mutation_targets_ignore_what_an_older_origin_main_lacks_when_the_upstre
     _track(tmp_path, "axiumine", "main")  # the upstream already holds app/old.py
     _push_changing(tmp_path, "app/new.py")
     monkeypatch.delenv("MUTATION_TARGETS", raising=False)
+    monkeypatch.setenv("MUTATION_SCOPE", "modules")  # the functions of a push: test_mutation_functions.py
 
     assert testing.mutation_targets(core.Ctx(stage="pre-push", files=None)) == ["app.new.*"]
 
@@ -225,6 +229,7 @@ def test_mutation_targets_ignore_what_only_the_upstream_changed_since_the_branch
     _git(tmp_path, "update-ref", "refs/remotes/axiumine/main", "side")  # the upstream holds a change that the branch lacks
     _push_changing(tmp_path, "docs/page.md")
     monkeypatch.delenv("MUTATION_TARGETS", raising=False)
+    monkeypatch.setenv("MUTATION_SCOPE", "modules")  # the functions of a push: test_mutation_functions.py
 
     with pytest.raises(core.Skip, match="no changed app/ modules"):
         testing.mutation_targets(core.Ctx(stage="pre-push", files=None))
@@ -233,6 +238,7 @@ def test_mutation_targets_ignore_what_only_the_upstream_changed_since_the_branch
 def test_mutation_targets_fail_when_git_cannot_diff_instead_of_reading_as_no_change(tmp_path, monkeypatch):
     _clone_of_a_branch(tmp_path, monkeypatch)  # one commit, no upstream, no origin/main: the base HEAD~1 does not exist
     monkeypatch.delenv("MUTATION_TARGETS", raising=False)
+    monkeypatch.setenv("MUTATION_SCOPE", "modules")  # the functions of a push: test_mutation_functions.py
 
     with pytest.raises(core.MissingToolError, match="git diff"):
         testing.mutation_targets(core.Ctx(stage="pre-push", files=None))
@@ -242,6 +248,7 @@ def test_mutation_targets_skip_when_the_push_changes_no_app_module_and_name_the_
     _clone_of_a_branch(tmp_path, monkeypatch, upstream="axiumine/main")
     _push_changing(tmp_path, "docs/page.md", "tests/test_x.py")
     monkeypatch.delenv("MUTATION_TARGETS", raising=False)
+    monkeypatch.setenv("MUTATION_SCOPE", "modules")  # the functions of a push: test_mutation_functions.py
 
     with pytest.raises(core.Skip, match="MUTATION_TARGETS"):
         testing.mutation_targets(core.Ctx(stage="pre-push", files=None))
@@ -259,6 +266,7 @@ def test_a_staged_commit_is_scoped_to_the_staged_app_modules_not_to_the_upstream
     _clone_of_a_branch(tmp_path, monkeypatch, upstream="axiumine/main")
     _push_changing(tmp_path, "app/pushed.py")
     monkeypatch.delenv("MUTATION_TARGETS", raising=False)
+    monkeypatch.setenv("MUTATION_SCOPE", "modules")  # the functions of a push: test_mutation_functions.py
 
     ctx = core.Ctx(stage="pre-commit", files=["app/staged.py", "tests/test_staged.py"])
 
@@ -320,7 +328,7 @@ def test_mutation_gate_says_that_it_ran_out_of_time_under_the_cap_in_force(monke
     (ok, out), seen = _timed_out(monkeypatch)
 
     assert not ok
-    assert "mutation exceeded 5400 s over 2 module patterns" in out  # the cap in force, not the default
+    assert "mutation exceeded 5400 s over 2 patterns (scope: MUTATION_TARGETS)" in out  # the cap in force, not the default
     assert "86400" not in out
     assert "app.a.*" not in out  # not the command line, which holds every pattern
     assert seen["timeout"] == 5400
@@ -342,7 +350,7 @@ def test_mutation_gate_names_the_default_cap_when_it_is_the_one_that_ran_out(mon
     (ok, out), _ = _timed_out(monkeypatch)
 
     assert not ok
-    assert "mutation exceeded 86400 s over 2 module patterns" in out
+    assert "mutation exceeded 86400 s over 2 patterns (scope: MUTATION_TARGETS)" in out
 
 
 @pytest.mark.parametrize("value", ["", " ", "0", "00", "-5", "+5", "1.5", "2h", "5 ", " 5", "1_000", "\u0665", "\u00b2",
@@ -423,7 +431,10 @@ def test_every_status_that_is_neither_killed_nor_untested_is_a_survivor_and_a_ki
     ok, out = _mutmut(monkeypatch, (0, ""), LISTING.format(status=status))
 
     assert not ok
-    assert out == f"1 mutants not killed (tolerated 0):\napp.utils.a.x_f__mutmut_1: {status}"  # not the killed mutant_2
+    assert out == (
+        "mutation: 1 patterns (scope: MUTATION_TARGETS)\n"
+        f"1 mutants not killed (tolerated 0):\napp.utils.a.x_f__mutmut_1: {status}"  # not the killed mutant_2
+    )
 
     monkeypatch.setenv("MUTATION_MAX_SURVIVORS", "1")
 
@@ -443,7 +454,10 @@ def test_a_mutant_that_was_never_tested_fails_the_gate_whatever_the_tolerance(mo
     ok, out = _mutmut(monkeypatch, (0, "tail of the run"), listing)
 
     assert not ok
-    assert out.startswith("2 targeted mutants were never tested (first: app.utils.a.x_f__mutmut_1)")
+    assert out.startswith(
+        "mutation: 1 patterns (scope: MUTATION_TARGETS)\n"
+        "2 targeted mutants were never tested (first: app.utils.a.x_f__mutmut_1)",
+    )
     assert testing.gate_mutation(core.Ctx(stage="manual", files=None))[0] is False  # the tolerance is read again: 100
 
 
@@ -453,7 +467,7 @@ def test_untested_mutants_are_reported_before_survivors_and_the_survivors_are_no
     ok, out = _mutmut(monkeypatch, (0, ""), listing)
 
     assert not ok
-    assert out.startswith("1 targeted mutants were never tested (first: app.utils.a.x_f__mutmut_2)")
+    assert "1 targeted mutants were never tested (first: app.utils.a.x_f__mutmut_2)" in out
 
 
 def test_mutants_outside_the_targeted_modules_are_ignored_whatever_their_status(monkeypatch):

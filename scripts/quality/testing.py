@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from . import core, test_inputs
+from . import changed_functions, core, test_inputs
 from .core import (
     SUITES,
     Ctx,
@@ -53,10 +53,17 @@ SEEN_EXIT_CODES = (1, 2)  # pytest: tests failed, or the collection of the tests
 # The integration and end-to-end suites run the real models on a real Qdrant node: 22 to 29 minutes on the maintainer's machine,
 # which left the half hour every other gate gets no margin as soon as another job shared the machine
 TESTS_TIMEOUT_SECONDS = 10800
-# One `mutmut run`, over the app/ modules the push changes: 24 h unless MUTATION_TIMEOUT_S names another cap, which
-# subprocess can wait at most MUTATION_TIMEOUT_S_MAX for (poll() takes milliseconds in a C int)
+# One `mutmut run`, over the functions of app/ that the push changes: 24 h unless MUTATION_TIMEOUT_S
+# names another cap, which subprocess can wait at most MUTATION_TIMEOUT_S_MAX for (poll() takes
+# milliseconds in a C int)
 MUTATION_TIMEOUT_S_DEFAULT = 86400
 MUTATION_TIMEOUT_S_MAX = 2147483
+# What MUTATION_SCOPE names, with what the gate calls its patterns: the functions of app/ that the
+# push changes (the default; mutmut mutates nothing else of a module) or the modules it changes
+MUTATION_SCOPES = {"functions": "function patterns", "modules": "module patterns"}
+# What `mutmut run` fails with when none of its patterns matches a mutant (a function that mutmut
+# leaves alone: a decorated one, an abstract one, one that holds only `pass`)
+NO_MUTANT_MATCHES = "Filtered for specific mutants, but nothing matches"
 # Every mutmut worker is a pytest process that holds the TensorRT embedder and reranker on the GPU
 # (about 1.3 GiB with the default largest batches; tests/gpu_preflight.py budgets 4.5 GiB for a
 # larger one); mutmut starts one per CPU unless told otherwise, and a card holds a handful of them
@@ -297,20 +304,65 @@ def gate_memray(_ctx: Ctx) -> tuple[bool, str]:
     return check_tests([*venv_tool("pytest"), "tests/e2e", "-m", "memory", "--memray", *PYTEST], env=qdrant_environment())
 
 
-def mutation_targets(ctx: Ctx) -> list[str]:
-    """mutmut selects mutants by dotted name pattern; whole-app runs (~33k mutants) are impractical."""
-    explicit = os.environ.get("MUTATION_TARGETS", "").split()
-    if explicit:
-        return explicit
+def mutation_base() -> str:
+    """What the push is compared with: ``MUTATION_BASE`` (the runner sets it), else ``base_ref``."""
+    return os.environ.get("MUTATION_BASE") or base_ref()
+
+
+def explicit_targets() -> list[str]:
+    """The patterns that ``MUTATION_TARGETS`` names, none when it is unset or blank."""
+    return os.environ.get("MUTATION_TARGETS", "").split()
+
+
+def mutation_scope() -> str:
+    """What the targets are: ``MUTATION_TARGETS`` if set, else the functions or the modules."""
+    if explicit_targets():
+        return "MUTATION_TARGETS"
+    scope = os.environ.get("MUTATION_SCOPE") or "functions"
+    if scope not in MUTATION_SCOPES:
+        raise ValueError(
+            f"MUTATION_SCOPE={scope!r} is neither 'functions' nor 'modules' "
+            "(unset it for 'functions')",
+        )
+    return scope
+
+
+def scope_summary(scope: str, targets: list[str]) -> str:
+    """The scope of a run and how many patterns it has, for what the gate says."""
+    return f"{len(targets)} {MUTATION_SCOPES.get(scope, 'patterns')} (scope: {scope})"
+
+
+def changed_modules(ctx: Ctx, base: str) -> list[str]:
+    """The ``app/`` files that the run is about: the named ones, else those the push adds."""
     if ctx.scoped:
-        changed = ctx.py_files(("app/",))
-    else:  # pre-push: whatever the push adds to the upstream of the branch
-        base = base_ref()
-        diff = git_lines("diff", "--name-only", "--diff-filter=ACMR", f"{base}...HEAD", strict=True)
-        changed = [f for f in diff if f.startswith("app/") and f.endswith(".py")]
+        return ctx.py_files(("app/",))
+    diff = git_lines("diff", "--name-only", "--diff-filter=ACMR", f"{base}...HEAD", strict=True)
+    return [f for f in diff if f.startswith("app/") and f.endswith(".py")]
+
+
+def mutation_targets(ctx: Ctx) -> list[str]:
+    """mutmut selects mutants by dotted name pattern; whole-app runs (~33k mutants) are impractical.
+
+    The patterns of ``MUTATION_TARGETS`` win. Otherwise each is a function that the push changes
+    (``changed_functions``), or a module that it changes with ``MUTATION_SCOPE=modules``.
+    """
+    scope = mutation_scope()
+    if scope == "MUTATION_TARGETS":
+        return explicit_targets()
+    base = mutation_base()
+    changed = changed_modules(ctx, base)
     if not changed:
         raise Skip("no changed app/ modules; or set MUTATION_TARGETS='app.utils.*'")
-    return [f.removesuffix(".py").replace("/", ".") + ".*" for f in changed]
+    if scope == "modules":
+        return [f.removesuffix(".py").replace("/", ".") + ".*" for f in changed]
+    patterns = changed_functions.function_patterns(base, changed, whole_if_unchanged=ctx.scoped)
+    if not patterns:
+        raise Skip(
+            f"{len(changed)} changed app/ modules, but no change touches a function in them "
+            "(mutmut mutates only functions and methods); MUTATION_SCOPE=modules mutates "
+            "whole modules, MUTATION_TARGETS='app.utils.*' others",
+        )
+    return patterns
 
 
 def listed_mutants(results: str) -> dict[str, str]:
@@ -384,13 +436,24 @@ def output_tail(out: str) -> str:
     return "\n".join(out.replace("\r", "\n").splitlines()[-40:])
 
 
+def no_mutant_to_run(scope: str, code: int, out: str) -> bool:
+    """Whether a run over the changed functions failed only because mutmut made no mutant of them.
+
+    A module scope or a named pattern that matches nothing is still a failure: that is a mistake.
+    """
+    return code != 0 and scope == "functions" and NO_MUTANT_MATCHES in out
+
+
 def gate_mutation(ctx: Ctx) -> tuple[bool, str]:
     tolerated = int(os.environ.get("MUTATION_MAX_SURVIVORS", "0"))
     try:
         timeout = mutation_timeout()
+        scope = mutation_scope()
     except ValueError as exc:
         return False, str(exc)
     targets = mutation_targets(ctx)
+    summary = scope_summary(scope, targets)
+    print(f"mutation: {summary}", flush=True)
     command = [*venv_tool("mutmut"), "run", "--max-children", str(MUTATION_WORKERS), *targets]
     seen: frozenset[str] = frozenset()
     with private_data_home() as sandbox:
@@ -401,16 +464,22 @@ def gate_mutation(ctx: Ctx) -> tuple[bool, str]:
             seen = verify_suspicious(targets, env, min(timeout, SUSPICIOUS_RERUN_SECONDS))
     if code == TIMED_OUT_EXIT_CODE:
         return False, (
-            f"mutation exceeded {timeout} s over {len(targets)} module patterns and was stopped, "
+            f"mutation exceeded {timeout} s over {summary} and was stopped, "
             "with the test workers it started. Raise the cap (MUTATION_TIMEOUT_S, in seconds), name fewer modules "
             "(MUTATION_TARGETS='app.utils.*') or leave the gate out of this push (SKIP=mutation) and say so in the "
             "pull request. mutants/ keeps the mutants already tested, and a rerun continues from them while the code "
             "and the files the tests read stay as they are."
         )
+    if no_mutant_to_run(scope, code, out):
+        raise Skip(
+            f"mutmut makes no mutant of the {len(targets)} functions that the push changes "
+            "(decorated, abstract or empty ones)",
+        )
     tail = output_tail(out)
     if code != 0 or "failed to collect stats" in out:
-        return False, f"mutmut could not run the test suite (exit {code}):\n{tail}"
-    return mutation_verdict(targets, tolerated, tail, seen)
+        return False, f"mutmut could not run the test suite over {summary} (exit {code}):\n{tail}"
+    ok, message = mutation_verdict(targets, tolerated, tail, seen)
+    return ok, f"mutation: {summary}\n{message}" if message else ""
 
 
 def rerun_suspicious(targets: list[str], env: dict[str, str], timeout: int) -> None:

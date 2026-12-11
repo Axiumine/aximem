@@ -224,6 +224,20 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Changed
 
+- **The `mutation` gate mutates the functions that a push changes, not whole modules** (owner decision). A change of 25
+  modules and 7,800 lines is about 8,000 mutants, 15 to 18 hours of the GPU, more than the 4 hours that the runner job may take. The
+  gate now selects every function or method (and nothing else, since that is all mutmut mutates) that has a line the push adds or
+  edits since its base, a decorator, docstring and nested function included, or from which it removes a line, and gives mutmut one
+  pattern for each (`app.mod.x_func__mutmut_*`). A change to a module-level constant, an import or a class attribute selects no function,
+  and a push of only those reports `SKIP` with the reason; a changed file that does not parse fails the gate and is named.
+  **This loosens the gate in one way:** a surviving mutant in a function that the push leaves alone, in a module that it changes, no
+  longer fails the push; the first push that changes that function mutates it again. Still mutmut, still no survivor tolerated
+  (`MUTATION_MAX_SURVIVORS` is 0), and the other thresholds do not change. `MUTATION_SCOPE=modules` restores the whole modules,
+  `MUTATION_TARGETS` still wins over both scopes, and `MUTATION_BASE` names the base of the diff (the runner sets it to the base of its
+  event instead of a list of modules, which would have won over the scope). The gate says its scope and the number of patterns.
+  `scripts/quality/changed_functions.py`, `scripts/quality/testing.py`, `.github/workflows/gpu-ci.yml`; documented under "Mutation
+  testing" in `docs/quality-gates.md`.
+
 - **`fastmcp` 4.2.7 (was 3.4.10), Dependabot pull request #4** (`pyproject.toml` and `uv.lock`). FastMCP 4 keeps an attribute named
   `audience` on its introspection token verifier, typed for one audience or several, so the verifier of Aximem
   (`AudienceIntrospectionVerifier`) keeps its own check in `required_audience` and no longer overwrites it. One thing an operator can see:

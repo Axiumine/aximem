@@ -43,7 +43,7 @@ GATES: dict[str, tuple[GateFn, str]] = {
     "malware": (malware.gate_malware, "no locked dependency has an OSV MAL- (malicious package) advisory"),
     "vex": (vex.gate_vex, "OpenVEX document is well formed and explains every accepted finding"),
     "qodana": (security.gate_qodana, "Qodana Ultimate Plus (QODANA_TOKEN from Infisical, else the environment or .env)"),
-    "mutation": (testing.gate_mutation, "mutmut mutation testing of the app/ modules the push changes"),
+    "mutation": (testing.gate_mutation, "mutmut mutation testing of the app/ functions the push changes"),
 }
 
 _STATIC = ["ruff", "imports", "bandit", "semgrep", "vulture", "radon-cc", "radon-mi", "shellcheck", "actionlint", "reuse"]

@@ -37,10 +37,10 @@ one; a pull request that widens any of the above fails them, and has to change t
 | Job (check name) | Steps | Needs |
 |---|---|---|
 | `gpu gates (tests, coverage, memory)` | preflight (free VRAM), `uv sync --locked`, a Qdrant node of the job, `gate tests`, `gate coverage`, `gate memray` | GPU |
-| `gpu mutation (changed modules)` | the same preflight, install and node, then `gate mutation` on the `app/` modules the change touches (left out when it touches none) | GPU, hours |
+| `gpu mutation (changed modules)` | the same preflight, install and node, then `gate mutation` on the functions of `app/` that the change touches (left out when it touches no module of `app/`; the job names the base of its event in `MUTATION_BASE`) | GPU, hours |
 
 The mutation job runs only for a change into `dev`. A promotion into `staging` or `main` carries changes that the job already
-mutated on their way into `dev`, and mutating the modules of a whole promotion takes hours for nothing, so the job's condition
+mutated on their way into `dev`, and mutating the functions of a whole promotion takes hours for nothing, so the job's condition
 leaves it out there. The check stays required on `staging` and `main`: a job that its condition leaves out counts as passed for the
 ruleset. The gates job runs for every target.
 
