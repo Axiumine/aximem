@@ -12,6 +12,7 @@ from app.repositories.embeddings import supported_models
 from app.repositories.embeddings.model_profile import (
     DEFAULT_INPUT_NAMES,
     DEFAULT_WINDOW,
+    KIND_CHOICES,
     LOGITS_CHOICES,
     METADATA_FILES,
     POOLING_CHOICES,
@@ -58,12 +59,14 @@ def test_the_default_profile_is_what_the_server_always_did():
         "logits": "single",
         "external_data": False,
         "truncation_layer_norm": False,
+        "kind": "embedder",
     }
 
 
 def test_the_choices_and_constants_are_the_documented_ones():
     assert POOLING_CHOICES == ("cls", "mean")
     assert LOGITS_CHOICES == ("single", "pair")
+    assert KIND_CHOICES == ("embedder", "reranker")
     assert DEFAULT_INPUT_NAMES == ("input_ids", "attention_mask", "token_type_ids")
     assert DEFAULT_WINDOW == 512
     assert SMALLEST_WINDOW == 8
@@ -92,6 +95,29 @@ def test_an_unknown_pooling_is_refused_with_the_choices():
 def test_an_unknown_logit_layout_is_refused_with_the_choices():
     with pytest.raises(ValueError, match="logits must be one of single, pair"):
         ModelProfile(repository=BGE, logits="triple")
+
+
+def test_an_unknown_kind_of_model_is_refused_with_the_choices():
+    with pytest.raises(ValueError, match="kind must be one of embedder, reranker"):
+        ModelProfile(repository=BGE, kind="decoder")
+
+
+@pytest.mark.parametrize("kind", KIND_CHOICES)
+def test_both_kinds_of_model_are_accepted(kind):
+    assert ModelProfile(repository=BGE, kind=kind).kind == kind
+
+
+def test_a_line_of_a_reranker_is_refused_as_the_model_of_an_embedder(tmp_path):
+    line = ModelProfile(repository="owner/ranker", kind="reranker")
+
+    with pytest.raises(TensorRTStartupError) as refused:
+        resolve_embedder_profile(model_files(tmp_path, BGE_FILES), "owner/ranker", line)
+
+    assert refused.value.cause == "model-unsupported"
+    assert str(refused.value) == (
+        "owner/ranker is a reranker in the table of supported models, not an embedder; "
+        "name it in RERANKING_MODEL, or choose an embedding model for EMBEDDING_MODEL"
+    )
 
 
 def test_a_window_below_the_smallest_is_refused_with_the_number():

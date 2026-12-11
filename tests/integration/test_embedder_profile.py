@@ -5,7 +5,7 @@
 
 Three real models run in strict fp32 on TensorRT. ``BAAI/bge-small-en-v1.5`` is the default (CLS pooling, no prefix): its
 vectors were recorded from the code before profiles existed (``tests/fixtures/embedder``) and must come out bit for bit the
-same. ``intfloat/e5-small-v2`` (through its ONNX mirror ``Xenova/e5-small-v2``) pools with the mean over the attention mask and
+same. ``intfloat/e5-small-v2`` (its ONNX file comes from the mirror ``Xenova/e5-small-v2``) pools with the mean over the attention mask and
 writes ``query: `` and ``passage: `` before a text, and ``multi-qa-distilbert-cos-v1`` is a DistilBERT model, whose graph has no
 ``token_type_ids``. Their golden values come from a CPU fp32 reference of the same ONNX files (ONNX Runtime on the CPU, the same
 tokenizer, the same pooling, in float64), so the tolerances are small but not bit-exact.
@@ -53,7 +53,7 @@ from tests.profile_files import (
 pytestmark = pytest.mark.gpu
 
 BGE = "BAAI/bge-small-en-v1.5"
-E5 = "Xenova/e5-small-v2"  # the ONNX mirror of intfloat/e5-small-v2, which keeps its ONNX file at the root of the repository
+E5 = "intfloat/e5-small-v2"  # its graph and tokenizer come from the mirror Xenova/e5-small-v2 (ONNX_SOURCES)
 DISTIL_MIRROR = "Xenova/multi-qa-distilbert-cos-v1"
 BEFORE_PROFILES = json.loads(
     (Path(__file__).parent.parent / "fixtures" / "embedder" / "bge-small-en-v1.5-before-profiles.json").read_text(),
@@ -426,6 +426,25 @@ def test_a_model_that_nothing_describes_is_refused_before_any_engine_is_built(tm
     assert process_gpu_bytes() == pytest.approx(held, abs=64 * 1024**2)
 
 
+def test_a_reranker_named_as_the_embedding_model_is_refused_before_any_engine_is_built(tmp_path, monkeypatch):
+    def no_engine(**_kwargs):
+        raise AssertionError("a model that is refused must not get an engine")
+
+    monkeypatch.setattr(embedder_module, "open_engine", no_engine)
+    reranker = "Xenova/ms-marco-MiniLM-L-12-v2"
+
+    with pytest.raises(TensorRTStartupError) as refused, running(
+        reranker, reranker, BGE_FILES, tmp_path / "files", model_dir=settings.RERANKING_MODEL_DIR,
+    ):
+        pytest.fail("the embedder must not start")
+
+    assert refused.value.cause == "model-unsupported"
+    assert str(refused.value) == (
+        f"{reranker} is a reranker in the table of supported models, not an embedder; "
+        "name it in RERANKING_MODEL, or choose an embedding model for EMBEDDING_MODEL"
+    )
+
+
 def test_last_token_pooling_in_the_files_is_refused_even_for_a_model_of_the_table(tmp_path):
     decoder = {**E5_FILES, "1_Pooling/config.json": {"pooling_mode_cls_token": False, "pooling_mode_lasttoken": True}}
 
@@ -436,10 +455,14 @@ def test_last_token_pooling_in_the_files_is_refused_even_for_a_model_of_the_tabl
     assert str(refused.value).startswith("the model asks for last-token pooling (a decoder model), which the embedder does not run")
 
 
-def test_a_model_that_is_already_pooled_is_refused_and_its_engine_released(tmp_path):
-    """The default reranker's graph answers one number per text, not a hidden state per token: it cannot be pooled."""
+def test_a_model_that_is_already_pooled_is_refused_and_its_engine_released(tmp_path, monkeypatch):
+    """The default reranker's graph answers one number per text, not a hidden state per token: it cannot be pooled.
+
+    The table lists it as a reranker, which would refuse it earlier; with no line, only its own files describe it.
+    """
     held = process_gpu_bytes()
     reranker = "Xenova/ms-marco-MiniLM-L-12-v2"
+    monkeypatch.delitem(supported_models.SUPPORTED_MODELS, reranker)
 
     with pytest.raises(TensorRTStartupError) as refused, running(
         reranker, reranker, BGE_FILES, tmp_path / "files", model_dir=settings.RERANKING_MODEL_DIR, cache_dir=str(tmp_path / "engines"),
