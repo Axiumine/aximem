@@ -39,6 +39,7 @@ from huggingface_hub.errors import HfHubHTTPError, RemoteEntryNotFoundError
 from tokenizers import Tokenizer
 
 from app.exceptions import TensorRTStartupError
+from app.repositories.embeddings.model_profile import MAX_METADATA_BYTES, METADATA_FILES
 from app.utils.token_window import MODEL_WINDOW
 
 logger = logging.getLogger(__name__)
@@ -50,16 +51,6 @@ ONNX_DATA_FILE = f"onnx/{DATA_LOCATION}"
 TOKENIZER_FILE = "tokenizer.json"
 MANIFEST_FILE = "manifest.json"
 MAX_SEQUENCE = MODEL_WINDOW
-# What a model says about itself when its repository has it (pooling, prompts): read, never run
-METADATA_FILES = (
-    "config.json",
-    "tokenizer_config.json",
-    "modules.json",
-    "1_Pooling/config.json",
-    "config_sentence_transformers.json",
-    "sentence_bert_config.json",
-)
-METADATA_MAX_BYTES = 1 << 20  # a configuration file is a few kilobytes; a larger one is not kept
 # What the pad token is called when the tokenizer file does not say: ``[PAD]`` in the BERT family (WordPiece), ``<pad>`` in
 # RoBERTa and XLM-RoBERTa (SentencePiece). The first one the tokenizer knows is the pad token.
 PAD_TOKENS = ("[PAD]", "<pad>")
@@ -354,9 +345,9 @@ def _fetch_metadata(repository: str, root: Path) -> None:
                 f"{exc}); the model is used without it",
             )
             continue
-        if (root / name).stat().st_size > METADATA_MAX_BYTES:
+        if (root / name).stat().st_size > MAX_METADATA_BYTES:
             (root / name).unlink()
-            logger.warning(f"{name} of {repository} is over {METADATA_MAX_BYTES} bytes, removed")
+            logger.warning(f"{name} of {repository} is over {MAX_METADATA_BYTES} bytes, removed")
 
 
 def _record(manifest: Path, repository: str, digests: dict[str, str]) -> None:

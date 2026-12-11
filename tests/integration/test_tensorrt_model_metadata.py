@@ -19,8 +19,8 @@ from app.exceptions import TensorRTStartupError
 from app.repositories.embeddings import tensorrt_model
 from app.repositories.embeddings.tensorrt_model import (
     MANIFEST_FILE,
+    MAX_METADATA_BYTES,
     METADATA_FILES,
-    METADATA_MAX_BYTES,
     ONNX_FILE,
     ONNX_SOURCES,
     PINNED_METADATA_REVISIONS,
@@ -65,7 +65,7 @@ def test_the_metadata_files_are_the_ones_the_embedder_reads_and_are_small():
         "config_sentence_transformers.json",
         "sentence_bert_config.json",
     )
-    assert METADATA_MAX_BYTES == 1024 * 1024
+    assert MAX_METADATA_BYTES == 1024 * 1024
 
 
 def test_the_mirrors_and_the_revisions_of_the_repositories_they_stand_for_are_the_ones_that_were_checked():
@@ -214,7 +214,7 @@ def test_a_failure_that_is_not_about_the_download_is_not_taken_for_one_when_the_
         fetch_model(REPOSITORY, tmp_path)
 
 
-@pytest.mark.parametrize(("size", "kept"), [(METADATA_MAX_BYTES, True), (METADATA_MAX_BYTES + 1, False)], ids=["at the limit", "over it"])
+@pytest.mark.parametrize(("size", "kept"), [(MAX_METADATA_BYTES, True), (MAX_METADATA_BYTES + 1, False)], ids=["at the limit", "over it"])
 def test_a_metadata_file_over_a_mebibyte_is_removed_and_said_so(tmp_path, monkeypatch, caplog, size, kept):
     FakeHub(monkeypatch, contents={**CONTENT, "config.json": b"x" * size})
     root = tmp_path / SLUG

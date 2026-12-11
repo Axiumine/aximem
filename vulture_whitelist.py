@@ -23,7 +23,7 @@ from app.models.memory_models import (
     ObsoleteMatch,
 )
 from app.repositories.embeddings.embedding_adapter import _EmbeddingsCreateKwargs
-from app.repositories.embeddings.model_profile import METADATA_FILES, ModelProfile
+from app.repositories.embeddings.model_profile import ModelProfile
 from app.repositories.embeddings.tensorrt_embedder import TensorRTEmbedder
 from app.repositories.embeddings.tensorrt_model import ModelFiles
 from app.routes.cli.remote_executor import RemoteExecutor
@@ -48,7 +48,6 @@ Settings.AGENT_MODEL
 # name leaves this group as the code that reads it lands, so a name left here after that is dead code.
 TensorRTEmbedder.embed_query
 ModelProfile.external_data
-METADATA_FILES  # the metadata files of a model: read by the profile, fetched by the model files
 ModelFiles.onnx_data  # where the external data of a model sits: the engine reads it beside the graph, tests read it here
 
 # --- pydantic-settings hook, called by BaseSettings when it builds the sources ---------------
