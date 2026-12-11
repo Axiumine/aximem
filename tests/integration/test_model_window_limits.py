@@ -32,7 +32,7 @@ from tests.token_limit_support import memory_with_tokens
 pytestmark = pytest.mark.gpu
 
 BGE = "BAAI/bge-small-en-v1.5"
-E5 = "Xenova/e5-small-v2"  # the ONNX mirror of intfloat/e5-small-v2
+E5 = "intfloat/e5-small-v2"  # its ONNX graph comes from the Xenova mirror
 # (model, window, document prefix, the tokens of that prefix, the limit): the numbers of the models the server supports, which
 # the model files give (the windows) and their tokenizers count (the prefixes)
 MODELS = [

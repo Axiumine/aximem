@@ -59,7 +59,8 @@ EMBEDDING_PROVIDERS = ("TensorRT", "Azure", "Google", "OpenAI", "Ollama", "gatew
 RERANKING_PROVIDERS = ("TensorRT", "HTTP")
 LOG_FORMATS = ("console", "json")
 LOG_LEVELS = ("INFO", "DEBUG", "WARNING", "ERROR", "CRITICAL")
-# EMBEDDING_POOLING: blank leaves it to the model's own metadata (CLS when the model says nothing)
+# EMBEDDING_POOLING: blank leaves it to the model's own metadata, then to its line of the table;
+# a model that states none is refused
 EMBEDDING_POOLINGS = ("", "cls", "mean")
 # AUTH_MODE has no default choice: a blank value stays blank and the server refuses to start
 AUTH_MODES = ("none", "jwt", "introspection", "static")
