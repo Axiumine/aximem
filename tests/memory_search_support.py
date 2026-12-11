@@ -61,6 +61,7 @@ class RerankSpy:
         # The spy stands in for the production reranker, which holds its own tokenizer: the size check of a memory counts with it
         self.count_tokens = real.count_tokens
         self.pair_special_tokens = real.pair_special_tokens
+        self.window = real.window
 
     async def rerank(self, query: str, documents: list[str]) -> list[tuple[int, float]]:
         ranked = await self._real.rerank(query=query, documents=documents)

@@ -159,9 +159,9 @@ def test_a_lock_file_that_exists_is_opened_without_asking_to_create_it(lock_file
     flags = []
     real_open = os.open
 
-    def recording_open(path, flag, *args):
+    def recording_open(path, flag, *args, **kwargs):  # kwargs: the removal of the test directory opens with dir_fd, still patched
         flags.append(flag)
-        return real_open(path, flag, *args)
+        return real_open(path, flag, *args, **kwargs)
 
     monkeypatch.setattr(os, "open", recording_open)
     os.close(gpu_lock._open(lock_file))  # pylint: disable=protected-access
@@ -173,14 +173,14 @@ def test_two_gates_that_make_the_file_at_once_both_end_up_with_it(lock_file, mon
     real_open = os.open
     calls = []
 
-    def racing_open(path, flag, *args):
+    def racing_open(path, flag, *args, **kwargs):
         calls.append(flag & os.O_CREAT)
         if len(calls) == 1:
             raise FileNotFoundError(errno.ENOENT, "gone", str(path))
         if len(calls) == 2:
             real_open(path, os.O_RDWR | os.O_CREAT, 0o666)  # the other gate made it between the two calls
             raise FileExistsError(errno.EEXIST, "exists", str(path))
-        return real_open(path, flag, *args)
+        return real_open(path, flag, *args, **kwargs)
 
     monkeypatch.setattr(os, "open", racing_open)
     os.close(gpu_lock._open(lock_file))  # pylint: disable=protected-access
@@ -189,7 +189,7 @@ def test_two_gates_that_make_the_file_at_once_both_end_up_with_it(lock_file, mon
 
 
 def test_a_file_that_keeps_vanishing_is_refused_with_the_cause(lock_file, monkeypatch):
-    def vanishing_open(path, flag, *args):
+    def vanishing_open(path, flag, *args, **kwargs):
         if flag & os.O_CREAT:
             raise FileExistsError(errno.EEXIST, "exists", str(path))
         raise FileNotFoundError(errno.ENOENT, "gone", str(path))

@@ -49,17 +49,24 @@ def words(count: int) -> str:
 
 
 def memory_with_tokens(
-    counter: Any, target: int, reads: Callable[[MemoryCreate], str] = build_memory_text, **fields: Any,
+    counter: Any, target: int, reads: Callable[[MemoryCreate], str] = build_memory_text, *, unvalidated: bool = False,
+    **fields: Any,
 ) -> MemoryCreate:
-    """A valid memory whose text that ``reads`` gives has exactly ``target`` tokens under ``counter``; ``fields`` replace the fixed part."""
+    """A valid memory whose text that ``reads`` gives has exactly ``target`` tokens under ``counter``; ``fields`` replace the fixed part.
+
+    ``unvalidated`` builds the memory without the character limits of the request model (``MemoryCreate`` stops a content at
+    2,000 characters, which is a few hundred tokens): for a model whose window is thousands of tokens long, where the limit
+    to test lies far beyond what a request can carry.
+    """
     values: dict[str, Any] = {
         "title": "Limit", "context": "Boundary", "keywords": ["k"], "tags": ["t"], "importance": 5, **fields,
     }
+    build = MemoryCreate.model_construct if unvalidated else MemoryCreate
     count = target
     for _ in range(3):  # each word is one token, so one correction lands on the target
-        memory = MemoryCreate(content=words(count), **values)
+        memory = build(content=words(count), **values)
         count += target - tokens_of(counter, memory, reads)
-    memory = MemoryCreate(content=words(count), **values)
+    memory = build(content=words(count), **values)
     assert tokens_of(counter, memory, reads) == target
     return memory
 
