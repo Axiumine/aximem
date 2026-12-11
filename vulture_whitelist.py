@@ -24,7 +24,6 @@ from app.models.memory_models import (
 )
 from app.repositories.embeddings.embedding_adapter import _EmbeddingsCreateKwargs
 from app.repositories.embeddings.model_profile import METADATA_FILES, ModelProfile
-from app.repositories.embeddings.supported_models import profile_for
 from app.repositories.embeddings.tensorrt_embedder import TensorRTEmbedder
 from app.repositories.embeddings.tensorrt_model import ModelFiles
 from app.routes.cli.remote_executor import RemoteExecutor
@@ -50,7 +49,6 @@ Settings.AGENT_MODEL
 TensorRTEmbedder.embed_query
 ModelProfile.external_data
 METADATA_FILES  # the metadata files of a model: read by the profile, fetched by the model files
-profile_for
 
 # --- the files of a model with external data (tensorrt_model.py) ------------------------------------
 # ``onnx_data`` and ``onnx_data_sha256`` are what the embedder and the reranker pass on to ``open_engine`` (as

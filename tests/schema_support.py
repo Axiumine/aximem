@@ -21,6 +21,8 @@ CHANGING = {
     "get_collection", "get_aliases", "collection_exists",
 }
 OTHER_MODEL = "another/model-of-the-same-width"
+# The keys of the profile of an embedder: a server that did not know profiles recorded none of them
+PROFILE_KEYS = ("revision", "pooling", "query_prefix", "document_prefix")
 
 
 class Recorder:
@@ -90,6 +92,11 @@ def record_requests(pool: Any) -> Calls:
 
 def changes(calls: Calls, *names: str) -> Calls:
     return [call for call in calls if call[0] in names]
+
+
+def identity_before_profiles(dimensions: int) -> dict[str, Any]:
+    """The record of the embedder as a server wrote it before profiles: the configured embedder without its profile."""
+    return {key: value for key, value in embedder_identity(dimensions).items() if key not in PROFILE_KEYS}
 
 
 async def other_embedder_live(pool: Any, schema: Any) -> str:
