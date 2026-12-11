@@ -28,7 +28,7 @@ from app.repositories.embeddings.embedding_adapter import (
     _OneTextPerRequest,
 )
 from app.repositories.embeddings.gateway_adapter import GatewayEmbeddingsAdapter
-from app.repositories.embeddings.model_profile import ModelProfile
+from app.repositories.embeddings.model_profile import METADATA_FILES, ModelProfile
 from app.repositories.embeddings.supported_models import profile_for
 from app.repositories.embeddings.tensorrt_embedder import TensorRTEmbedder
 from app.repositories.embeddings.tensorrt_model import ModelFiles
@@ -56,17 +56,9 @@ EmbeddingsAdapter.embed_query
 _OneTextPerRequest.embed_query
 GatewayEmbeddingsAdapter.embed_query
 TensorRTEmbedder.embed_query
-ModelProfile.normalize
-ModelProfile.query_prefix
-ModelProfile.document_prefix
-ModelProfile.native_dims
-ModelProfile.matryoshka_dims
 ModelProfile.external_data
+METADATA_FILES  # the metadata files of a model: read by the profile, fetched by the model files
 profile_for
-Settings.EMBEDDING_POOLING
-Settings.EMBEDDING_QUERY_PREFIX
-Settings.EMBEDDING_DOCUMENT_PREFIX
-Settings.MODEL_WINDOW_CAP
 
 # --- the files of a model with external data (tensorrt_model.py) ------------------------------------
 # ``onnx_data`` and ``onnx_data_sha256`` are what the embedder and the reranker pass on to ``open_engine`` (as
