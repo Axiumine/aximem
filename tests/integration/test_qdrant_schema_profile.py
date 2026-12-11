@@ -229,6 +229,16 @@ def test_a_key_that_one_side_lacks_is_a_difference_and_the_phrases_come_in_the_o
     ]
 
 
+def test_a_key_that_holds_none_is_not_a_key_that_is_missing():
+    assert _identity_differences({"model": "m", "gateway": None}, {"model": "m"}) == [
+        "gateway is None in the collection but not set in the settings",
+    ]
+    assert _identity_differences({"model": "m"}, {"model": "m", "gateway": None}) == [
+        "gateway is not set in the collection but None in the settings",
+    ]
+    assert _identity_differences({"model": "m", "gateway": None}, {"model": "m", "gateway": None}) == []
+
+
 @pytest.mark.parametrize(
     ("recorded", "wanted"),
     [
