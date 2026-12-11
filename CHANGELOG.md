@@ -78,7 +78,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   `SUPPORTED_MODELS`, its pins and a fixture (`scripts/record_model_fixture.py`), and `scripts/gen_model_table.py` writes the tables of
   [docs/gpu-models.md](docs/gpu-models.md#supported-models), refusing an entry that has no fixture. Documented in
   [docs/gpu-models.md](docs/gpu-models.md#supported-models), [docs/embedding_migration.md](docs/embedding_migration.md#changing-the-model-the-pooling-or-a-prefix)
-  and [docs/quality-gates.md](docs/quality-gates.md#the-model-matrix-gate). The size limit of a memory, which follows the window and the document prefix of each of these models, is the entry on the size limit above.
+  and [docs/quality-gates.md](docs/quality-gates.md#the-model-matrix-gate). The size limit of a memory, which follows the window and the document prefix of each of these models, is the entry on the size limit above. Qodana no longer reads the pinned revisions of `tensorrt_model.py` as a hardcoded password: `qodana.yaml` leaves that one inspection out for that one file, which holds no credential.
 
 - **The `qodana` gate takes its token from Infisical when the machine is set up for it** (owner decision 2026-12-08: Infisical for
   the Qodana token only). A machine with the `INFISICAL_*` connection (process environment, `.env`, or the `.env` of the main
