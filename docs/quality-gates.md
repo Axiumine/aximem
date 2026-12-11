@@ -20,7 +20,7 @@ with their code covered by the release tests that `tests` runs.
 **Where they run.** Hosted CI has no GPU, so on hosted runners it runs only the gates that
 need neither a GPU nor Docker (the static gates, trivy, malware, vex, the architecture tests, the package and the wheel), and it
 runs them by their gate names: it adds nothing the hooks do not run. Everything that runs the real TensorRT embedder
-and reranker or a real Qdrant (tests, the Qdrant cluster suite, coverage, memory budgets, Qodana, mutation) runs on the
+and reranker or a real Qdrant (tests, the Qdrant cluster suite, coverage, memory budgets, the model matrix, Qodana, mutation) runs on the
 developer machine, in the `pre-push` Git hook; and `tests`, `coverage`, `memray` and `mutation` also run in
 `gpu-ci.yml`, on the one self-hosted runner of the owner's GPU machine ([docs/ci-runner.md](ci-runner.md)). See
 [Where the gates run](#where-the-gates-run).
@@ -97,8 +97,8 @@ group still report. `SKIP=<gate>` leaves a gate out on purpose: the stage prints
 left out and ends `OK (N gates left out)`, so a pipeline that was emptied does not look like a passed one.
 A name in `SKIP` or `ONLY` that is no gate, and an `ONLY` that selects no gate of the stage, end the run with exit code 2.
 
-**GPU requirement.** Every gate that runs `tests/integration`, `tests/e2e` or `tests/cluster` (`snapshots`,
-`tests-fast`, `tests`, `e2e-qdrant`, `memray`, `mutation`) needs an NVIDIA GPU with driver R580 or newer
+**GPU requirement.** Every gate that runs `tests/integration`, `tests/e2e`, `tests/cluster` or `tests/models` (`snapshots`,
+`tests-fast`, `tests`, `e2e-qdrant`, `memray`, `model-matrix`, `mutation`) needs an NVIDIA GPU with driver R580 or newer
 and about 1.3 GiB of free GPU memory per pytest process with the default largest batches (embedder and reranker, plus the
 same again for the standalone test's server process; 4.1 GiB before the largest batch of each engine was a setting, see
 [GPU models](gpu-models.md#gpu-memory)); a process that also runs the tests of the XLM-RoBERTa reranker (`BAAI/bge-reranker-base`, built by the `xlmr_reranker` fixture the first time a test asks for it) holds about 1.8 GiB more, 3 GiB in all, which is inside the budget of the preflight (the first such run also fetches the 1.1 GB model into the model cache, as the default models are fetched). The embedder and reranker tests run the real TensorRT engines;
@@ -113,7 +113,7 @@ its own. Which server the first two use:
   loopback port with an API key, once per pytest process, and removes it at the end. The preflight pulls the image when it is
   not local; a run that cannot start it (no Docker, an unreachable registry) ends with exit code 2 and the cause, it never skips.
 * **A server that already runs (opt-in).** `AXIMEM_TEST_QDRANT_URL` and `AXIMEM_TEST_QDRANT_API_KEY` name it, both or neither. A
-  gate that runs the models (`snapshots`, `tests-fast`, `tests`, `memray`, `mutation`) reads them from the process environment first
+  gate that runs the models (`snapshots`, `tests-fast`, `tests`, `memray`, `model-matrix`, `mutation`) reads them from the process environment first
   and then from the git-ignored `.env` of the checkout (a worktree needs its own), hands them to its pytest runs through their
   environment (never on a command line) and never prints them; one without the other fails the gate and names the missing one. An
   `https` server is given the certificate bundle of the machine (`SSL_CERT_FILE`, unless you set it): httpx trusts the bundle of
@@ -152,7 +152,7 @@ vulture, radon, shellcheck, actionlint, reuse, mypy, pylint), `tests/architectur
 | Stage | Pipeline |
 |---|---|
 | `pre-commit` (staged files) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse → mypy, pylint, architecture, package, malware, vex → snapshots, tests-fast |
-| `pre-push` (whole project) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel → sbom → tests, e2e-qdrant, qodana → coverage, memray → mutation |
+| `pre-push` (whole project) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel → sbom → tests, e2e-qdrant, qodana → coverage, memray → model-matrix → mutation |
 | `ci` (the gates hosted CI runs) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel |
 
 `pre-push` puts the cheap gates first (trivy needs a few seconds and the network, the suites need minutes), so a
@@ -161,8 +161,9 @@ same time and the stage waits for all of them: `tests`, `e2e-qdrant` and `qodana
 process starts a Qdrant node or cluster of its own, named with a random tag and published on random ports, and holds one
 embedder and reranker pair on the GPU; Qodana needs Docker and the CPU only), so they overlap, and the push takes as long as
 the slowest of them. `coverage` comes after `tests` and `e2e-qdrant`, whose data it reads, and shares its group with
-`memray`; `mutation` is last, so the one gate that can run for hours never starts after a failure that a shorter gate
-would have found. A group's pytest processes together stay inside the GPU memory budget of the preflight
+`memray`; `model-matrix` comes next and alone, because it loads one pair of engines at a time and a push that touches no model
+leaves it out (see [The model matrix gate](#the-model-matrix-gate)); `mutation` is last, so the one gate that can run for hours
+never starts after a failure that a shorter gate would have found. A group's pytest processes together stay inside the GPU memory budget of the preflight
 (`registry.GPU_PROCESSES`, checked by a test for the 24 GiB card): a card with less memory than the one in
 [GPU models](gpu-models.md) may need `SKIP` for one gate of the group, run on its own.
 
@@ -273,9 +274,9 @@ the runbook are in [docs/ci-runner.md](ci-runner.md).
 is refused (the hook exits non-zero, git sends nothing) when:
 
 * any gate of the pipeline fails, and the gates after it do not run;
-* the machine has no usable NVIDIA GPU, or no Docker daemon that can start Qdrant: `tests`, `e2e-qdrant` and
-  `memray` run suites whose `conftest.py` ends the pytest run with exit code 2 and the cause, and `e2e-qdrant` checks
-  the daemon itself; none of them skips;
+* the machine has no usable NVIDIA GPU, or no Docker daemon that can start Qdrant: `tests`, `e2e-qdrant`, `memray` and
+  `model-matrix` run suites whose `conftest.py` ends the pytest run with exit code 2 and the cause, and `e2e-qdrant` and
+  `model-matrix` check the daemon themselves; none of them skips;
 * trivy, Qodana or semgrep cannot run because their tool is missing;
 * `uv` is missing;
 * the pushed commit is not the checked-out `HEAD`: the gates check the working tree, so they cannot vouch for another
@@ -399,6 +400,7 @@ wheel or the sdist.
 | `e2e-qdrant` | `tests/cluster` (`-m cluster`) against a real three-node Qdrant cluster (replication factor 3, write consistency 2, strong ordering, API key and internal authentication; the restore tests also start a four-node and a second three-node cluster), with its coverage written to `.coverage-data/e2e-qdrant/.coverage` (fails without a GPU or without Docker) | `tests/cluster/conftest.py`, `tests/qdrant_support.py` |
 | `coverage` | combined **100 %** line and branch coverage of `app` and `main.py`, from the single-node and cluster runs together (`coverage combine --keep` of the two data files written since the stage began, then `coverage report --fail-under=100`) | `[tool.coverage.report]` |
 | `memray` | memory budgets (`@pytest.mark.limit_memory`) via pytest-memray, run as `pytest tests/e2e -m memory --memray` (Linux/macOS only) | `tests/e2e/test_memory_budget_e2e.py` |
+| `model-matrix` | `tests/models` against `tests/fixtures/models`: the engine of every embedder and reranker of `SUPPORTED_MODELS` on the real GPU, held to its CPU fp32 reference, and each embedder and reranker pair from a save to a reranked search on a real Qdrant node; in a push, only when the push touches `MATRIX_INPUTS`; see [The model matrix gate](#the-model-matrix-gate) | `tests/models/support.py`, `scripts/quality/model_matrix.py` |
 | `trivy` | HIGH/CRITICAL vulnerabilities (fixed ones), secrets and misconfigurations (`fs` scan); the binary named by `TRIVY_BIN` or on `PATH`, else the pinned Docker image; fails when neither is available; it skips `mutants/` (mutmut's untracked copy of the project, whose own `uv.lock` holds the old pins until the next mutation run) like `.venv` and `test_harness/runs`; what is done with a finding, and with the ones it does not report, is in [Dependency findings](#dependency-findings) | `trivy.yaml`, `.trivyignore` |
 | `malware` | no locked dependency is a malicious package: `uv.lock` (read with `tomllib`) and the `package-lock.json` of the test harness image are read, and OSV (`POST https://api.osv.dev/v1/querybatch`, ecosystem `PyPI` and `npm`) is asked about every package at its locked version; an id that starts with `MAL-` fails the gate. An unreachable API, a malformed answer and a package from a git, path or URL source (it cannot be asked about) fail it too; nothing passes by not looking. Standard library only. Accepted findings are the entries of `.trivyignore`. See [Malicious dependencies](#malicious-dependencies) | `scripts/quality/malware.py`, `.trivyignore` |
 | `vex` | `security/aximem.openvex.json` is an OpenVEX v0.2.0 document in the shape the specification gives, and every entry of `.trivyignore` still in force has a `not_affected` statement with a justification and an impact statement. Standard library only; reads two local files. See [Vulnerabilities that do not affect Aximem](#vulnerabilities-that-do-not-affect-aximem-vex) | `scripts/quality/vex.py`, `security/aximem.openvex.json`, `.trivyignore` |
@@ -490,7 +492,7 @@ pull request for a marker of its own. `pytest -n N` run by hand on the whole sui
 
 ### The GPU lock
 
-A gate group that loads the TensorRT models (`snapshots`, `tests-fast`, `tests`, `e2e-qdrant`, `memray`, `mutation`: the keys of
+A gate group that loads the TensorRT models (`snapshots`, `tests-fast`, `tests`, `e2e-qdrant`, `memray`, `model-matrix`, `mutation`: the keys of
 `GPU_PROCESSES`) takes a machine-wide lock first, and a second one waits for it, whichever worktree, session or runner job it
 comes from. The test preflight waits for free GPU memory, but two processes that start at the same moment both find it free and
 both load their engines: the second runs out of memory (`TensorRTStartupError ... OutOfMemory`) and a gate fails for a reason that
@@ -505,6 +507,66 @@ is not in the code, as did the local `pre-commit` that started while the runner'
   the lock keeps gates from colliding, and a refused gate would be worse than the collision.
 * One gate group holds the lock for as long as it runs: a `mutation` group takes over an hour, and a `pre-commit` of another worktree waits for it. A
   command that is not a gate (`pytest` by hand, an engine build) does not take it; run it as `flock /dev/shm/aximem-gpu.lock <command>`.
+
+### The model matrix gate
+
+The server runs the models of the list of [supported models](gpu-models.md#supported-models), and the `model-matrix` gate is
+what makes the list true: a model is on `SUPPORTED_MODELS` only when the gate runs it, and `scripts.gen_model_table` refuses to
+print the tables of the page while one is missing a fixture. `tests/models` builds the TensorRT engine of each model of
+`tests/fixtures/models` on the real GPU, once per fixture, and compares it with the reference recorded in the fixture, which
+ONNX Runtime computed on the CPU in fp32 from the same file:
+
+* an embedder: the start-up line and the resolved profile (pooling, normalisation, prefixes, window, inputs, width), the
+  vectors of the stored texts and of the queries against the reference (cosine at least 0.9999), the prefixes (the
+  query side and the stored side give another vector exactly where the reference does, so a model without a prefix gives the
+  same vector for both), each width a
+  Matryoshka model can be cut to and the refusal of any other, a query that ranks its own passage first, the pad token and
+  the special tokens of the tokenizer, and the GPU memory of the table;
+* a reranker: the start-up line and the profile, the scores against the reference (within 1e-3, a pair beyond the window
+  included), the relevant passage above the irrelevant one, the pad token and the special tokens of a pair, and the GPU memory;
+* each embedder and reranker pair, end to end on a real Qdrant node: a memory is saved, found by its query and reranked with
+  the score of the reranker, and the size limit that the server tells is accepted while one token more is refused. A pair is the
+  default embedder with each reranker, and each embedder with the default reranker, so every model runs end to end at least once.
+
+The gate is slow (an engine is built for every model the first time, and again after a TensorRT or model change; it is stopped after
+3 hours, `MODEL_MATRIX_TIMEOUT_SECONDS`), so a push runs it only when it touches what the models
+depend on, `MATRIX_INPUTS` in `scripts/quality/model_matrix.py`: the embeddings adapters and the table of supported models
+(`app/repositories/embeddings/`), `app/config/settings.py`, `app/utils/token_window.py`, the matrix itself (`tests/models/`,
+`tests/fixtures/models/`, the recorder and the reference scripts, the gate) and the lock (`pyproject.toml`, `uv.lock`: a
+new TensorRT release can change the numbers of every engine). `ONLY=model-matrix git push` or `uv run python -m
+scripts.quality gate model-matrix` runs it whatever the push touches. It needs the GPU and Docker and never skips: a machine without
+either fails it, and `SKIP=model-matrix` leaves it out on purpose (say so in the pull request). It writes no coverage data,
+and the runner of `gpu-ci.yml` does not run it.
+
+### Adding a model
+
+A model is added in one change, which the gate then holds to its reference:
+
+1. **A line in `SUPPORTED_MODELS`** (`app/repositories/embeddings/supported_models.py`), keyed by the id that a user types in
+   `EMBEDDING_MODEL` or `RERANKING_MODEL`, with what the model's own files do not say: the prefixes (they are on the card of
+   the model, not in its files), the window, the widths a Matryoshka model may be cut to, `logits` of a reranker, `external_data`
+   when the weights are in a second file. A model of the default profile (CLS pooling, normalised, no prefix, 512 tokens) needs
+   only the repository and the width.
+2. **The pins** in `app/repositories/embeddings/tensorrt_model.py`: its revision in `PINNED_REVISIONS` and the SHA-256 of each
+   of its files in `PINNED_SHA256`; an entry of `ONNX_SOURCES` (and `PINNED_METADATA_REVISIONS`) when the ONNX export is in
+   another repository.
+3. **A fixture**: `scripts/record_model_fixture.py` fetches the model, runs the CPU reference over the texts of the matrix
+   (`scripts/model_matrix_texts.py`) and writes `tests/fixtures/models/<slug>.json`, with the GPU memory measured on the
+   engine. Run it under the lock of the gates (it builds an engine), and give the licence of the model card with `--licence`
+   (otherwise the recorder asks the Hugging Face API for it):
+
+   ```bash
+   flock /dev/shm/aximem-gpu.lock uv run python -m scripts.record_model_fixture \
+       intfloat/e5-small-v2 --kind embedder --licence mit
+   ```
+
+   Read what it wrote: a wrong prefix or pooling in the line is recorded as it is, and only the retrieval pairs of the matrix
+   catch it.
+4. **Run the gate** (`ONLY=model-matrix` or `gate model-matrix`), and the tables of
+   [Supported models](gpu-models.md#supported-models) with `uv run python -m scripts.gen_model_table`, which refuses to print
+   while an entry has no fixture (`--preview` prints the models that have one, to look at). Paste the tables into the page.
+5. Update [CHANGELOG.md](../CHANGELOG.md) and [changes-from-forgetful.md](changes-from-forgetful.md): a new model is behaviour
+   that an operator can see.
 
 ### Coverage
 

@@ -70,14 +70,18 @@ than 1.20.0 leaves (it accepts the parameter and drops it). Aximem therefore nee
 ## Embedding Providers
 
 ### TensorRT (default)
-`EMBEDDING_PROVIDER=TensorRT` embeds in the server process on the NVIDIA GPU with `BAAI/bge-small-en-v1.5` (CLS pooling, L2 normalised, 384 dimensions, texts truncated to 512 tokens), in strict fp32. There is no CPU path: a host without a usable GPU refuses to start and says why. See [GPU models](gpu-models.md).
+`EMBEDDING_PROVIDER=TensorRT` embeds in the server process on the NVIDIA GPU with `BAAI/bge-small-en-v1.5` by default (CLS pooling, L2 normalised, 384 dimensions, texts truncated to 512 tokens), in strict fp32. Any embedder of the [supported models](gpu-models.md#supported-models) can be chosen instead: the pooling, the prefixes and the window are read from the model's own files, a search query is embedded with the query prefix of the model (`query: ` for e5) and a stored text with its document prefix, so the two sides of a search are not the same text for such a model. There is no CPU path: a host without a usable GPU refuses to start and says why. See [GPU models](gpu-models.md).
 
-The model reads at most 512 tokens, so the server counts every new or edited memory with the tokenizer of each local model
-and refuses one over the limit of either, so that every word that is stored can be found: 445 tokens with the default models
-(512, minus `MEMORY_QUERY_RESERVED_TOKENS` for the reranker's query, minus 3 special tokens, counted with the reranker's
-tokenizer; 444 when the reranker is `BAAI/bge-reranker-base`, whose pair has 4), and 510 on the embedding text for the
-embedder itself. The start-up log line `memory size limit: ...` says which number applies on a machine, and it is the one
-the server instructions and the tool descriptions tell. See [the size of a memory](gpu-models.md#the-size-of-a-memory).
+Each model reads at most its own window of tokens (512 for the default ones), so the server counts every new or edited
+memory with the tokenizer of each model it holds the tokenizer of and refuses one over the limit of either, so that every
+word that is stored can be found: 445 tokens with the default models (the reranker's window of 512, minus
+`MEMORY_QUERY_RESERVED_TOKENS` for the reranker's query, minus 3 special tokens, counted with the reranker's tokenizer; 444
+when the reranker is `BAAI/bge-reranker-base`, whose pair has 4), and for the embedder its window less the special tokens
+and less the tokens of its document prefix on the embedding text (510 for the default, 508 for e5, 254 for MiniLM-L6, 2042
+for nomic read up to 2048). The number told is the smaller one. A remote model is counted too when a tokenizer is named for
+it (`EMBEDDING_TOKENIZER`, `RERANKING_TOKENIZER`; tiktoken for the OpenAI models). The start-up log line `memory size
+limit: ...` says which number applies on a machine, and it is the one the server instructions and the tool descriptions
+tell. See [the size of a memory](gpu-models.md#the-size-of-a-memory).
 
 ### [Google](https://ai.google.dev/gemini-api/docs/embeddings)
 Google embedding models available via the Gemini API (`EMBEDDING_PROVIDER=Google`, `GOOGLE_AI_API_KEY`). The requested vector width is `EMBEDDING_DIMENSIONS`.
@@ -104,7 +108,9 @@ The settings below drive search; [Search Configuration](configuration.md#search-
 |---|---|---|
 | `EMBEDDING_PROVIDER` | `TensorRT` | Which embedder runs: `TensorRT`, `Azure`, `Google`, `OpenAI`, `Ollama` or `gateway` |
 | `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` | `BAAI/bge-small-en-v1.5`, `384` | The model and the width of its vectors |
-| `MEMORY_QUERY_RESERVED_TOKENS` | `64` | Room kept for the reranker's query in the 512-token window; a memory may have 512 minus this minus the 3 special tokens of a BERT reranker's pair (445), counted with the reranker's tokenizer, or `create_memory` and `update_memory` refuse it. A local `TensorRT` reranker only; the embedder has its own limit of 510 on the embedding text, and a remote model has none |
+| `MEMORY_QUERY_RESERVED_TOKENS` | `64` | Room kept for the reranker's query in its window; a memory may have the window (512) minus this minus the 3 special tokens of a BERT reranker's pair (445), counted with the reranker's tokenizer, or `create_memory` and `update_memory` refuse it. A reranker whose tokenizer the server holds only (the local one, or an HTTP one with `RERANKING_TOKENIZER`); the embedder has its own limit (its window less its special tokens and prefix, 510 by default) on the embedding text |
+| `EMBEDDING_TOKENIZER`, `EMBEDDING_WINDOW` | blank | The tokenizer (a tiktoken encoding or a `tokenizer.json` path) and the window of a remote embedder, so that a memory it would cut is refused; blank: tiktoken for the OpenAI and Azure models, none for another |
+| `RERANKING_TOKENIZER`, `RERANKING_WINDOW` | blank | The same for the HTTP reranker (window blank: 512) |
 | `MEMORY_NUM_AUTO_LINK` | `3` | How many similar memories a new memory is linked to (`0` turns auto-linking off) |
 | `MEMORY_SIMILARITY_THRESHOLD` | `0.7` | Minimum cosine similarity for an automatic link |
 | `DENSE_SEARCH_CANDIDATES` | `20` | Candidates fetched by vector search before reranking (at least `k` are always fetched). Also the default largest batch of the local reranker engine, so one search is one pass (`RERANKING_MAX_BATCH`) |

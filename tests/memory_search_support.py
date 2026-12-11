@@ -61,6 +61,7 @@ class RerankSpy:
         # The spy stands in for the production reranker, which holds its own tokenizer: the size check of a memory counts with it
         self.count_tokens = real.count_tokens
         self.pair_special_tokens = real.pair_special_tokens
+        self.window = real.window
 
     async def rerank(self, query: str, documents: list[str]) -> list[tuple[int, float]]:
         ranked = await self._real.rerank(query=query, documents=documents)
@@ -106,6 +107,7 @@ async def seed(world: World, *memories: MemoryCreate, tenant: UUID | None = None
     world.store.calls.clear()
     world.store.results.clear()
     world.embedder.generate_embedding.reset_mock()
+    world.embedder.embed_query.reset_mock()
     return created
 
 

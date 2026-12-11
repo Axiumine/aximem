@@ -15,6 +15,26 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **The size limit of a memory follows the window, the special tokens and the prefix of each model, and a remote model is counted too.**
+  The limit was a constant of 512 tokens for every model; it is now each model's own window: the embedder counts the embedding
+  text against its profile's window minus the special tokens around a text minus the tokens of its document prefix (510 for
+  `bge-small`, 508 for e5 with `passage: `, 254 for MiniLM-L6, 2042 for nomic read up to 2048, 8190 for bge-m3 read up to 8192), the
+  reranker counts the labelled text against its own window minus `MEMORY_QUERY_RESERVED_TOKENS` minus the special tokens of its
+  pair (445 for the default; a reranker has no prefix), and the number clients are told is the **smaller** of the limits the server
+  holds (it was the reranker's whenever there was one, which is wrong for an embedder with a shorter window). `query_cut` reports
+  `embedder_read` against the embedder's room for a query (window less special tokens less the query prefix). A window that leaves
+  no room for one token of a memory (a prefix as long as the window, a reserve too large) refuses the start with one line. With the
+  default models every outcome is unchanged. **Remote models:** a remote embedder (OpenAI, Azure OpenAI, Google, Ollama, the gateway)
+  and the HTTP reranker had no token limit; they now get one when the server holds their tokenizer: tiktoken for the OpenAI and Azure
+  OpenAI embedding models by name (`cl100k_base`, 8191 tokens), and the new settings `EMBEDDING_TOKENIZER` and `RERANKING_TOKENIZER`
+  (a tiktoken encoding or the path of a `tokenizer.json`) with `EMBEDDING_WINDOW` and `RERANKING_WINDOW` (blank: 8191 with a tiktoken
+  encoding, 512 with a tokenizer file) for any other model. A provider with no tokenizer keeps today's behaviour (only the character
+  limits) and the start-up line names it: `memory size limit: no token limit, ... (the embedder is remote and has no tokenizer set:
+  set EMBEDDING_TOKENIZER to count its tokens)`. tiktoken (MIT) was already a runtime dependency; nothing new is downloaded except
+  the data tiktoken fetches for an encoding other than `cl100k_base`, bounded by `TIKTOKEN_LOAD_TIMEOUT_SECONDS`.
+  `app/repositories/embeddings/remote_window.py`, `app/repositories/qdrant/memory_base.py`, `app/utils/token_window.py`;
+  documented under "The size of a memory" in `docs/gpu-models.md` and in `docs/configuration.md`.
+
 - **The `mutation` gate names the modules of a branch against the remote `dev`.** The base of a feature branch is the commit where it
   left `dev` of its remote (its upstream's, the one being pushed to, or `origin`), so a push mutates what the pull request into `dev`
   changes: not the modules that other pull requests changed before the branch merged `dev` in (a push named 9 modules for a change of
@@ -27,6 +47,44 @@ without the mark, with the commit that landed it, in the commit that lands it.
   waits. The preflight of the tests waits for free GPU memory, but two processes that start together both find it free and the second ran out of
   memory, which failed a local `pre-commit` and the runner's push run on the same day. A lock that cannot be opened is reported and the gate runs without it.
   `scripts/quality/gpu_lock.py`; documented under "The GPU lock" in `docs/quality-gates.md`.
+
+- **Any embedder or reranker of the supported list can be used, with the pooling, prefixes and window that the model says, and a gate
+  proves each of them.** The local embedder assumed the bge models (CLS pooling, no prefix, 512 tokens, one logit for a reranker), so
+  a model with another pooling or a prefix gave vectors that were valid and wrong. `SUPPORTED_MODELS`
+  (`app/repositories/embeddings/supported_models.py`) now lists 24 models, 16 embedders (bge small, base, large and m3, e5 and
+  multilingual-e5 small, base and large, nomic-embed-text-v1.5, mxbai-embed-large-v1, snowflake-arctic-embed-m-v1.5, all-MiniLM-L6-v2,
+  all-mpnet-base-v2, and the `Xenova` copy of bge-small) and 8 rerankers, and the server resolves the profile of an embedder at
+  start, field by field: the setting, then the model's own files (`1_Pooling/config.json`, `modules.json`,
+  `config_sentence_transformers.json`, `config.json`, `tokenizer_config.json`, `sentence_bert_config.json`), then the list. A model
+  that states no pooling, normalisation or window, or one the embedder cannot run (a pooling other than CLS or mean, a dense layer after
+  the pooling, an input the embedder does not feed, an output that is not a hidden state per token), is refused with the new start-up
+  cause `model-unsupported`. Pooling is CLS (the default, as before) or mean (in float64); the window is the lowest of the position
+  limit (less 2 for the roberta, xlm-roberta, mpnet and camembert families), the tokenizer's maximum and `max_seq_length`, capped by
+  the new `MODEL_WINDOW_CAP` (default 512, which keeps today's GPU memory; a reranker always reads 512); a Matryoshka model
+  (nomic, mxbai, arctic) can be cut to the widths of its line with `EMBEDDING_DIMENSIONS` and the vector is scaled to length 1 again
+  (nomic applies its layer norm first); the engine inputs come from the engine; a model with several ONNX outputs (arctic, bge-m3) is
+  read from `last_hidden_state` or `token_embeddings`. New settings `EMBEDDING_POOLING`, `EMBEDDING_QUERY_PREFIX` and
+  `EMBEDDING_DOCUMENT_PREFIX` (the two prefixes apply to every embeddings provider, are written verbatim before the text, and blank
+  means the model's own), and `MODEL_WINDOW_CAP`; a search embeds its query with the new `embed_query` (the query side) and a save
+  with the document side, which for e5 and nomic is another text. **Model files:** a model whose weights are in
+  `onnx/model.onnx_data` has that file fetched and hashed (its digest is part of the engine fingerprint); the metadata files are
+  fetched from the model's own repository; the revision and the SHA-256 of every file of the 25 pinned repositories (the 24 models and the
+  mirror of `e5-small-v2`) are written in `tensorrt_model.py`, and a file that differs is refused; `intfloat/e5-small-v2` and
+  `BAAI/bge-reranker-v2-m3` take their ONNX export from a mirror (`ONNX_SOURCES`); any other repository still loads at `main`, with a
+  warning at every start that it is not in the supported list and untested. **Reranker:** the layout of the output is read at start,
+  one logit as before or two (not relevant, relevant) scored by the second, and any other shape refuses the start with
+  `model-unavailable`; the `rerank_score` is on the scale of its model, and only the order is a contract. **Layout guard:** the
+  collection generation records the pooling and the two prefixes (and the revision when the model names one) beside the model and the
+  width, and a start, or a write, under another profile is refused with `re-embed needed` and the differences named; a collection
+  made before profiles counts as CLS pooling and no prefix, so the default model keeps starting; `aximem --re-embed` writes the new
+  profile. **The `model-matrix` gate** (`scripts/quality/model_matrix.py`, in `pre-push` before `mutation`, only when a push touches
+  the models or the matrix) builds each listed model on the GPU and holds it to its CPU fp32 reference: `tests/models` and the
+  fixtures of `tests/fixtures/models` (vectors to a cosine of 0.9999, rerank scores to 1e-3, prefixes, Matryoshka widths, retrieval and
+  relevance pairs, each embedder and reranker pair from a save to a reranked search); a model is added by an entry of
+  `SUPPORTED_MODELS`, its pins and a fixture (`scripts/record_model_fixture.py`), and `scripts/gen_model_table.py` writes the tables of
+  [docs/gpu-models.md](docs/gpu-models.md#supported-models), refusing an entry that has no fixture. Documented in
+  [docs/gpu-models.md](docs/gpu-models.md#supported-models), [docs/embedding_migration.md](docs/embedding_migration.md#changing-the-model-the-pooling-or-a-prefix)
+  and [docs/quality-gates.md](docs/quality-gates.md#the-model-matrix-gate). The size limit of a memory, which follows the window and the document prefix of each of these models, is the entry on the size limit above. Qodana no longer reads the pinned revisions of `tensorrt_model.py` as a hardcoded password: `qodana.yaml` leaves that one inspection out for that one file, which holds no credential.
 
 - **The `qodana` gate takes its token from Infisical when the machine is set up for it** (owner decision 2026-12-08: Infisical for
   the Qodana token only). A machine with the `INFISICAL_*` connection (process environment, `.env`, or the `.env` of the main

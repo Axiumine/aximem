@@ -13,8 +13,8 @@ from app.utils.token_window import MemorySizeLimit, tokenizer_of
 
 def refusal_clause(limit: MemorySizeLimit) -> str:
     """What the server refuses, in a few words: ``a memory over 444 tokens, counted with the
-    reranker's tokenizer, is refused``, or that there is no token limit and only the character
-    limits of each field apply."""
+    reranker's tokenizer, is refused`` (the number is the one of the model that decides), or that
+    there is no token limit and only the character limits of each field apply."""
     decisive = limit.decisive
     if decisive is None:
         return "this server has no token limit, only the character limits of each field apply"

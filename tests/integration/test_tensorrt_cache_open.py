@@ -201,3 +201,49 @@ def test_a_cache_directory_that_cannot_be_used_is_named_with_the_cause_and_the_s
         f"the engine cache {blocker / 'engines' / GROUP} cannot be used ({type(cause).__name__}: {cause}). "
         "Point the engine cache directory setting of this model at a directory the process can write."
     )
+
+
+DATA_SHA = "cd" * 32
+
+
+def test_a_cold_cache_stores_the_digest_of_the_data_file_in_the_fingerprint_that_names_the_directory(tmp_path, plan, monkeypatch):
+    builds = Builds(monkeypatch, plan)
+
+    opened = open_cached(tmp_path, data_sha256=DATA_SHA)
+    opened.engine.close()
+
+    values = current(data_sha256=DATA_SHA)
+    assert values["model_data_sha256"] == DATA_SHA
+    assert opened.directory == tmp_path / GROUP / fingerprint_key(values)
+    assert json.loads((opened.directory / FINGERPRINT_NAME).read_text()) == values
+    assert builds.calls == [((ONNX, PROFILE), {"tf32": False})]
+
+
+def test_an_engine_is_found_again_for_the_same_data_file_and_rebuilt_for_another_one(tmp_path, plan, monkeypatch, caplog):
+    builds = Builds(monkeypatch, plan)
+    caplog.set_level(logging.INFO, logger=LOGGER)
+    seed(tmp_path, plan, data_sha256=DATA_SHA)
+
+    hit = open_cached(tmp_path, data_sha256=DATA_SHA)
+    hit.engine.close()
+    assert (hit.cache_hit, hit.reason, builds.calls) == (True, "cache hit", [])
+
+    other = "ef" * 32
+    changed = open_cached(tmp_path, data_sha256=other)
+    changed.engine.close()
+    assert (changed.cache_hit, builds.calls) == (False, [((ONNX, PROFILE), {"tf32": False})])
+    assert changed.reason == f"fingerprint changed: model_data_sha256 ({DATA_SHA[:40]} -> {other[:40]})"
+    kept = [entry.name for entry in (tmp_path / GROUP).iterdir() if entry.name != LOCK_NAME]
+    assert kept == [fingerprint_key(current(data_sha256=other))]  # the engine of the old data file is pruned
+
+
+def test_an_engine_cached_for_a_model_without_a_data_file_is_not_taken_for_one_with_a_data_file(tmp_path, plan, monkeypatch):
+    builds = Builds(monkeypatch, plan)
+    seed(tmp_path, plan)
+
+    opened = open_cached(tmp_path, data_sha256=DATA_SHA)
+    opened.engine.close()
+
+    assert opened.cache_hit is False
+    assert opened.reason == f"fingerprint changed: model_data_sha256 (None -> {DATA_SHA[:40]})"
+    assert len(builds.calls) == 1

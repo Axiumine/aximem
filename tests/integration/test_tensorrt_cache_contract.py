@@ -41,6 +41,29 @@ def test_the_fingerprint_holds_everything_the_plan_depends_on():
     }
 
 
+DATA_SHA = "cd" * 32
+
+
+def test_the_digest_of_a_data_file_is_part_of_the_fingerprint_when_the_model_has_one():
+    profile = OptimizationProfile((1, 2), (16, 128), (64, 512))
+    without = fingerprint(model_sha256=SHA, gpu=GPU, tf32=True, profile=profile)
+
+    with_data = fingerprint(model_sha256=SHA, gpu=GPU, tf32=True, profile=profile, data_sha256=DATA_SHA)
+
+    assert with_data == {**without, "model_data_sha256": DATA_SHA}
+    assert "model_data_sha256" not in without  # the engines cached before external data was supported are still found
+
+
+def test_a_data_file_and_another_one_and_none_have_three_directories():
+    profile = OptimizationProfile((1, 2), (16, 128), (64, 512))
+    keys = {
+        data: fingerprint_key(fingerprint(model_sha256=SHA, gpu=GPU, tf32=True, profile=profile, data_sha256=data))
+        for data in (None, DATA_SHA, "ef" * 32)
+    }
+
+    assert len(set(keys.values())) == 3
+
+
 def test_two_largest_batches_have_two_fingerprints_and_two_directories():
     """An engine built for batches of 8 must never be loaded for batches of 16, or the reverse."""
     batches = {

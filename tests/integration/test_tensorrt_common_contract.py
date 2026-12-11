@@ -21,6 +21,7 @@ from app.repositories.embeddings.tensorrt_common import (
     StartupReport,
     engine_profile,
     ensure_finite,
+    layer_norm,
     pad_batch,
 )
 from app.repositories.embeddings.tensorrt_runtime import (
@@ -69,6 +70,20 @@ def test_the_start_up_report_is_one_line_that_names_everything_the_engine_came_u
 ])
 def test_an_engine_is_built_for_one_to_the_largest_batch_of_rows_and_two_to_512_tokens(max_batch, profile):
     assert engine_profile(max_batch, typical=(20, 336)) == profile
+
+
+@pytest.mark.parametrize(("window", "profile"), [
+    (512, OptimizationProfile((1, 2), (16, 128), (16, 512))),  # the window of the bge models, and the default
+    (256, OptimizationProfile((1, 2), (16, 128), (16, 256))),
+    (64, OptimizationProfile((1, 2), (16, 64), (16, 64))),  # tuned for no more tokens than the window holds
+    (8192, OptimizationProfile((1, 2), (16, 128), (16, 8192))),
+])
+def test_an_engine_is_built_for_two_tokens_up_to_the_window_of_its_model(window, profile):
+    assert engine_profile(16, typical=(16, 128), window=window) == profile
+
+
+def test_an_engine_is_built_for_a_window_of_512_unless_the_model_has_another():
+    assert engine_profile(16, typical=(16, 128)) == engine_profile(16, typical=(16, 128), window=512)
 
 
 def test_the_start_up_report_names_the_role_of_the_adapter():
@@ -138,3 +153,38 @@ def test_a_single_short_text_is_padded_up_to_the_minimum(encode):
     assert features["input_ids"].tolist() == [[2, 7]]
     assert features["attention_mask"].tolist() == [[1, 0]]
     assert features["token_type_ids"].tolist() == [[0, 0]]
+
+
+def test_the_layer_norm_centres_each_row_and_divides_it_by_its_spread_plus_torchs_epsilon():
+    rows = np.array([[0.0, 2.0], [10.0, 12.0]])  # two rows of two: mean 1 and 11, variance 1
+    wide = np.array([[1.0, 3.0, 5.0, 7.0]])  # mean 4, variance 5
+
+    assert layer_norm(rows) == pytest.approx(
+        np.array([[-1.0, 1.0], [-1.0, 1.0]]) / np.sqrt(1.0 + 1e-5), abs=1e-14,
+    )
+    assert layer_norm(wide) == pytest.approx(np.array([[-3.0, -1.0, 1.0, 3.0]]) / np.sqrt(5.0 + 1e-5), abs=1e-14)
+
+
+def test_each_row_is_divided_by_its_own_spread_and_not_by_the_spread_of_all_the_rows():
+    rows = np.array([[0.0, 2.0], [0.0, 20.0], [-3.0, 3.0]])  # variances 1, 100 and 9: only a per-row norm tells them apart
+
+    assert layer_norm(rows) == pytest.approx(
+        np.array([[-1.0 / np.sqrt(1.0 + 1e-5), 1.0 / np.sqrt(1.0 + 1e-5)],
+                  [-10.0 / np.sqrt(100.0 + 1e-5), 10.0 / np.sqrt(100.0 + 1e-5)],
+                  [-3.0 / np.sqrt(9.0 + 1e-5), 3.0 / np.sqrt(9.0 + 1e-5)]]),
+        abs=1e-14,
+    )
+
+
+def test_the_layer_norm_gives_one_row_per_row_and_keeps_the_shape_whatever_the_spreads():
+    rows = np.array([[1.0, 2.0, 4.0], [10.0, 10.0, 40.0]])
+
+    normed = layer_norm(rows)
+
+    assert normed.shape == (2, 3)
+    assert normed.mean(axis=1) == pytest.approx([0.0, 0.0], abs=1e-12)
+    assert normed.var(axis=1) == pytest.approx([1.0, 1.0], rel=1e-4)  # each row is a unit spread, which one norm of all of them is not
+
+
+def test_a_row_of_equal_values_has_a_layer_norm_of_zeros_and_not_a_division_by_zero():
+    assert layer_norm(np.array([[2.5, 2.5, 2.5]])) == pytest.approx(np.zeros((1, 3)), abs=0)

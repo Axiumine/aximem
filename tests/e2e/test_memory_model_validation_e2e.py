@@ -265,21 +265,23 @@ class TestBlankSearchQuery:
     async def test_blank_query_never_reaches_the_embedding_adapter(self, http_client, qdrant_app):
         await _create(http_client)
         adapter = qdrant_app.memory_service.memory_repo.embedding_adapter
-        original = adapter.generate_embedding
+        original, original_query = adapter.generate_embedding, adapter.embed_query
         seen: list[str] = []
 
-        async def spy(*args, **kwargs):
-            seen.extend(str(value) for value in (*args, *kwargs.values()))
-            return await original(*args, **kwargs)
+        def watching(method):
+            async def spy(*args, **kwargs):
+                seen.extend(str(value) for value in (*args, *kwargs.values()))
+                return await method(*args, **kwargs)
+            return spy
 
-        adapter.generate_embedding = spy
+        adapter.generate_embedding, adapter.embed_query = watching(original), watching(original_query)
         try:
             response = await http_client.post(
                 "/api/v1/memories/search",
                 json={"query": "   ", "query_context": "ctx", "k": 3},
             )
         finally:
-            adapter.generate_embedding = original
+            adapter.generate_embedding, adapter.embed_query = original, original_query
 
         assert response.status_code == 400
         assert [t for t in seen if not t.strip()] == []
@@ -292,13 +294,15 @@ class TestBlankSearchQuery:
         memory_repo = qdrant_app.memory_service.memory_repo
         seen: list[str] = []
         adapter = memory_repo.embedding_adapter
-        original = adapter.generate_embedding
+        original, original_query = adapter.generate_embedding, adapter.embed_query
 
-        async def spy(*args, **kwargs):
-            seen.extend(list(args) + list(kwargs.values()))
-            return await original(*args, **kwargs)
+        def watching(method):
+            async def spy(*args, **kwargs):
+                seen.extend(list(args) + list(kwargs.values()))
+                return await method(*args, **kwargs)
+            return spy
 
-        adapter.generate_embedding = spy
+        adapter.generate_embedding, adapter.embed_query = watching(original), watching(original_query)
 
         try:
             scored = (await memory_repo.search_scored(
@@ -306,7 +310,7 @@ class TestBlankSearchQuery:
                 importance_threshold=None, project=None, exclude_ids=None,
             )).results
         finally:
-            adapter.generate_embedding = original
+            adapter.generate_embedding, adapter.embed_query = original, original_query
 
         assert scored == []
         assert seen == []

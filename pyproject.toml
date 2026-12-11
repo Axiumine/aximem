@@ -76,6 +76,10 @@ dev = [
     "memray==1.21.0 ; sys_platform != 'win32'",
     "mutmut==3.10.0",
     "mypy==2.4.1",
+    # The CPU fp32 reference of the model matrix (scripts/record_model_fixture.py): it records the golden vectors and scores
+    # that the TensorRT engines are held to (tests/models/, the model-matrix gate). It is never imported by app/ and never
+    # runs on the GPU. MIT licence.
+    "onnxruntime==1.32.0",
     "pylint==4.1.5",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",

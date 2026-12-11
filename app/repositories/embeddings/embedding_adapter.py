@@ -6,6 +6,7 @@
 import asyncio
 import logging
 import math
+from abc import abstractmethod
 from collections.abc import Sequence
 from typing import NotRequired, TypedDict
 
@@ -16,6 +17,7 @@ from openai import AzureOpenAI, OpenAI
 from app.config.settings import settings
 from app.exceptions import EmbeddingUnavailableError
 from app.protocols.embedding_protocol import EmbeddingsAdapter
+from app.repositories.embeddings.remote_window import WithTextWindow, remote_text_window
 from app.utils.url_helpers import redact_url
 
 logger = logging.getLogger(__name__)
@@ -37,7 +39,7 @@ class _OpenAIClientKwargs(TypedDict):
     base_url: NotRequired[str]  # left out entirely to keep the library default
 
 
-class _OneTextPerRequest(EmbeddingsAdapter):
+class _OneTextPerRequest(EmbeddingsAdapter, WithTextWindow):
     """Batch entry point for providers whose client embeds one text per request.
 
     ``generate_embeddings`` calls ``generate_embedding`` for each text in turn, so it keeps
@@ -45,9 +47,26 @@ class _OneTextPerRequest(EmbeddingsAdapter):
 
     A provider answers with whatever width its model has, so every vector goes through ``_checked``
     before it leaves the adapter: nothing stored or searched may have another width than the collection.
+
+    An adapter loads the tokenizer of its model when it can (``remote_text_window``), which is
+    what lets the server count a memory against the window of the model; without one it has no
+    token limit to enforce.
     """
 
     provider = "The embeddings provider"  # how an error text names the provider; each adapter sets its own
+
+    @abstractmethod
+    async def _embed(self, text: str) -> list[float]:
+        """One request: the vector of ``text`` exactly as given. Each provider writes its own."""
+        ...
+
+    async def generate_embedding(self, text: str) -> list[float]:
+        """The vector of a stored text, with ``EMBEDDING_DOCUMENT_PREFIX`` written before it (blank: none)."""
+        return await self._embed(settings.EMBEDDING_DOCUMENT_PREFIX + text)
+
+    async def embed_query(self, text: str) -> list[float]:
+        """The vector of a search query, with ``EMBEDDING_QUERY_PREFIX`` written before it (blank: none)."""
+        return await self._embed(settings.EMBEDDING_QUERY_PREFIX + text)
 
     async def generate_embeddings(self, texts: list[str]) -> list[list[float]]:
         return [await self.generate_embedding(text) for text in texts]
@@ -103,8 +122,11 @@ class AzureOpenAIAdapter(_OneTextPerRequest):
         )
         self.model = settings.AZURE_DEPLOYMENT
         self.supports_dimensions = settings.AZURE_SUPPORTS_DIMENSIONS
+        # The deployment is named after its model unless the operator renamed it: then
+        # EMBEDDING_MODEL says which model it is
+        self.text_window = remote_text_window((settings.EMBEDDING_MODEL, self.model), self.model)
 
-    async def generate_embedding(self, text: str) -> list[float]:
+    async def _embed(self, text: str) -> list[float]:
         kwargs: _EmbeddingsCreateKwargs = {
             "input": [text],
             "model": self.model,
@@ -152,8 +174,10 @@ class GoogleEmbeddingsAdapter(_OneTextPerRequest):
                 timeout=max(1, round(settings.EMBEDDING_REQUEST_TIMEOUT_SECONDS * 1000)),  # milliseconds
             ),
         )
+        # Google publishes no tokenizer: only EMBEDDING_TOKENIZER can say how to count for it
+        self.text_window = remote_text_window((), self.model)
 
-    async def generate_embedding(self, text: str) -> list[float]:
+    async def _embed(self, text: str) -> list[float]:
         try:
             response = await self.client.aio.models.embed_content(
                 model=self.model,
@@ -225,8 +249,9 @@ class OpenAIEmbeddingsAdapter(_OneTextPerRequest):
 
         self.client = OpenAI(**client_kwargs)
         self.model = settings.EMBEDDING_MODEL
+        self.text_window = remote_text_window((self.model,), self.model)
 
-    async def generate_embedding(self, text: str) -> list[float]:
+    async def _embed(self, text: str) -> list[float]:
         kwargs: _EmbeddingsCreateKwargs = {
             "input": [text],
             "model": self.model,
@@ -269,8 +294,10 @@ class OllamaEmbeddingsAdapter(_OneTextPerRequest):
             timeout=settings.EMBEDDING_REQUEST_TIMEOUT_SECONDS,
         )
         self.model = settings.EMBEDDING_MODEL
+        # An Ollama model has its own tokenizer: only EMBEDDING_TOKENIZER can say how to count
+        self.text_window = remote_text_window((), self.model)
 
-    async def generate_embedding(self, text: str) -> list[float]:
+    async def _embed(self, text: str) -> list[float]:
         try:
             response = await self.client.embed(
                 model=self.model,
