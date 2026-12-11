@@ -16,6 +16,8 @@ BGE_SIZES = {"small": 384, "base": 768, "large": 1024}
 E5_SIZES = {"small": 384, "base": 768, "large": 1024}
 # The widths the nomic-embed-text-v1.5 card cuts its vector to
 NOMIC_WIDTHS = (768, 512, 256, 128, 64)
+# What mxbai-embed-large-v1 and arctic-embed-m-v1.5 write before a query (a document gets nothing)
+QUERY_INSTRUCTION = "Represent this sentence for searching relevant passages: "
 
 
 def _bge(repository: str, dims: int) -> ModelProfile:
@@ -49,6 +51,28 @@ def _nomic(repository: str) -> ModelProfile:
     )
 
 
+def _sentence_model(
+    repository: str,
+    dims: int,
+    window: int,
+    *,
+    pooling: str = "cls",
+    normalize: bool = True,
+    query_prefix: str = "",
+    matryoshka_dims: tuple[int, ...] = (),
+) -> ModelProfile:
+    """A sentence-transformers model with no document prefix (CLS and normalised by default)."""
+    return ModelProfile(
+        repository=repository,
+        pooling=pooling,
+        normalize=normalize,
+        query_prefix=query_prefix,
+        window=window,
+        native_dims=dims,
+        matryoshka_dims=matryoshka_dims,
+    )
+
+
 def _table() -> dict[str, ModelProfile]:
     """The lines of the table, by repository."""
     lines = [
@@ -58,6 +82,17 @@ def _table() -> dict[str, ModelProfile]:
         *(_e5(f"intfloat/multilingual-e5-{size}", dims) for size, dims in E5_SIZES.items()),
         _e5("Xenova/e5-small-v2", E5_SIZES["small"]),
         _nomic("nomic-ai/nomic-embed-text-v1.5"),
+        _sentence_model(
+            "mixedbread-ai/mxbai-embed-large-v1", 1024, 512,
+            normalize=False, query_prefix=QUERY_INSTRUCTION, matryoshka_dims=(1024, 512),
+        ),
+        _sentence_model(
+            "Snowflake/snowflake-arctic-embed-m-v1.5", 768, 512,
+            query_prefix=QUERY_INSTRUCTION, matryoshka_dims=(768, 256),
+        ),
+        _sentence_model("sentence-transformers/all-MiniLM-L6-v2", 384, 256, pooling="mean"),
+        _sentence_model("sentence-transformers/all-mpnet-base-v2", 768, 384, pooling="mean"),
+        _sentence_model("BAAI/bge-m3", 1024, 8192),
     ]
     return {line.repository: line for line in lines}
 
