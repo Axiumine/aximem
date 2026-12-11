@@ -69,6 +69,7 @@ XLMR_BATCH_SCORES = [-10.192898750305176, -10.196462631225586, -10.1857929229736
 # --------------------------------------------------------------------------
 # The two shipped models have one logit: their scores are what they were
 # --------------------------------------------------------------------------
+@pytest.mark.gpu  # the engine comes from a fixture named at run time, which the marking by fixture does not see
 @pytest.mark.parametrize(
     ("reranker", "pair_scores", "batch_scores"),
     [("tensorrt_reranker", DEFAULT_PAIR_SCORES, DEFAULT_BATCH_SCORES),
@@ -88,6 +89,7 @@ def test_the_models_with_one_logit_give_the_scores_they_always_gave(
     assert batched == pytest.approx(batch_scores, abs=TOLERANCE)
 
 
+@pytest.mark.gpu
 @pytest.mark.parametrize("reranker", ["tensorrt_reranker", "xlmr_reranker"], ids=["default", "xlmr"])
 def test_the_engine_of_a_shipped_model_gives_one_logit_a_pair_and_the_score_is_that_logit(request, reranker):
     adapter = request.getfixturevalue(reranker)

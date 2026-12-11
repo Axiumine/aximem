@@ -73,7 +73,10 @@ def test_the_mirrors_and_the_revisions_of_the_repositories_they_stand_for_are_th
         "intfloat/e5-small-v2": "Xenova/e5-small-v2",
         "BAAI/bge-reranker-v2-m3": "onnx-community/bge-reranker-v2-m3-ONNX",
     }
-    assert PINNED_METADATA_REVISIONS == {"intfloat/e5-small-v2": "ffb93f3bd4047442299a41ebb6fa998a38507c52"}
+    assert PINNED_METADATA_REVISIONS == {
+        "intfloat/e5-small-v2": "ffb93f3bd4047442299a41ebb6fa998a38507c52",
+        "BAAI/bge-reranker-v2-m3": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+    }
 
 
 @pytest.mark.parametrize("supported", [True, False], ids=["a pinned model", "a model that is not pinned"])
@@ -311,3 +314,48 @@ def test_the_files_that_were_fetched_are_returned_in_the_order_they_were_asked_f
 
     assert tensorrt_model._download(REPOSITORY, root, [ONNX_FILE, TOKENIZER_FILE]) == [ONNX_FILE]
     assert tensorrt_model._download(REPOSITORY, root, [ONNX_FILE, TOKENIZER_FILE]) == []
+
+
+def metadata_pinned(monkeypatch, digests):
+    """``REPOSITORY`` pinned for its model files and for the metadata files of ``digests``."""
+    pin(monkeypatch)
+    monkeypatch.setitem(PINNED_SHA256, REPOSITORY, {**PINNED_SHA256[REPOSITORY], **digests})
+
+
+def test_pinned_metadata_is_accepted_and_a_pinned_file_that_is_not_there_is_not_missed(offline_model_with_metadata, monkeypatch):
+    model_dir, _root = offline_model_with_metadata
+    metadata_pinned(monkeypatch, {"config.json": digest(CONFIG), "modules.json": digest(b"[]")})
+
+    assert fetch_model(REPOSITORY, model_dir).onnx_sha256 == DIGESTS[ONNX_FILE]
+
+
+def test_metadata_that_is_not_the_pinned_one_is_refused_before_anything_is_recorded(offline_model_with_metadata, monkeypatch):
+    model_dir, root = offline_model_with_metadata
+    metadata_pinned(monkeypatch, {"config.json": digest(b"{}")})
+
+    with pytest.raises(TensorRTStartupError) as raised:
+        fetch_model(REPOSITORY, model_dir)
+
+    assert raised.value.cause == "model-unavailable"
+    assert str(raised.value) == (
+        f"config.json in {root} does not match the SHA-256 that this server pins for {REPOSITORY} at revision {'1' * 40}. "
+        f"Delete {root} to fetch the model again."
+    )
+    assert not (root / MANIFEST_FILE).exists()
+
+
+def test_metadata_that_is_fetched_is_held_to_the_pins_too(tmp_path, monkeypatch):
+    metadata_pinned(monkeypatch, {"config.json": digest(b"{}")})
+    FakeHub(monkeypatch, contents=WITH_METADATA)
+
+    with pytest.raises(TensorRTStartupError, match=r"^config\.json in .* does not match the SHA-256 that this server pins for"):
+        fetch_model(REPOSITORY, tmp_path)
+
+
+def test_metadata_that_the_pins_do_not_list_is_not_compared_with_them(offline_model_with_metadata, monkeypatch):
+    model_dir, root = offline_model_with_metadata
+    metadata_pinned(monkeypatch, {"modules.json": digest(b"[]")})
+
+    fetch_model(REPOSITORY, model_dir)
+
+    assert json.loads((root / MANIFEST_FILE).read_text())["sha256"]["config.json"] == digest(CONFIG)

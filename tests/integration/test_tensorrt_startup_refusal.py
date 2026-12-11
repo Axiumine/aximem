@@ -10,6 +10,7 @@ providers are TensorRT, so the only way to start would be a fallback. A case tha
 reranker alone selects another embeddings provider (one that needs no GPU and no network to be
 built), and the other way round.
 """
+import json
 import os
 import subprocess
 import sys
@@ -18,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.profile_files import BGE_FILES
 from tests.qdrant_support import drop_prefix, unique_prefix
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -277,6 +279,9 @@ def test_a_tokenizer_that_cannot_be_parsed_exits_with_the_cause(model, tensorrt_
     (root / "onnx").mkdir(parents=True)
     (root / ONNX_FILE).symlink_to(real.onnx)
     (root / TOKENIZER_FILE).write_text("{ this is not a tokenizer")
+    for name, content in BGE_FILES.items():  # the files that tell the embedder how a model nobody listed is used
+        (root / name).parent.mkdir(exist_ok=True)
+        (root / name).write_text(json.dumps(content))
     other = {"EMBEDDING_PROVIDER": "Ollama"} if model == "reranker" else {"RERANKING_ENABLED": "false"}
 
     result = run_program(
