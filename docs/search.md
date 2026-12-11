@@ -70,7 +70,7 @@ than 1.20.0 leaves (it accepts the parameter and drops it). Aximem therefore nee
 ## Embedding Providers
 
 ### TensorRT (default)
-`EMBEDDING_PROVIDER=TensorRT` embeds in the server process on the NVIDIA GPU with `BAAI/bge-small-en-v1.5` (CLS pooling, L2 normalised, 384 dimensions, texts truncated to 512 tokens), in strict fp32. There is no CPU path: a host without a usable GPU refuses to start and says why. See [GPU models](gpu-models.md).
+`EMBEDDING_PROVIDER=TensorRT` embeds in the server process on the NVIDIA GPU with `BAAI/bge-small-en-v1.5` by default (CLS pooling, L2 normalised, 384 dimensions, texts truncated to 512 tokens), in strict fp32. Any embedder of the [supported models](gpu-models.md#supported-models) can be chosen instead: the pooling, the prefixes and the window are read from the model's own files, a search query is embedded with the query prefix of the model (`query: ` for e5) and a stored text with its document prefix, so the two sides of a search are not the same text for such a model. There is no CPU path: a host without a usable GPU refuses to start and says why. See [GPU models](gpu-models.md).
 
 The model reads at most 512 tokens, so the server counts every new or edited memory with the tokenizer of each local model
 and refuses one over the limit of either, so that every word that is stored can be found: 445 tokens with the default models

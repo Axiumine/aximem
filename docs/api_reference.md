@@ -373,7 +373,7 @@ never exceed the server's `MEMORY_TOKEN_BUDGET`, which applies when the field is
 ```
 
 `primary_memories` are memory objects as above (sorted by importance, then by search order), `scores` has one
-entry per primary memory in the same order (`rerank_score` is `null` unless reranking is enabled), and each
+entry per primary memory in the same order (`rerank_score` is `null` unless reranking is enabled; it is on the scale of the reranker model, a logit for the local ones, so compare the order and not the value), and each
 entry of `linked_memories` names the primary it hangs from in `link_source_id`. `total_count` counts the primary and the linked
 memories returned and `token_count` the tokens they use. `truncated` is `true` when memories were dropped because of the token
 budget or `MEMORY_MAX_MEMORIES`.
