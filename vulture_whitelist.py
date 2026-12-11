@@ -49,12 +49,7 @@ Settings.AGENT_MODEL
 TensorRTEmbedder.embed_query
 ModelProfile.external_data
 METADATA_FILES  # the metadata files of a model: read by the profile, fetched by the model files
-
-# --- the files of a model with external data (tensorrt_model.py) ------------------------------------
-# ``onnx_data`` and ``onnx_data_sha256`` are what the embedder and the reranker pass on to ``open_engine`` (as
-# ``data_sha256``) for a model whose weights are in ``onnx/model.onnx_data``; the name leaves this group when they do.
-ModelFiles.onnx_data
-ModelFiles.onnx_data_sha256
+ModelFiles.onnx_data  # where the external data of a model sits: the engine reads it beside the graph, tests read it here
 
 # --- pydantic-settings hook, called by BaseSettings when it builds the sources ---------------
 # settings_customise_sources keeps the working directory's settings file from naming the CLI's server (SR-1).

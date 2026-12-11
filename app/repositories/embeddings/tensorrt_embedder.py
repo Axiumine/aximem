@@ -119,6 +119,7 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
         opened = open_engine(
             onnx_path=files.onnx,
             model_sha256=files.onnx_sha256,
+            data_sha256=files.onnx_data_sha256,
             group_name=model_slug(self.model, "EMBEDDING_MODEL"),
             cache_dir=Path(cache_dir or settings.EMBEDDING_ENGINE_CACHE_DIR),
             gpu=gpu,
