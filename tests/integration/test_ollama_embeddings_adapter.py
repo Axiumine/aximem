@@ -19,6 +19,8 @@ def mock_settings():
         mock.EMBEDDING_MODEL = "nomic-embed-text"
         mock.EMBEDDING_DIMENSIONS = 768
         mock.EMBEDDING_REQUEST_TIMEOUT_SECONDS = 45.0
+        mock.EMBEDDING_QUERY_PREFIX = ""
+        mock.EMBEDDING_DOCUMENT_PREFIX = ""
         yield mock
 
 

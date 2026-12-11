@@ -106,6 +106,7 @@ async def seed(world: World, *memories: MemoryCreate, tenant: UUID | None = None
     world.store.calls.clear()
     world.store.results.clear()
     world.embedder.generate_embedding.reset_mock()
+    world.embedder.embed_query.reset_mock()
     return created
 
 

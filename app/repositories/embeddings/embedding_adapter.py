@@ -6,6 +6,7 @@
 import asyncio
 import logging
 import math
+from abc import abstractmethod
 from collections.abc import Sequence
 from typing import NotRequired, TypedDict
 
@@ -49,12 +50,21 @@ class _OneTextPerRequest(EmbeddingsAdapter):
 
     provider = "The embeddings provider"  # how an error text names the provider; each adapter sets its own
 
-    async def generate_embeddings(self, texts: list[str]) -> list[list[float]]:
-        return [await self.generate_embedding(text) for text in texts]
+    @abstractmethod
+    async def _embed(self, text: str) -> list[float]:
+        """One request: the vector of ``text`` exactly as given. Each provider writes its own."""
+        ...
+
+    async def generate_embedding(self, text: str) -> list[float]:
+        """The vector of a stored text, with ``EMBEDDING_DOCUMENT_PREFIX`` written before it (blank: none)."""
+        return await self._embed(settings.EMBEDDING_DOCUMENT_PREFIX + text)
 
     async def embed_query(self, text: str) -> list[float]:
-        """The vector of a search query: the call for a stored text, until a prefix is set."""
-        return await self.generate_embedding(text)
+        """The vector of a search query, with ``EMBEDDING_QUERY_PREFIX`` written before it (blank: none)."""
+        return await self._embed(settings.EMBEDDING_QUERY_PREFIX + text)
+
+    async def generate_embeddings(self, texts: list[str]) -> list[list[float]]:
+        return [await self.generate_embedding(text) for text in texts]
 
     def _checked(self, vector: Sequence[float]) -> list[float]:
         """The vector as floats, refusing one that is not ``EMBEDDING_DIMENSIONS`` wide or holds a non-finite number.
@@ -108,7 +118,7 @@ class AzureOpenAIAdapter(_OneTextPerRequest):
         self.model = settings.AZURE_DEPLOYMENT
         self.supports_dimensions = settings.AZURE_SUPPORTS_DIMENSIONS
 
-    async def generate_embedding(self, text: str) -> list[float]:
+    async def _embed(self, text: str) -> list[float]:
         kwargs: _EmbeddingsCreateKwargs = {
             "input": [text],
             "model": self.model,
@@ -157,7 +167,7 @@ class GoogleEmbeddingsAdapter(_OneTextPerRequest):
             ),
         )
 
-    async def generate_embedding(self, text: str) -> list[float]:
+    async def _embed(self, text: str) -> list[float]:
         try:
             response = await self.client.aio.models.embed_content(
                 model=self.model,
@@ -230,7 +240,7 @@ class OpenAIEmbeddingsAdapter(_OneTextPerRequest):
         self.client = OpenAI(**client_kwargs)
         self.model = settings.EMBEDDING_MODEL
 
-    async def generate_embedding(self, text: str) -> list[float]:
+    async def _embed(self, text: str) -> list[float]:
         kwargs: _EmbeddingsCreateKwargs = {
             "input": [text],
             "model": self.model,
@@ -274,7 +284,7 @@ class OllamaEmbeddingsAdapter(_OneTextPerRequest):
         )
         self.model = settings.EMBEDDING_MODEL
 
-    async def generate_embedding(self, text: str) -> list[float]:
+    async def _embed(self, text: str) -> list[float]:
         try:
             response = await self.client.embed(
                 model=self.model,

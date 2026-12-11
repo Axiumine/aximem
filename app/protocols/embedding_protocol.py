@@ -18,6 +18,9 @@ class EmbeddingsAdapter(Protocol):
     an instruction before the query). ``generate_embedding`` and ``generate_embeddings`` embed a
     **stored text** (the document side); a search embeds its query with ``embed_query``. An
     adapter whose model treats both alike answers both with the same vector.
+
+    What a model needs written before a text, and how it pools, is the adapter's business: a caller
+    passes the text as it is and never sees a prefix.
     """
     async def generate_embedding(self, text: str) -> list[float]:
         ...
