@@ -270,7 +270,7 @@ def test_a_profile_differs_from_the_fixture_by_the_fields_that_are_not_equal_and
         "pooling": ("mean", "cls"), "query_prefix": ("query: ", ""),
     }
     assert support.profile_differences({"input_names": ["input_ids", "attention_mask"]}, resolved) == {
-        "input_names": (["input_ids", "attention_mask"], ["input_ids", "attention_mask", "token_type_ids"]),
+        "input_names": (["attention_mask", "input_ids"], ["attention_mask", "input_ids", "token_type_ids"]),
     }
 
 
@@ -418,3 +418,14 @@ def test_the_special_tokens_are_counted_on_a_tokenizer_that_pads_and_cuts_at_a_f
     tokenizer.save(str(path))
 
     assert tokenizer_facts(path) == {"pad_token": "[PAD]", "pad_id": 1, "single_special_tokens": 2, "pair_special_tokens": 3}
+
+
+def test_the_inputs_of_a_profile_are_the_same_in_any_order_and_a_field_can_be_left_out():
+    resolved = profile_for("a/b")
+    shuffled = ["token_type_ids", "input_ids", "attention_mask"]
+
+    assert support.profile_differences({"input_names": shuffled}, resolved) == {}
+    assert support.profile_differences({"input_names": ["input_ids"]}, resolved) == {
+        "input_names": (["input_ids"], ["attention_mask", "input_ids", "token_type_ids"]),
+    }
+    assert support.profile_differences({"window": 8}, resolved, ignore=("window",)) == {}

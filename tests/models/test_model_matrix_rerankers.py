@@ -65,7 +65,8 @@ def test_the_engine_is_built_from_the_file_the_reference_was_computed_from(built
 def test_the_model_resolves_the_profile_of_the_fixture(built):
     resolved = support.resolved_profile(built.adapter, built.fixture)
 
-    assert support.profile_differences(built.fixture["profile"], resolved) == {}
+    # a reranker holds no profile: it knows its logits and its inputs, and the model's files say whether the weights are in a second one
+    assert support.profile_differences(built.fixture["profile"], resolved, ignore=("external_data",)) == {}
 
 
 def test_the_engine_takes_the_inputs_the_profile_names(built):

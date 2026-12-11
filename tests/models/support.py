@@ -75,22 +75,30 @@ def resolved_profile(adapter: Any, fixture: dict[str, Any]) -> Any:
 
     A reranker that has read the layout of its logits from the engine (``adapter.logits``) says it there.
     """
-    profile = getattr(adapter, "profile", None) or profile_for(fixture["repository"], fixture["revision"])
+    held = getattr(adapter, "profile", None)
+    profile = held or profile_for(fixture["repository"], fixture["revision"])
     layout = getattr(adapter, "logits", None)
-    return replace(profile, logits=layout) if isinstance(layout, str) else profile
+    profile = replace(profile, logits=layout) if isinstance(layout, str) else profile
+    if held is None:  # an adapter without a profile still knows what its engine takes
+        profile = replace(profile, input_names=tuple(adapter._engine.input_names))
+    return profile
 
 
-def profile_differences(expected: dict[str, Any], actual: Any) -> dict[str, tuple[Any, Any]]:
+def profile_differences(
+    expected: dict[str, Any], actual: Any, ignore: tuple[str, ...] = (),
+) -> dict[str, tuple[Any, Any]]:
     """The fields of the fixture's profile that the resolved one does not have, as (fixture, resolved).
 
     The width of the vector (``native_dims``) is held by the golden vectors; a profile that does not know it yet is not a
-    difference.
+    difference. The inputs are the same whatever their order, and ``ignore`` names the fields that are left out.
     """
     found = {}
-    for name, want in expected.items():
+    for name, wanted in expected.items():
         have = getattr(actual, name)
         have = list(have) if isinstance(have, tuple) else have
-        if have != want and not (name == "native_dims" and have is None):
+        want = sorted(wanted) if name == "input_names" else wanted
+        have = sorted(have) if name == "input_names" else have
+        if name not in ignore and have != want and not (name == "native_dims" and have is None):
             found[name] = (want, have)
     return found
 
