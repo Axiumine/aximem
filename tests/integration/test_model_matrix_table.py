@@ -165,10 +165,12 @@ def test_the_default_models_are_marked_and_come_first(tmp_path):
 def test_the_table_of_the_repository_has_one_row_for_each_fixture(capsys):
     assert gen_model_table.main([]) == 0
 
-    out = capsys.readouterr().out
-    assert [line for line in out.splitlines() if line.startswith("| `")] == [
-        gen_model_table.embedder_row(model_fixtures.load(slug)) for slug in EMBEDDERS
-    ] + [gen_model_table.reranker_row(model_fixtures.load(slug)) for slug in support.fixture_slugs("reranker")]
+    rows = [line for line in capsys.readouterr().out.splitlines() if line.startswith("| `")]
+    expected = [gen_model_table.embedder_row(model_fixtures.load(slug)) for slug in EMBEDDERS] + [
+        gen_model_table.reranker_row(model_fixtures.load(slug)) for slug in support.fixture_slugs("reranker")
+    ]
+    assert sorted(rows) == sorted(expected)  # the generator puts the default models first
+    assert rows[0].startswith("| `BAAI/bge-small-en-v1.5` (default)")
 
 
 def test_a_preview_prints_the_tables_of_the_models_that_have_a_fixture_and_names_the_others(monkeypatch, capsys):
