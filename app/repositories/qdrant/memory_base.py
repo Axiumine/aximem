@@ -63,9 +63,10 @@ def text_room(window: TextWindow, prefix: str) -> int:
 
     The prefix is counted without the space that ends it, which a tokenizer joins to the first
     word of the text or leaves out (counted alone, the space is a token of its own for a
-    SentencePiece or a byte-pair tokenizer, which the text then does not pay).
+    SentencePiece or a byte-pair tokenizer, which the text then does not pay). A space that
+    starts it is part of what is written, and counts.
     """
-    written = prefix.strip()
+    written = prefix.rstrip()
     prefix_tokens = window.count_tokens([written])[0] if written else 0
     special = window.text_special_tokens
     return embedder_token_limit(window.profile.window, special, prefix_tokens)

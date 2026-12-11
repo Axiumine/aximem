@@ -38,7 +38,12 @@ def embedding_names() -> set[str]:
         name for name in Settings.model_fields if name.startswith(SETTING_OWNERS) and has_part(name, SETTING_PARTS)
     }
     fields = {field.name for field in dataclasses.fields(model_profile.ModelProfile) if has_part(field.name, PROFILE_PARTS)}
-    constants = {name for name in vars(model_profile) if not name.startswith("_") and has_part(name.lower(), PROFILE_PARTS)}
+    # mutmut adds the mutants of a function to its module as names of their own (``x__pooling_of__mutmut_1``,
+    # ``mutants_x__choose_pooling__mutmut``): not constants
+    constants = {
+        name for name in vars(model_profile)
+        if not name.startswith("_") and "mutmut" not in name and has_part(name.lower(), PROFILE_PARTS)
+    }
     return settings | fields | constants
 
 

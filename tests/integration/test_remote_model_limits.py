@@ -166,6 +166,7 @@ def test_a_tokenizer_file_that_cannot_be_parsed_is_refused_naming_the_setting_an
         hold_tokenizer("RERANKING_TOKENIZER", str(broken))
 
     assert isinstance(refused.value.__cause__, Exception)
+    assert str(refused.value).endswith(f"({type(refused.value.__cause__).__name__}: {refused.value.__cause__})")  # the cause, named
 
 
 def test_the_data_of_a_tiktoken_encoding_is_loaded_within_the_start_up_limit(monkeypatch):
@@ -332,6 +333,7 @@ def test_google_and_ollama_hold_a_tokenizer_only_when_the_operator_names_one(pro
 
     assert unnamed.text_window is None
     assert (named.text_window.profile.window, named.text_window.text_special_tokens) == (512, 2)
+    assert named.text_window.profile.repository == OPENAI_MODEL == named.model  # the profile names the model it counts for
 
 
 def test_the_gateway_holds_a_tokenizer_only_when_the_operator_names_one(bge_tokenizer, monkeypatch):
@@ -443,6 +445,13 @@ async def test_the_space_that_ends_a_prefix_is_not_a_token_the_text_pays_for(iso
     assert len(encoding.encode("passage: ")) == 4  # counted alone, the trailing space is a token
     assert len(encoding.encode("passage: hello")) - len(encoding.encode("hello")) == 3  # in front of a word it joins the word
     assert repo.size_limit().embedder == 8191 - 3
+
+    monkeypatch.setattr(settings, "EMBEDDING_DOCUMENT_PREFIX", " passage: ")  # a space before the prefix is written: it counts
+    assert len(encoding.encode(" passage: hello")) - len(encoding.encode("hello")) == 2
+    assert repo.size_limit().embedder == 8191 - 2
+
+    monkeypatch.setattr(settings, "EMBEDDING_DOCUMENT_PREFIX", "   ")  # nothing but spaces writes no token that the text pays for
+    assert repo.size_limit().embedder == 8191
 
 
 async def test_a_prefix_that_leaves_no_room_for_a_memory_stops_the_server_and_says_why(
