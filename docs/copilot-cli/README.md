@@ -7,9 +7,9 @@ Custom agents and skills for using Aximem with [GitHub Copilot CLI](https://gith
 Ensure you have:
 - [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli) installed
 - A GitHub Copilot subscription (Pro, Pro+, Business, or Enterprise)
-- Aximem installed. Its first PyPI release is pending (before it, `uv tool install .` in a checkout puts the `aximem` command
-  on your `PATH`); after it, `uv tool install --extra-index-url https://pypi.nvidia.com aximem` does, and `uvx aximem`
-  runs it without installing
+- Aximem installed. Its first PyPI release is pending (before it, `uv tool install .` in a checkout puts the `aximem` and `aximem-admin` commands
+  on your `PATH`); after it, `uv tool install --extra-index-url https://pypi.nvidia.com aximem` does, and `uvx --from aximem aximem-admin`
+  runs the server without installing (`aximem-admin` starts it)
 - A Qdrant server and an NVIDIA GPU for the default embedder, as in the [README](../../README.md#quick-start)
 
 ## MCP Server Configuration
@@ -34,7 +34,7 @@ copilot
 /mcp add
 # Enter the following:
 #   Name: aximem
-#   Command: aximem
+#   Command: aximem-admin
 #   Arguments: serve --transport stdio
 # Press Ctrl+S to save
 ```
@@ -50,7 +50,7 @@ Alternatively, edit `~/.copilot/mcp-config.json` directly:
 {
   "mcpServers": {
     "aximem": {
-      "command": "aximem",
+      "command": "aximem-admin",
       "args": ["serve", "--transport", "stdio"],
       "env": {
         "AUTH_MODE": "none"
@@ -68,7 +68,7 @@ For another Qdrant, custom embeddings, or environment variables:
 {
   "mcpServers": {
     "aximem": {
-      "command": "aximem",
+      "command": "aximem-admin",
       "args": ["serve", "--transport", "stdio"],
       "env": {
         "AUTH_MODE": "none",
@@ -241,9 +241,9 @@ See the [Agent Skills documentation](https://docs.github.com/en/copilot/concepts
 
 ### MCP Server Not Found
 
-Verify the `aximem` command is on your `PATH`:
+Verify the `aximem-admin` command (it starts the server) is on your `PATH`:
 ```bash
-which aximem
+which aximem-admin
 ```
 
 If not found, install it from PyPI with `uv tool install --extra-index-url https://pypi.nvidia.com aximem` (needs
@@ -254,7 +254,7 @@ If not found, install it from PyPI with `uv tool install --extra-index-url https
 Run the command by hand to read the reason; it is one `Error:` line. The usual causes: no `AUTH_MODE` (set
 `AUTH_MODE=none` as above), a Qdrant that does not answer at `QDRANT_URL`, or no visible NVIDIA GPU.
 ```bash
-AUTH_MODE=none aximem serve --transport stdio
+AUTH_MODE=none aximem-admin serve --transport stdio
 ```
 
 ### Check MCP Configuration

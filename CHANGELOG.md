@@ -224,30 +224,53 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Changed
 
-- **Breaking: two command lines, `aximem` for clients and `aximem-admin` for operators** (owner decision 2026-12-11). A person who
-  hands the CLI to an agent could not allow `aximem memory search` without allowing `aximem restore --yes`, and the client could
-  go straight to Qdrant. Both console scripts come from the same wheel. `aximem` keeps `tools`, `call`, `memory`, `auth` and
-  `--version` and reaches the data through a server only: `--local` is gone (an unknown flag), and with neither `--server` nor
-  `AXIMEM_SERVER` it ends with exit code 1 and the line "no server set: run `aximem auth login --server URL`" instead of
-  falling back to Qdrant; a bare `aximem` prints the help. Every command that needs the Qdrant key moved to `aximem-admin`;
-  `aximem` refuses the old spelling with exit code 2 and "moved to `aximem-admin <verb>`", with no alias that still runs it.
-  `aximem-admin tools|call|memory` always run in process (no `--server`, no `--local`), and `uv run main.py` is the admin path.
-  The split is proved, not assumed: an import-linter contract (`cli-client`) forbids the client module from reaching
-  `app.bootstrap`, the in-process executor, the operator commands, `app.repositories` and `qdrant_client`, and a test lists the
-  modules that a client process really loads. The package gate refuses a wheel whose `entry_points.txt` is not both scripts, and the
-  wheel gate runs `--help` of each. What moved:
+- **Breaking: the command line is split into `aximem`, for clients, and `aximem-admin`, for operators** (owner decision 2026-12-11).
+  People give the CLI to their agents to save tokens, and one program held both the client verbs and the operator verbs, so an
+  agent that may run `aximem memory search` could also run `aximem restore --yes`; the client could also go straight to Qdrant
+  (`--local`, and local was the default when no server was set). Now the one wheel installs two console scripts. `aximem` has
+  `tools`, `call`, `memory`, `auth` and `--version`, reaches the data through a server only, and has no code path to Qdrant (the
+  import-linter contract `cli-client` forbids its entry module the bootstrap, the in-process executor, the operator commands,
+  the repositories and the Qdrant library). `aximem-admin` holds everything that needs the Qdrant key. A permission rule can
+  therefore allow `aximem` and deny `aximem-admin`, and the client `--help` lists no operator verb. The wall itself is the OS
+  user that holds the key and the mode of its file, not the command name: [Security: Two CLIs](docs/security.md#two-clis)
+  says what the split does not stop (passwordless `sudo`, the group `docker`, stdio).
 
   | Before | Now |
   |---|---|
-  | `aximem serve`, bare `aximem`, `aximem --transport ...` | `aximem-admin serve`, bare `aximem-admin`, `aximem-admin --transport ...` |
-  | `aximem re-embed`, `aximem --re-embed` | `aximem-admin re-embed` |
+  | `aximem serve ...` | `aximem-admin serve ...` |
+  | `aximem re-embed ...` | `aximem-admin re-embed ...` |
   | `aximem backup`, `restore`, `export`, `import`, `qdrant-check` | `aximem-admin backup`, `restore`, `export`, `import`, `qdrant-check` |
-  | `aximem tools`, `call`, `memory` with `--local` or with no server set | `aximem-admin tools`, `call`, `memory` (in process) |
-  | `aximem tools`, `call`, `memory` with `--server` or `AXIMEM_SERVER` | unchanged |
+  | bare `aximem`, `aximem --transport ...`, `aximem --re-embed ...` (the launcher, also `uvx aximem`) | `aximem-admin`, `aximem-admin --transport ...`, `aximem-admin --re-embed ...` (also `uvx --from aximem aximem-admin`, and `uv run main.py` as before); bare `aximem` prints its help and starts no server |
+  | `aximem memory\|tools\|call --local`, or with no server set | `aximem-admin memory\|tools\|call`, which always run in process (no `--server`, no `--local`), for repair while the server is down |
+  | `aximem memory\|tools\|call`, `aximem auth` against a server | unchanged: `aximem ...` with `--server URL` or `AXIMEM_SERVER` |
 
-  The Nix app and wrapper run `aximem-admin`; the messages that told an operator to run `aximem re-embed` say
-  `aximem-admin re-embed`; the release smoke script and the test harness start the server with `aximem-admin`.
-  `app/routes/cli/client.py`, `admin.py` and `parser.py` (the two trees and the runners that name no executor).
+  - **Exit codes.** `aximem` with neither `--server` nor `AXIMEM_SERVER` ends with exit code 1 and the line below; it never
+    falls back to Qdrant, and `aximem auth status` ends the same way (it used to print the local mode). An operator verb or a
+    flag of the launcher (`--transport`, `--host`, `--port`, `--re-embed`, `--batch-size`, `--dry-run`) ends with exit code 2
+    and a line such as the second one below; nothing runs, and there is no alias that still serves the old spelling. `--local`
+    is removed and is an unknown flag (exit code 2).
+
+    ```text
+    Error: no server set: run `aximem auth login --server URL` (or set AXIMEM_SERVER, or pass --server)
+    Error: `aximem backup` moved to `aximem-admin backup`
+    ```
+
+  - **What to change.** The unit of a service (`ExecStart=.../aximem-admin serve --transport http ...`; the example units in
+    `contrib/systemd/` and [docs/systemd.md](docs/systemd.md) are updated), the script of a nightly export (`aximem-admin export`),
+    and every MCP client entry that starts the server itself: `uvx aximem` or a bare `aximem` becomes
+    `uvx --from aximem aximem-admin serve --transport stdio` or `aximem-admin serve --transport stdio` (the guides of
+    [docs/connectivity_guide.md](docs/connectivity_guide.md) and of Claude Code, Cursor, Codex, Gemini CLI, OpenCode and Copilot CLI
+    are updated, and the Cursor install link carries the new command). An HTTP entry changes nothing. The Nix flake wraps both
+    commands and runs `aximem-admin` as its default app (`nix run .`).
+  - **Documents.** The README, the configuration guide ("CLI Configuration" now lists what moved), the embedding migration guide,
+    the GPU models guide, `docs/security.md` (a new section "Two CLIs", the requirement SEC-8, and SEC-7 and SEC-3 for the client),
+    the skills `aximem-cli-setup` and `aximem-mcp-setup`, `architecture.md` and `.env.example` name the command that runs each
+    verb. Not in this change: a client-only package without the Qdrant and TensorRT dependencies, and a hard delete command.
+  - **Proof and follow-through.** `tests/integration/test_cli_client_isolation.py` lists the modules that a client process really
+    loads (none of the operator side, Qdrant or the models), in step with the contract. The package gate refuses a wheel whose
+    `entry_points.txt` is not exactly both scripts and the wheel gate runs `--help` of each. The release smoke script and the
+    test harness start the server with `aximem-admin`, and the messages that told an operator to run `aximem re-embed` say
+    `aximem-admin re-embed`. The code is `app/routes/cli/client.py`, `admin.py` and `parser.py`.
 
 - **The `mutation` gate mutates the functions that a push changes, not whole modules** (owner decision). A change of 25
   modules and 7,800 lines is about 8,000 mutants, 15 to 18 hours of the GPU, more than the 4 hours that the runner job may take. The

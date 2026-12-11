@@ -20,7 +20,7 @@ You need to run a re-embedding migration whenever you change any of these settin
 | `EMBEDDING_TF32` | `false` -> `true` (TensorRT only; TF32 changes the vectors slightly) |
 | `GATEWAY_BACKEND`, `GATEWAY_MODEL` | another backend or model behind the same gateway |
 
-The same run also moves the data to a new Qdrant layout: after you change `QDRANT_SHARD_NUMBER`, `QDRANT_REPLICATION_FACTOR` or `QDRANT_WRITE_CONSISTENCY_FACTOR` (a collection keeps the layout it was made with, and the server refuses to start on a mismatch), `aximem re-embed` creates the new memory collection in the layout the settings describe and rebuilds the links collection in it (see Step 3). Stop the server first.
+The same run also moves the data to a new Qdrant layout: after you change `QDRANT_SHARD_NUMBER`, `QDRANT_REPLICATION_FACTOR` or `QDRANT_WRITE_CONSISTENCY_FACTOR` (a collection keeps the layout it was made with, and the server refuses to start on a mismatch), `aximem-admin re-embed` creates the new memory collection in the layout the settings describe and rebuilds the links collection in it (see Step 3). Stop the server first.
 
 If you only change non-embedding settings (auth, reranking, etc.), no re-embedding is needed.
 
@@ -28,7 +28,7 @@ If you only change non-embedding settings (auth, reranking, etc.), no re-embeddi
 
 ## Quick Start
 
-> **Warning: `aximem re-embed` starts the migration at once, with no confirmation, and it must run while nothing else writes.**
+> **Warning: `aximem-admin re-embed` starts the migration at once, with no confirmation, and it must run while nothing else writes.**
 >
 > - **Stop every server before you run it, and start them after it has finished.** The switch of the live collection and the
 >   rebuild of the links must happen while nothing is writing; a server left running refuses the writes that carry a
@@ -36,7 +36,7 @@ If you only change non-embedding settings (auth, reranking, etc.), no re-embeddi
 > - **When you changed `QDRANT_SHARD_NUMBER`, `QDRANT_REPLICATION_FACTOR` or `QDRANT_WRITE_CONSISTENCY_FACTOR`, the old
 >   links collection is removed** after its links were copied into a new one in the new layout, and the previous links are
 >   not kept. The previous memory collection is kept until you delete it.
-> - Take an `aximem backup` first if you want to be able to go back to the old layout or the old links, and use `--dry-run`
+> - Take an `aximem-admin backup` first if you want to be able to go back to the old layout or the old links, and use `--dry-run`
 >   to see what would happen before anything is changed.
 
 ```bash
@@ -47,10 +47,10 @@ EMBEDDING_DIMENSIONS=1536
 OPENAI_API_KEY=sk-...
 
 # 2. Preview what will happen (no changes made)
-aximem --re-embed --dry-run
+aximem-admin --re-embed --dry-run
 
 # 3. Run the migration
-aximem --re-embed
+aximem-admin --re-embed
 ```
 
 If running from source:
@@ -74,7 +74,7 @@ collection that serves searches changes only when the copy is complete and valid
 the live collection still holds vectors of another width, and when it holds no memories yet.
 
 ```bash
-aximem --re-embed [--batch-size N] [--dry-run]
+aximem-admin --re-embed [--batch-size N] [--dry-run]
 ```
 
 `--batch-size` and `--dry-run` only apply together with `--re-embed`; used alone they are rejected with a usage error instead of starting the server.
@@ -86,8 +86,8 @@ Number of memories to process per batch. Must be a whole number of at least `1`;
 Lower values use less memory and are safer for rate-limited APIs. Higher values are faster for local providers like TensorRT. Each batch is handed to the provider as one list of texts: TensorRT embeds it natively (in chunks of at most `EMBEDDING_MAX_BATCH` texts, 8 by default, one GPU call per chunk: a higher value is faster and costs GPU memory, see [Choosing the batch sizes](../README.md#choosing-the-batch-sizes)) and the `gateway` provider sends it as one request (split into requests of at most 256 texts when the batch is larger); the other remote providers still embed the texts of a batch one at a time.
 
 ```bash
-aximem --re-embed --batch-size 50    # faster for local providers
-aximem --re-embed --batch-size 5     # conservative for rate-limited APIs
+aximem-admin --re-embed --batch-size 50    # faster for local providers
+aximem-admin --re-embed --batch-size 5     # conservative for rate-limited APIs
 ```
 
 ### `--dry-run`
@@ -97,7 +97,7 @@ The preview is read-only: it creates no collection and writes no point. A Qdrant
 Aximem collections yet is reported as empty.
 
 ```bash
-aximem --re-embed --dry-run
+aximem-admin --re-embed --dry-run
 ```
 
 Output:
@@ -204,14 +204,14 @@ memory collection keeps the old layout, and the previous links are not kept.
 
 **A run stopped half way** (power loss, `kill -9`, a node that went away) can leave the links only in the staging
 collection: the old links collection is gone and the new one is missing or does not hold them all yet. While
-`<prefix>_links_relayout` exists, `aximem serve`, `aximem import`, `aximem backup` and `aximem export` refuse with
-`Qdrant collection <prefix>_links_relayout holds the links of <prefix>_links: an aximem re-embed ... stopped ... Run
-aximem re-embed again`, because a server that started anyway would show no links and a backup or an export would leave
-them out. Run `aximem re-embed` again. The first thing that run does, before it embeds anything, is to copy the staged
+`<prefix>_links_relayout` exists, `aximem-admin serve`, `aximem-admin import`, `aximem-admin backup` and `aximem-admin export` refuse with
+`Qdrant collection <prefix>_links_relayout holds the links of <prefix>_links: an aximem-admin re-embed ... stopped ... Run
+aximem-admin re-embed again`, because a server that started anyway would show no links and a backup or an export would leave
+them out. Run `aximem-admin re-embed` again. The first thing that run does, before it embeds anything, is to copy the staged
 links back and remove the staging collection, so the links are whole again within moments, whatever becomes of the rest
 of the run (it then goes on as any `re-embed` does: it embeds every memory again into another new generation and
 switches to it, which takes as long as the first run; stop it with Ctrl+C after the links are back if all you wanted was
-the links, and the new generation is discarded). `aximem restore` removes the staging collection, because the snapshot is
+the links, and the new generation is discarded). `aximem-admin restore` removes the staging collection, because the snapshot is
 the source of truth for the links.
 
 ---
@@ -219,7 +219,7 @@ the source of truth for the links.
 ## A server that keeps running
 
 A server checks which embedder made the vectors of the live collection when it starts, and refuses to start when it
-is not its own. A server that was started before `aximem re-embed` switched the alias to a generation of another
+is not its own. A server that was started before `aximem-admin re-embed` switched the alias to a generation of another
 embedder (another provider, model, width, precision or gateway backend) would otherwise go on writing vectors of the
 old model into the new generation, where nothing compares them with the others. Every write that carries a vector
 (creating a memory, editing one, a targeted rebuild, `import`) therefore looks at the embedder the live generation
@@ -229,19 +229,19 @@ are the exceptions, described below the example):
 
 ```
 The memory collection aximem_memories_20261020t101500ab12 now holds vectors made with provider TensorRT, model ...,
-but this server embeds with provider TensorRT, model ...: `aximem re-embed` switched the memories to another embedder
+but this server embeds with provider TensorRT, model ...: `aximem-admin re-embed` switched the memories to another embedder
 while the server was running. Nothing was written. Restart the server with the settings of the new embedder (and stop
-every server before the next `aximem re-embed`)
+every server before the next `aximem-admin re-embed`)
 ```
 
 REST answers 409 with that text and MCP shows it as a tool error. Reads keep working. A write that the switch overtook
 (the alias moved while the memory was being stored or edited) did land, in the previous generation, and the catch-up copy
-of `aximem re-embed` may or may not carry it into the new one, so its text does not say that nothing was written; it says
-``The write was made just before the switch, into the previous collection, and `aximem re-embed` may or may not have carried
+of `aximem-admin re-embed` may or may not carry it into the new one, so its text does not say that nothing was written; it says
+``The write was made just before the switch, into the previous collection, and `aximem-admin re-embed` may or may not have carried
 it into the new one: look for the memory before repeating the request.`` Look for the memory (search it or list the
-project) before you create it or change it again, or the request may be applied twice. `aximem import` is a command, not
+project) before you create it or change it again, or the request may be applied twice. `aximem-admin import` is a command, not
 a request: one that the switch overtook ends with `Error:` and a text that says ``The import was written, wholly or in
-part, just before the switch, into the previous collection, and `aximem re-embed` may or may not have carried it into the
+part, just before the switch, into the previous collection, and `aximem-admin re-embed` may or may not have carried it into the
 new one: repeat the import after the restart, which leaves a memory that exists as it is, so nothing is stored
 twice.`` An import is made to be repeated: a memory that exists (same id) is left exactly as it is. Repeating the
 request does not help otherwise: the cure is the restart below. The cure is to restart the
@@ -258,7 +258,7 @@ stopped first.
 ## Recovering Obsolete-Memory Warnings
 
 Older full rebuilds removed vectors for obsolete memories. This prevented `create_memory` from
-warning when new content closely matched them. After upgrading, run `aximem --re-embed` once,
+warning when new content closely matched them. After upgrading, run `aximem-admin --re-embed` once,
 even if your embedding settings have not changed. The rebuild regenerates missing vectors from the
 stored memory content using the current model and dimensions. It also works when every memory is
 obsolete.
@@ -285,7 +285,7 @@ An unknown project scope, or one that holds none of your memories, is rejected w
 The tool is designed to be safe. The live memory collection is never modified by a run that does not finish, so there
 is nothing to restore. The one thing a run changes after it has switched is the links collection, when its layout
 differs from the settings: if that run is stopped half way, the links wait in `<prefix>_links_relayout` until
-`aximem re-embed` is run again (see "Step 3" above).
+`aximem-admin re-embed` is run again (see "Step 3" above).
 
 ### Automatic Discard
 
@@ -311,13 +311,13 @@ and you can delete it with the Qdrant API.
 If you notice search quality issues after a successful migration, the previous collection still holds the old
 vectors. Point the live name back to it with the Qdrant API (alias `<prefix>_memories`, see
 [Qdrant Configuration](./configuration.md#qdrant-configuration)), or restore a snapshot made with
-`aximem backup` before the migration. Set the embedding settings back to what that collection was built with
+`aximem-admin backup` before the migration. Set the embedding settings back to what that collection was built with
 before you start the server again, since startup refuses a collection whose width differs from
 `EMBEDDING_DIMENSIONS`, that another embedder made, or whose layout differs from the `QDRANT_*` settings (the links
 collection is not kept by a re-embed that changes the layout, so going back to the old layout takes another re-embed).
 
-**Warning: `aximem restore` replaces the memories and links of every tenant with the snapshot's, so everything written
-after that snapshot is no longer in the live data.** Stop every server and take a fresh `aximem backup` first (see the
+**Warning: `aximem-admin restore` replaces the memories and links of every tenant with the snapshot's, so everything written
+after that snapshot is no longer in the live data.** Stop every server and take a fresh `aximem-admin backup` first (see the
 [warning in the Configuration Guide](./configuration.md#operating-a-cluster)).
 
 ### Cleanup
@@ -347,18 +347,18 @@ EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 EMBEDDING_DIMENSIONS=384
 
 # Migrate
-aximem --re-embed --batch-size 50
+aximem-admin --re-embed --batch-size 50
 ```
 
 The first start downloads the model files once into `EMBEDDING_MODEL_DIR` and builds the engine (a few seconds); see [GPU models](./gpu-models.md) and [offline hosts](./gpu-models.md#model-files-and-offline-hosts). If the GPU, the TensorRT libraries or the model files are missing, `--re-embed` stops before anything is created in Qdrant with `Error: the embedder cannot start: ...`.
 
 ### Another embedder of the same width at start-up
 
-A provider, model, precision (`EMBEDDING_TF32`) or gateway backend that produces the same width passes the width check, but its vectors are not comparable with the stored ones, so queries would match nothing useful. The server refuses to start with `Qdrant collection <name> holds vectors made with <the recorded embedder>, but the settings describe <the configured one>`. Set the embedding settings back, or run `aximem re-embed`. A collection created before the record existed is taken to be the configured embedder's and records it, with a warning in the log.
+A provider, model, precision (`EMBEDDING_TF32`) or gateway backend that produces the same width passes the width check, but its vectors are not comparable with the stored ones, so queries would match nothing useful. The server refuses to start with `Qdrant collection <name> holds vectors made with <the recorded embedder>, but the settings describe <the configured one>`. Set the embedding settings back, or run `aximem-admin re-embed`. A collection created before the record existed is taken to be the configured embedder's and records it, with a warning in the log.
 
 ### Wrong width at start-up
 
-`EMBEDDING_DIMENSIONS` must equal the width the model produces. With the TensorRT provider the check runs at every start (and before `--re-embed` changes anything) and refuses with a `dimensions` cause that names both widths. The remote providers (`Azure`, `Google`, `OpenAI`, `Ollama`, `gateway`) are not asked at start-up, so they are checked on every reply instead: a vector of another width fails the call with `<provider> returned N-dimensional embeddings but EMBEDDING_DIMENSIONS is M`, before anything is stored or searched, and a `re-embed` or a targeted rebuild stops asking the provider text by text. Change `EMBEDDING_DIMENSIONS` to the width of the model, or choose a model of the width you configured; when the width of existing memories changes, `aximem --re-embed` copies them into a collection of the new width with fresh vectors.
+`EMBEDDING_DIMENSIONS` must equal the width the model produces. With the TensorRT provider the check runs at every start (and before `--re-embed` changes anything) and refuses with a `dimensions` cause that names both widths. The remote providers (`Azure`, `Google`, `OpenAI`, `Ollama`, `gateway`) are not asked at start-up, so they are checked on every reply instead: a vector of another width fails the call with `<provider> returned N-dimensional embeddings but EMBEDDING_DIMENSIONS is M`, before anything is stored or searched, and a `re-embed` or a targeted rebuild stops asking the provider text by text. Change `EMBEDDING_DIMENSIONS` to the width of the model, or choose a model of the width you configured; when the width of existing memories changes, `aximem-admin --re-embed` copies them into a collection of the new width with fresh vectors.
 
 ### TensorRT (local GPU) to OpenAI (cloud)
 
@@ -370,7 +370,7 @@ EMBEDDING_DIMENSIONS=1536
 OPENAI_API_KEY=sk-...
 
 # Migrate
-aximem --re-embed --batch-size 20
+aximem-admin --re-embed --batch-size 20
 ```
 
 ### TensorRT to Ollama (local)
@@ -383,7 +383,7 @@ EMBEDDING_MODEL=nomic-embed-text
 EMBEDDING_DIMENSIONS=768
 
 # Migrate
-aximem --re-embed --batch-size 50
+aximem-admin --re-embed --batch-size 50
 ```
 
 ### OpenAI to Azure OpenAI
@@ -401,7 +401,7 @@ AZURE_API_KEY=...
 AZURE_SUPPORTS_DIMENSIONS=false
 
 # Migrate (same dimensions, but different provider = different vector space)
-aximem --re-embed
+aximem-admin --re-embed
 ```
 
 ### Any provider to an HTTP embeddings gateway
@@ -417,7 +417,7 @@ GATEWAY_AGENT_ID=aximem
 GATEWAY_TOKEN=...
 
 # Migrate (a new provider is a new vector space, even at the same width)
-aximem --re-embed --batch-size 100
+aximem-admin --re-embed --batch-size 100
 ```
 
 The gateway answers with vectors of its model's width. If that differs from `EMBEDDING_DIMENSIONS`, the run stops at the first batch with an error that names both widths, and the new collection is discarded. A budget or model refusal (HTTP 403) and a rejected request (422) stop the run at once; a rate limit or an unavailable backend is retried a few times first. See [the gateway settings](./configuration.md#gateway-embedding-provider-configuration).
@@ -434,7 +434,7 @@ EMBEDDING_DIMENSIONS=3072
 OPENAI_API_KEY=sk-...
 
 # Migrate
-aximem --re-embed
+aximem-admin --re-embed
 ```
 
 ### OpenAI-Compatible Local Server (llama.cpp, vLLM)
@@ -450,7 +450,7 @@ OPENAI_BASE_URL=http://localhost:8080/v1
 OPENAI_SUPPORTS_DIMENSIONS=false
 
 # Migrate
-aximem --re-embed
+aximem-admin --re-embed
 ```
 
 **Server-side batch size**: Local inference servers (llama.cpp, vLLM) have an internal processing batch size that limits the maximum input token count per request. llama.cpp defaults to `512` tokens, which may be too small for longer memories. If you see errors like `input (N tokens) is too large to process`, increase the server's batch size:
@@ -470,7 +470,7 @@ A batch size of `2048` is recommended as a starting point. This is a server-side
 ## Snapshots Before a Migration
 
 The migration needs no backup of its own. To keep a copy of the old vectors independent of the previous collection
-(for example on another machine), take a snapshot first with `aximem backup` (see
+(for example on another machine), take a snapshot first with `aximem-admin backup` (see
 [Qdrant Configuration](./configuration.md#qdrant-configuration)); the snapshot files are written to `BACKUP_DIR` and
 are readable by their owner only.
 

@@ -31,9 +31,11 @@ Group=aximem
 #   UV_TOOL_DIR=/opt/aximem/tool UV_TOOL_BIN_DIR=/opt/aximem/bin UV_PYTHON_INSTALL_DIR=/opt/aximem/python
 #   uv tool install --managed-python --python 3.14 --extra-index-url https://pypi.nvidia.com aximem
 # It stays owned by root, so the service cannot change its own code.
+# The install puts two commands in /opt/aximem/bin: aximem-admin, the operator's command that starts the server and reads
+# the Qdrant key (this line), and aximem, the client that agents use against a running server (it never opens Qdrant).
 # The address is 127.0.0.1, where the server accepts AUTH_MODE=none (see "Authentication" below). For a server that other
 # hosts reach, set a credential mode and TLS, then change --host (0.0.0.0 is every interface).
-ExecStart=/opt/aximem/bin/aximem serve --transport http --host 127.0.0.1 --port 8020
+ExecStart=/opt/aximem/bin/aximem-admin serve --transport http --host 127.0.0.1 --port 8020
 
 # systemd creates /var/lib/aximem, owned by the service user, and keeps it writable for the service (the only place that is).
 # Mode 0700: the models, the engines and the backups are for this account only.

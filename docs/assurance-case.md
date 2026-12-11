@@ -6,6 +6,11 @@ written by the project side and has not been reviewed by an independent security
 of the requirements and of the security boundary exists, and says who prepared it (an AI coding agent, adopted by the lead maintainer on 2026-10-31) and what is still open.
 Where something is unknown or untested, this page says so.
 
+> **Added 2026-12-11, after the argument was written (the argument below is not changed).** The CLI has been split into `aximem`, the
+> client, and `aximem-admin`, the operator's command. Read "the CLI in local mode" below as the in-process commands of `aximem-admin`,
+> and the operator verbs as `aximem-admin` verbs. The `aximem` client has no local mode and no code path to Qdrant (SEC-8); the
+> claim about its token (SEC-7) is about the client. See [Two CLIs](security.md#two-clis).
+
 **Top claim.** Aximem meets its security requirements in [docs/security.md](security.md), for a deployment that follows the
 assumptions below.
 

@@ -14,6 +14,13 @@ how to report a vulnerability is in [SECURITY.md](../SECURITY.md).
 | Adopted by | Giovanni Manzoni, lead maintainer, on 2026-10-31 (see the next section) |
 | Status | Adopted by the lead maintainer as the project's record of its security review; the findings and their statuses are as of the date above |
 
+> **Added 2026-12-11, after the review (the review below is not changed).** The CLI has been split into `aximem`, the client, and
+> `aximem-admin`, the operator's command. Where this page says "the CLI in local mode" or "a local-mode command", read the in-process
+> commands of `aximem-admin`, and read `aximem serve`, `backup`, `export`, `import`, `restore`, `qdrant-check` and `re-embed` as
+> `aximem-admin` verbs. The `aximem` client has no local mode: with no server named it ends with exit code 1, and it has no code path
+> to Qdrant (SEC-8). SR-1 holds for the client as written; SR-16 now concerns `aximem-admin` only. See
+> [Two CLIs](security.md#two-clis).
+
 ## Read this first: who wrote this, and what it is worth
 
 This review was prepared by an AI coding agent working for the lead maintainer, as part of the preparation for the gold level of the

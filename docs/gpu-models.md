@@ -75,7 +75,7 @@ The engine is built for batches of 1 to `EMBEDDING_MAX_BATCH` texts (default 8) 
 to 512 tokens (optimum 16 by 128, or the largest batch when that is smaller). `generate_embeddings`
 embeds a list in chunks of at most `EMBEDDING_MAX_BATCH` texts, so a re-embedding batch of any size
 works; empty or non-string texts are refused with an error that names the position. A search or a
-save embeds one text per call, so only `aximem import` and `aximem re-embed` feel the batch size (see
+save embeds one text per call, so only `aximem-admin import` and `aximem-admin re-embed` feel the batch size (see
 [Choosing the batch sizes](#choosing-the-batch-sizes)).
 There is one execution context, so calls run one at a time on one worker thread and never block the
 event loop. Every TensorRT call is checked, and a vector with a non-finite value is an error, not a
@@ -91,7 +91,7 @@ repositories `BAAI/bge-small-en-v1.5` and `Xenova/bge-small-en-v1.5` hold byte-i
 
 `EMBEDDING_DIMENSIONS` (default `384`) is checked at start: the warm-up embeds one text and compares
 the width of the vector with the setting. A mismatch refuses to start with the cause `dimensions`
-and releases the engine again. Memories that are already stored need `aximem --re-embed` after a
+and releases the engine again. Memories that are already stored need `aximem-admin --re-embed` after a
 model or width change ([embedding migration](embedding_migration.md)).
 
 ### The size of a memory
@@ -189,7 +189,7 @@ tensor-core math. TF32 keeps the 8-bit exponent of fp32 but computes the multipl
 10-bit mantissa (fp32 has 23). It is faster on recent NVIDIA GPUs and no longer bit-exact fp32, so
 both are off by default and the TensorRT TF32 builder flag is cleared explicitly when it is off
 (TensorRT enables it by default otherwise). Turning `EMBEDDING_TF32` on changes the stored vector
-space slightly; run `aximem --re-embed` after changing it.
+space slightly; run `aximem-admin --re-embed` after changing it.
 
 On the reference host (RTX PRO 4000 Blackwell) the strict fp32 embedder differs from the CPU fp32
 vectors of the same model by about 2e-7 per component, and the strict fp32 reranker differs from the
@@ -265,7 +265,7 @@ against the free memory of the GPU. The test suite checks this before it runs (s
 
 The README has the short version ([Choosing the batch sizes](../README.md#choosing-the-batch-sizes)); this is the
 whole matrix. Search and saving run one query plus the 20 candidates of a search, or one new memory, per call, so they
-need a largest batch of 1 and 20. Only `aximem import` and `aximem re-embed` send larger lists (in chunks of the
+need a largest batch of 1 and 20. Only `aximem-admin import` and `aximem-admin re-embed` send larger lists (in chunks of the
 largest batch), and a changed value builds a new engine once, in 6 to 8 seconds, because the profile is part of the
 engine fingerprint (see [Engine cache](#engine-cache)).
 
@@ -338,8 +338,8 @@ network is available; `uv run --no-sync main.py` then contacts neither PyPI nor 
 - the reranking model directory (`RERANKING_MODEL_DIR`)
 - the token-counting data of tiktoken (below)
 
-On a connected host, after one successful `aximem serve` start (which fetches both models;
-`aximem --re-embed --dry-run` starts only the embedder, so it leaves `reranker/` out):
+On a connected host, after one successful `aximem-admin serve` start (which fetches both models;
+`aximem-admin --re-embed --dry-run` starts only the embedder, so it leaves `reranker/` out):
 
 ```bash
 cd ~/.local/share/aximem/models/
@@ -403,8 +403,8 @@ the data does not load in that time or the download fails, ends with exit code 1
 Error: the token counter cannot start: the tiktoken encoding of the token counter cannot be loaded (no answer within 30 seconds, ...
 ```
 
-The commands that run the tools in process (`aximem memory ...`, `aximem call ...` or `aximem tools ...` without
-`AXIMEM_SERVER`) build the same runtime and refuse alike, with the same cause and no prefix:
+The commands that run the tools in process (`aximem-admin memory ...`, `aximem-admin call ...` or `aximem-admin tools ...`)
+build the same runtime and refuse alike, with the same cause and no prefix:
 
 ```text
 Error: the tiktoken encoding of the token counter cannot be loaded (no answer within 30 seconds, ...
@@ -443,7 +443,7 @@ RERANKING_MODEL=cross-encoder/ms-marco-MiniLM-L-6-v2
 ```
 
 Other models are fetched from Hugging Face on first use (at the `main` revision: only the default models are pinned; or
-they must be placed in their model directory by hand), and a different embedding model or width needs `aximem --re-embed`
+they must be placed in their model directory by hand), and a different embedding model or width needs `aximem-admin --re-embed`
 ([embedding migration](embedding_migration.md)).
 
 A reranker does not have to be a BERT model: `RERANKING_MODEL=BAAI/bge-reranker-base` (XLM-RoBERTa, 278M parameters,
@@ -484,7 +484,7 @@ defaults or name the repositories you placed.
 The message is printed as `Error: the embedder cannot start: <message>` or
 `Error: the reranker cannot start: <message>` and the exit code is 1; the message explains the cause in the
 table but does not print its name. The server does this before it
-binds a port, the embedder first; the `aximem` CLI in local mode and `aximem --re-embed`
+binds a port, the embedder first; the in-process commands of `aximem-admin` (`memory`, `call`, `tools`, `re-embed`)
 report the same error.
 
 ## Licenses of the models and libraries

@@ -25,11 +25,11 @@ Ask the user which setup they prefer:
 **Question**: "How would you like to configure Aximem?"
 
 **Options**:
-1. **Standard (Recommended)** - Runs the installed `aximem` command against a Qdrant on `http://127.0.0.1:6333`, as the one local tenant (`AUTH_MODE=none`). Perfect for most users.
+1. **Standard (Recommended)** - Runs the installed `aximem-admin` command against a Qdrant on `http://127.0.0.1:6333`, as the one local tenant (`AUTH_MODE=none`). Perfect for most users.
 2. **Custom** - For advanced setups: remote HTTP server, another Qdrant, custom embeddings, a bearer token, etc.
 
-The first `aximem` release is pending on PyPI; once it is out, `uvx aximem` runs it without installing. To have `aximem` on the `PATH`
-(`which aximem`), install it from a checkout with `uv tool install .` or, after the first release, with
+The first `aximem` release is pending on PyPI; once it is out, `uvx --from aximem aximem-admin` runs the server without installing. To have `aximem-admin` on the `PATH`
+(`which aximem-admin`), install it from a checkout with `uv tool install .` or, after the first release, with
 `uv tool install --extra-index-url https://pypi.nvidia.com aximem`.
 
 ## Step 3a: Standard Setup
@@ -41,7 +41,7 @@ If user chose Standard, add this to their `opencode.json`:
   "mcp": {
     "aximem": {
       "type": "local",
-      "command": ["aximem", "serve", "--transport", "stdio"],
+      "command": ["aximem-admin", "serve", "--transport", "stdio"],
       "enabled": true,
       "environment": {
         "AUTH_MODE": "none"
@@ -93,7 +93,7 @@ WebFetch: https://github.com/Axiumine/aximem/blob/main/docs/configuration.md
   "mcp": {
     "aximem": {
       "type": "local",
-      "command": ["aximem", "serve", "--transport", "stdio"],
+      "command": ["aximem-admin", "serve", "--transport", "stdio"],
       "enabled": true,
       "environment": {
         "AUTH_MODE": "none",
@@ -113,8 +113,8 @@ WebFetch: https://github.com/Axiumine/aximem/blob/main/docs/configuration.md
 ## Troubleshooting
 
 If setup fails:
-- Check that `aximem` is installed: `which aximem` (`uv tool install --extra-index-url https://pypi.nvidia.com aximem`)
-- Run `AUTH_MODE=none aximem serve --transport stdio` by hand: a start that is refused prints one `Error:` line with the cause
+- Check that `aximem-admin` is installed: `which aximem-admin` (`uv tool install --extra-index-url https://pypi.nvidia.com aximem`)
+- Run `AUTH_MODE=none aximem-admin serve --transport stdio` by hand: a start that is refused prints one `Error:` line with the cause
 - For HTTP: verify the server is running and accessible
 - Restart OpenCode after configuration changes
 
