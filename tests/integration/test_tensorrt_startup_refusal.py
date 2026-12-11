@@ -253,7 +253,11 @@ def test_an_embedding_model_that_is_not_a_repository_id_exits_naming_the_setting
 
 @pytest.mark.parametrize("model", ["embedder", "reranker"])
 def test_a_tokenizer_that_cannot_be_parsed_exits_with_the_cause(model, tensorrt_embedder, tensorrt_reranker, tmp_path):
-    """The model file is the real one (linked, not copied); the tokenizer beside it is not JSON."""
+    """The model file is the real one (linked, not copied); the tokenizer beside it is not JSON.
+
+    The repository is one that is not on the supported list: for a supported model, a tokenizer that is not the pinned
+    file is refused by its digest before it is ever parsed.
+    """
     from app.config.settings import settings
     from app.repositories.embeddings.tensorrt_model import (
         ONNX_FILE,
@@ -266,17 +270,20 @@ def test_a_tokenizer_that_cannot_be_parsed_exits_with_the_cause(model, tensorrt_
         "embedder": (settings.EMBEDDING_MODEL, "EMBEDDING_MODEL_DIR"),
         "reranker": (settings.RERANKING_MODEL, "RERANKING_MODEL_DIR"),
     }[model]
+    model_setting = directory_setting.removesuffix("_DIR")
     real = fetch_model(repository, getattr(settings, directory_setting))
-    root = tmp_path / model_slug(repository)
+    unlisted = "acme/broken-tokenizer"
+    root = tmp_path / model_slug(unlisted)
     (root / "onnx").mkdir(parents=True)
     (root / ONNX_FILE).symlink_to(real.onnx)
     (root / TOKENIZER_FILE).write_text("{ this is not a tokenizer")
     other = {"EMBEDDING_PROVIDER": "Ollama"} if model == "reranker" else {"RERANKING_ENABLED": "false"}
 
-    result = run_program(argv=["serve", "--transport", "stdio"], **{directory_setting: str(tmp_path)}, **other)
+    result = run_program(
+        argv=["serve", "--transport", "stdio"], **{directory_setting: str(tmp_path), model_setting: unlisted}, **other,
+    )
 
     assert result.returncode == 1
     assert f"Error: the {model} cannot start: the tokenizer in {root / TOKENIZER_FILE} cannot be parsed" in result.stderr
     assert f"Delete {root} to fetch the model again" in result.stderr
     assert "Traceback" not in result.stderr
-
