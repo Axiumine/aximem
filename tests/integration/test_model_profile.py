@@ -24,6 +24,7 @@ from app.repositories.embeddings.model_profile import (
     refusal,
     resolve_embedder_profile,
     with_engine,
+    with_files,
 )
 from tests.profile_files import (
     BGE_FILES,
@@ -557,6 +558,19 @@ def test_the_engine_adds_the_inputs_it_takes_and_the_width_it_gives(tmp_path):
     assert done.profile == dataclasses.replace(first.profile, input_names=("input_ids", "attention_mask"), native_dims=384)
     assert done.sources == {**first.sources, "inputs": "the engine", "native width": "the engine"}
     assert first.profile.native_dims is None  # the first one is not changed
+
+
+@pytest.mark.parametrize("declared", [False, True])
+@pytest.mark.parametrize("found", [False, True])
+def test_the_files_that_were_fetched_say_whether_the_weights_are_in_a_second_file(tmp_path, declared, found):
+    entry = ModelProfile(repository=BGE, external_data=declared)
+    first = resolved(tmp_path, BGE_FILES, BGE, entry)
+
+    done = with_files(first, external_data=found)
+
+    assert first.profile.external_data is declared  # the table only declares it
+    assert done.profile == dataclasses.replace(first.profile, external_data=found)
+    assert done.sources == {**first.sources, "external data": "the model files"}
 
 
 def test_the_one_line_of_the_log_holds_the_whole_profile_with_its_sources(tmp_path):

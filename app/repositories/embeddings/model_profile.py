@@ -403,6 +403,12 @@ def resolve_embedder_profile(
     return ResolvedProfile(profile, sources)
 
 
+def with_files(resolved: ResolvedProfile, *, external_data: bool) -> ResolvedProfile:
+    """The profile once the model's files are known: whether its weights are in a second file."""
+    sources = {**resolved.sources, "external data": "the model files"}
+    return ResolvedProfile(replace(resolved.profile, external_data=external_data), sources)
+
+
 def with_engine(
     resolved: ResolvedProfile, *, input_names: tuple[str, ...], native_dims: int,
 ) -> ResolvedProfile:

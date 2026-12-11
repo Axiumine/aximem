@@ -389,8 +389,8 @@ def test_the_start_logs_one_line_with_the_whole_profile_and_where_each_field_cam
         f"embedder profile of {E5}: pooling mean, normalised, query prefix 'query: ', document prefix 'passage: ', "
         f"inputs {inputs}, window 512 tokens, native width 384, cut to none "
         "(pooling from 1_Pooling/config.json; normalize from modules.json; query prefix from supported-models table; "
-        "document prefix from supported-models table; window from config.json; inputs from the engine; "
-        "native width from the engine); vectors of 384"
+        "document prefix from supported-models table; window from config.json; external data from the model files; "
+        "inputs from the engine; native width from the engine); vectors of 384"
     )]
     assert any(line.startswith("TensorRT ") and " embedder ready in " in line for line in lines)  # beside the engine report
 
