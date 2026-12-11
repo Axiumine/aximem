@@ -82,15 +82,13 @@ def _sentence_model(
 
 
 def _reranker(repository: str, *, external_data: bool = False) -> ModelProfile:
-    """A cross-encoder with one score per pair.
+    """A cross-encoder with one score per pair (``logits`` stays ``single``, the default).
 
     The window is the 512 tokens that the reranker reads whatever the model could (its tokenizer and
     its engine are built for 512, and ``MODEL_WINDOW_CAP`` is not read by it): the models of 8192
     tokens are cut at 512 as well.
     """
-    return ModelProfile(
-        repository=repository, kind="reranker", logits="single", external_data=external_data,
-    )
+    return ModelProfile(repository=repository, kind="reranker", external_data=external_data)
 
 
 def _table() -> dict[str, ModelProfile]:
