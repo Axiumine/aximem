@@ -580,6 +580,21 @@ async def test_a_model_whose_pipeline_has_no_normalisation_gives_its_pooled_vect
         assert unit(vectors)[:, :6] == pytest.approx(np.array(E5_PASSAGE), abs=TOLERANCE)  # the same direction as before
 
 
+async def test_a_mean_pooled_vector_is_the_mean_of_the_token_states_of_its_own_text_whatever_the_padding_of_its_batch(tmp_path):
+    """Without the scaling to length 1 only the mean itself is left: a sum, or a mean over the whole batch, would show."""
+    files = {**E5_FILES, "modules.json": PIPELINE_WITHOUT_NORMALIZE}
+
+    with running(E5, E5, files, tmp_path / "files") as adapter:
+        texts = [f"passage: {text}" for text in TEXTS]
+        vectors = np.array(await adapter.generate_embeddings(TEXTS))  # one batch of texts of different lengths, so padded
+        alone = np.array([adapter._encode([text])[0][0].astype(np.float64).mean(axis=0) for text in texts])
+
+        assert adapter.profile.normalize is False
+        assert vectors.shape == alone.shape == (5, 384)
+        assert vectors == pytest.approx(alone, rel=1e-4, abs=1e-4)
+        assert vectors[0] != pytest.approx(vectors[1], abs=1e-3)  # the texts differ, so a mean of the whole batch would not
+
+
 def test_a_width_that_the_model_cannot_be_cut_to_is_refused_naming_the_ones_it_can_and_the_engine_released(tmp_path, monkeypatch):
     listed(monkeypatch, matryoshka_dims=(128, 256, 384))
     held = process_gpu_bytes()

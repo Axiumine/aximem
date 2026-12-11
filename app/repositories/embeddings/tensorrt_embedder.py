@@ -216,7 +216,7 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
         """Refuse an ``EMBEDDING_DIMENSIONS`` the model cannot give (its width or a cut of it)."""
         wanted = self.dimensions
         cuts = [dims for dims in self.profile.matryoshka_dims if dims < native]
-        if wanted == native or wanted in cuts:
+        if wanted in cuts:
             return
         if cuts and wanted < native:
             raise TensorRTStartupError(
@@ -226,13 +226,14 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
                 f"Set EMBEDDING_DIMENSIONS to {native} or one of those; memories already stored "
                 "need `--re-embed` after a change (see docs/embedding_migration.md).",
             )
-        raise TensorRTStartupError(
-            "dimensions",
-            f"{self.model} produces {native}-dimensional embeddings but EMBEDDING_DIMENSIONS is "
-            f"{wanted}. Set EMBEDDING_DIMENSIONS={native}, or choose a model that produces "
-            f"{wanted}; memories already stored need `--re-embed` after a change "
-            "(see docs/embedding_migration.md).",
-        )
+        if wanted != native:
+            raise TensorRTStartupError(
+                "dimensions",
+                f"{self.model} produces {native}-dimensional embeddings but EMBEDDING_DIMENSIONS is "
+                f"{wanted}. Set EMBEDDING_DIMENSIONS={native}, or choose a model that produces "
+                f"{wanted}; memories already stored need `--re-embed` after a change "
+                "(see docs/embedding_migration.md).",
+            )
 
     async def generate_embedding(self, text: str) -> list[float]:
         return (await self.generate_embeddings([text]))[0]
@@ -311,9 +312,10 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
         """One float64 vector per text: its ``[CLS]`` state, or the mean of its tokens' states."""
         if self.profile.pooling == "cls":
             return hidden[:, 0, :].astype(np.float64)
-        weights = mask.astype(np.float64)[:, :, np.newaxis]  # the padding of a batch weighs nothing
-        total: np.ndarray = (hidden.astype(np.float64) * weights).sum(axis=1)
-        return total / weights.sum(axis=1)  # a text always has tokens: [CLS] and [SEP] at least
+        weights = mask[:, :, np.newaxis]  # 1 for a token, 0 for the padding of a batch, which weighs nothing
+        total: np.ndarray = (hidden * weights).sum(axis=1)  # float32 states times int64 weights are float64
+        mean: np.ndarray = total / weights.sum(axis=1)  # a text always has tokens: [CLS] and [SEP] at least
+        return mean
 
     def _finish(self, pooled: np.ndarray) -> np.ndarray:
         """The model's vector from the pooled one.
