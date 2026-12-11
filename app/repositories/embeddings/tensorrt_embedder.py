@@ -50,6 +50,7 @@ from app.repositories.embeddings.model_profile import (
     refusal,
     resolve_embedder_profile,
     with_engine,
+    with_files,
 )
 from app.repositories.embeddings.supported_models import SUPPORTED_MODELS
 from app.repositories.embeddings.tensorrt_cache import open_engine
@@ -78,6 +79,8 @@ logger = logging.getLogger(__name__)
 TYPICAL_SHAPE = (16, 128)  # texts by tokens the engine is tuned for (the batch is capped at the largest batch)
 WARM_UP_TEXT = "warm-up"
 HIDDEN_STATE_DIMENSIONS = 3  # batch, tokens, width
+# The outputs a model puts its hidden state of each token in, the first it has being the one read
+TOKEN_OUTPUTS = ("last_hidden_state", "token_embeddings")
 
 
 class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
@@ -112,6 +115,7 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
             document_prefix=settings.EMBEDDING_DOCUMENT_PREFIX,
             window_cap=settings.MODEL_WINDOW_CAP,
         )
+        resolved = with_files(resolved, external_data=files.onnx_data is not None)
         self.profile: ModelProfile = resolved.profile
         self._tokenizer, self._pad_id = load_tokenizer(files.tokenizer)
         self._tokenizer.enable_truncation(max_length=self.profile.window)  # the model's window
@@ -164,11 +168,30 @@ class TensorRTEmbeddingsAdapter(EmbeddingsAdapter):
         """
         self._input_names = tuple(self._engine.input_names)
         self._check_inputs()
+        self._engine.use_output(self._token_output())
         hidden, _ = self._encode([WARM_UP_TEXT])
         native = self._native_width(hidden)
         self._check_width(native)
         self.embed([WARM_UP_TEXT])  # the whole path, which refuses a vector that is not finite
         return with_engine(resolved, input_names=self._input_names, native_dims=native)
+
+    def _token_output(self) -> str:
+        """The output that holds the hidden state of each token, which the embedder pools itself.
+
+        A model that gives it beside a vector of its own (``sentence_embedding``) names it
+        ``last_hidden_state`` or ``token_embeddings``; the others are computed and ignored. A model
+        with one output is read as it is, as it always was.
+        """
+        names = self._engine.output_names
+        if len(names) == 1:
+            return str(names[0])
+        found = [name for name in TOKEN_OUTPUTS if name in names]
+        if not found:
+            raise refusal(
+                f"{self.model} has the outputs {', '.join(names)}, and the embedder reads the "
+                f"hidden state of each token from the one called {' or '.join(TOKEN_OUTPUTS)}",
+            )
+        return found[0]
 
     def _check_inputs(self) -> None:
         """Refuse an engine that reads inputs the embedder does not feed (``position_ids``, say)."""
