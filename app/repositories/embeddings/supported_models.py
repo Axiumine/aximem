@@ -8,6 +8,11 @@ only on their cards, a mirror of a model (``Xenova/...``) has none of the senten
 files, and the widths a Matryoshka model may be cut to are on its card as well. What a model's
 files do say (its pooling, its normalisation, its prompts, its window) wins over the line. A model
 that has no metadata of its own and is not here is refused at start with the missing field named.
+
+A line is an embedder (``kind="embedder"``, the default) or a reranker (``kind="reranker"``, with
+the layout of its logits). The keys are the ids an operator types in ``EMBEDDING_MODEL`` or
+``RERANKING_MODEL``: a model whose ONNX file lives in another repository (``ONNX_SOURCES`` of
+``tensorrt_model``) is listed under its own id.
 """
 from app.repositories.embeddings.model_profile import ModelProfile
 
@@ -25,7 +30,7 @@ def _bge(repository: str, dims: int) -> ModelProfile:
     return ModelProfile(repository=repository, native_dims=dims)
 
 
-def _e5(repository: str, dims: int) -> ModelProfile:
+def _e5(repository: str, dims: int, *, external_data: bool = False) -> ModelProfile:
     """An e5 model: mean pooling, normalised, ``query: `` and ``passage: `` before the texts."""
     return ModelProfile(
         repository=repository,
@@ -33,6 +38,7 @@ def _e5(repository: str, dims: int) -> ModelProfile:
         query_prefix="query: ",
         document_prefix="passage: ",
         native_dims=dims,
+        external_data=external_data,
     )
 
 
@@ -60,6 +66,7 @@ def _sentence_model(
     normalize: bool = True,
     query_prefix: str = "",
     matryoshka_dims: tuple[int, ...] = (),
+    external_data: bool = False,
 ) -> ModelProfile:
     """A sentence-transformers model with no document prefix (CLS and normalised by default)."""
     return ModelProfile(
@@ -70,6 +77,19 @@ def _sentence_model(
         window=window,
         native_dims=dims,
         matryoshka_dims=matryoshka_dims,
+        external_data=external_data,
+    )
+
+
+def _reranker(repository: str, *, external_data: bool = False) -> ModelProfile:
+    """A cross-encoder with one score per pair.
+
+    The window is the 512 tokens that the reranker reads whatever the model could (its tokenizer and
+    its engine are built for 512, and ``MODEL_WINDOW_CAP`` is not read by it): the models of 8192
+    tokens are cut at 512 as well.
+    """
+    return ModelProfile(
+        repository=repository, kind="reranker", logits="single", external_data=external_data,
     )
 
 
@@ -79,8 +99,9 @@ def _table() -> dict[str, ModelProfile]:
         *(_bge(f"BAAI/bge-{size}-en-v1.5", dims) for size, dims in BGE_SIZES.items()),
         _bge("Xenova/bge-small-en-v1.5", BGE_SIZES["small"]),
         *(_e5(f"intfloat/e5-{size}-v2", dims) for size, dims in E5_SIZES.items()),
-        *(_e5(f"intfloat/multilingual-e5-{size}", dims) for size, dims in E5_SIZES.items()),
-        _e5("Xenova/e5-small-v2", E5_SIZES["small"]),
+        _e5("intfloat/multilingual-e5-small", E5_SIZES["small"]),
+        _e5("intfloat/multilingual-e5-base", E5_SIZES["base"]),
+        _e5("intfloat/multilingual-e5-large", E5_SIZES["large"], external_data=True),
         _nomic("nomic-ai/nomic-embed-text-v1.5"),
         _sentence_model(
             "mixedbread-ai/mxbai-embed-large-v1", 1024, 512,
@@ -92,7 +113,14 @@ def _table() -> dict[str, ModelProfile]:
         ),
         _sentence_model("sentence-transformers/all-MiniLM-L6-v2", 384, 256, pooling="mean"),
         _sentence_model("sentence-transformers/all-mpnet-base-v2", 768, 384, pooling="mean"),
-        _sentence_model("BAAI/bge-m3", 1024, 8192),
+        _sentence_model("BAAI/bge-m3", 1024, 8192, external_data=True),
+        *(_reranker(f"cross-encoder/ms-marco-MiniLM-{size}-v2") for size in ("L-6", "L-12")),
+        _reranker("Xenova/ms-marco-MiniLM-L-12-v2"),
+        _reranker("BAAI/bge-reranker-base"),
+        _reranker("BAAI/bge-reranker-large", external_data=True),
+        _reranker("BAAI/bge-reranker-v2-m3", external_data=True),
+        _reranker("mixedbread-ai/mxbai-rerank-base-v1"),
+        _reranker("Alibaba-NLP/gte-reranker-modernbert-base"),
     ]
     return {line.repository: line for line in lines}
 

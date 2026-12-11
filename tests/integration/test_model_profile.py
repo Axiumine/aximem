@@ -12,6 +12,7 @@ from app.repositories.embeddings import supported_models
 from app.repositories.embeddings.model_profile import (
     DEFAULT_INPUT_NAMES,
     DEFAULT_WINDOW,
+    KIND_CHOICES,
     LOGITS_CHOICES,
     METADATA_FILES,
     POOLING_CHOICES,
@@ -23,6 +24,7 @@ from app.repositories.embeddings.model_profile import (
     refusal,
     resolve_embedder_profile,
     with_engine,
+    with_files,
 )
 from tests.profile_files import (
     BGE_FILES,
@@ -58,12 +60,14 @@ def test_the_default_profile_is_what_the_server_always_did():
         "logits": "single",
         "external_data": False,
         "truncation_layer_norm": False,
+        "kind": "embedder",
     }
 
 
 def test_the_choices_and_constants_are_the_documented_ones():
     assert POOLING_CHOICES == ("cls", "mean")
     assert LOGITS_CHOICES == ("single", "pair")
+    assert KIND_CHOICES == ("embedder", "reranker")
     assert DEFAULT_INPUT_NAMES == ("input_ids", "attention_mask", "token_type_ids")
     assert DEFAULT_WINDOW == 512
     assert SMALLEST_WINDOW == 8
@@ -92,6 +96,29 @@ def test_an_unknown_pooling_is_refused_with_the_choices():
 def test_an_unknown_logit_layout_is_refused_with_the_choices():
     with pytest.raises(ValueError, match="logits must be one of single, pair"):
         ModelProfile(repository=BGE, logits="triple")
+
+
+def test_an_unknown_kind_of_model_is_refused_with_the_choices():
+    with pytest.raises(ValueError, match="kind must be one of embedder, reranker"):
+        ModelProfile(repository=BGE, kind="decoder")
+
+
+@pytest.mark.parametrize("kind", KIND_CHOICES)
+def test_both_kinds_of_model_are_accepted(kind):
+    assert ModelProfile(repository=BGE, kind=kind).kind == kind
+
+
+def test_a_line_of_a_reranker_is_refused_as_the_model_of_an_embedder(tmp_path):
+    line = ModelProfile(repository="owner/ranker", kind="reranker")
+
+    with pytest.raises(TensorRTStartupError) as refused:
+        resolve_embedder_profile(model_files(tmp_path, BGE_FILES), "owner/ranker", line)
+
+    assert refused.value.cause == "model-unsupported"
+    assert str(refused.value) == (
+        "owner/ranker is a reranker in the table of supported models, not an embedder; "
+        "name it in RERANKING_MODEL, or choose an embedding model for EMBEDDING_MODEL"
+    )
 
 
 def test_a_window_below_the_smallest_is_refused_with_the_number():
@@ -531,6 +558,19 @@ def test_the_engine_adds_the_inputs_it_takes_and_the_width_it_gives(tmp_path):
     assert done.profile == dataclasses.replace(first.profile, input_names=("input_ids", "attention_mask"), native_dims=384)
     assert done.sources == {**first.sources, "inputs": "the engine", "native width": "the engine"}
     assert first.profile.native_dims is None  # the first one is not changed
+
+
+@pytest.mark.parametrize("declared", [False, True])
+@pytest.mark.parametrize("found", [False, True])
+def test_the_files_that_were_fetched_say_whether_the_weights_are_in_a_second_file(tmp_path, declared, found):
+    entry = ModelProfile(repository=BGE, external_data=declared)
+    first = resolved(tmp_path, BGE_FILES, BGE, entry)
+
+    done = with_files(first, external_data=found)
+
+    assert first.profile.external_data is declared  # the table only declares it
+    assert done.profile == dataclasses.replace(first.profile, external_data=found)
+    assert done.sources == {**first.sources, "external data": "the model files"}
 
 
 def test_the_one_line_of_the_log_holds_the_whole_profile_with_its_sources(tmp_path):

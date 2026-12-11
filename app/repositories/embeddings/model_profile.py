@@ -24,6 +24,7 @@ from app.exceptions import TensorRTStartupError
 
 POOLING_CHOICES = ("cls", "mean")
 LOGITS_CHOICES = ("single", "pair")
+KIND_CHOICES = ("embedder", "reranker")
 # The inputs a BERT model reads; a model whose graph has others says so in its profile
 DEFAULT_INPUT_NAMES = ("input_ids", "attention_mask", "token_type_ids")
 # The position limit of the BERT-style models the server shipped with, which is also the cap that
@@ -75,7 +76,9 @@ class ModelProfile:
     for a model whose card layer-normalises the vector before it is cut (nomic-embed-text-v1.5).
     ``logits`` is the layout of a reranker's output (``single``: one score, ``pair``: not relevant
     and relevant) and ``external_data`` is True for a model whose weights are in a second file
-    (``model.onnx_data``).
+    (``model.onnx_data``). ``kind`` tells a line of an embedder from a line of a reranker: the
+    pooling, normalisation, prefixes and widths mean nothing for a reranker, ``logits`` nothing for
+    an embedder.
     """
 
     repository: str
@@ -91,12 +94,15 @@ class ModelProfile:
     logits: str = "single"
     external_data: bool = False
     truncation_layer_norm: bool = False
+    kind: str = "embedder"
 
     def __post_init__(self) -> None:
         if self.pooling not in POOLING_CHOICES:
             raise ValueError(f"pooling must be one of {', '.join(POOLING_CHOICES)}")
         if self.logits not in LOGITS_CHOICES:
             raise ValueError(f"logits must be one of {', '.join(LOGITS_CHOICES)}")
+        if self.kind not in KIND_CHOICES:
+            raise ValueError(f"kind must be one of {', '.join(KIND_CHOICES)}")
         if self.window < SMALLEST_WINDOW:
             raise ValueError(f"window must be at least {SMALLEST_WINDOW} tokens")
 
@@ -331,6 +337,15 @@ def _not_described(
     )
 
 
+def _require_embedder(repository: str, entry: ModelProfile | None) -> None:
+    """Refuse an ``EMBEDDING_MODEL`` that the table lists as another kind of model."""
+    if entry is not None and entry.kind != "embedder":
+        raise refusal(
+            f"{repository} is a {entry.kind} in the table of supported models, not an embedder; "
+            "name it in RERANKING_MODEL, or choose an embedding model for EMBEDDING_MODEL",
+        )
+
+
 def resolve_embedder_profile(
     directory: Path,
     repository: str,
@@ -349,6 +364,7 @@ def resolve_embedder_profile(
     normalisation or window nothing states is refused, with those fields named; so is one the
     embedder cannot run.
     """
+    _require_embedder(repository, entry)
     metadata = read_metadata(directory)
     mode, mode_source = _choose_pooling(pooling, metadata, entry)
     normalize, normalize_source = _choose_normalize(metadata, entry)
@@ -385,6 +401,12 @@ def resolve_embedder_profile(
         "window": window_source,
     }
     return ResolvedProfile(profile, sources)
+
+
+def with_files(resolved: ResolvedProfile, *, external_data: bool) -> ResolvedProfile:
+    """The profile once the model's files are known: whether its weights are in a second file."""
+    sources = {**resolved.sources, "external data": "the model files"}
+    return ResolvedProfile(replace(resolved.profile, external_data=external_data), sources)
 
 
 def with_engine(
