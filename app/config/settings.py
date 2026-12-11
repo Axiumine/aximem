@@ -292,9 +292,9 @@ class Settings(BaseSettings):
     MEMORY_QUERY_CONTEXT_MAX_LENGTH: int = Field(default=2000, ge=1)   # Characters of the reason given with a search
     MEMORY_OBSOLETE_REASON_MAX_LENGTH: int = Field(default=500, ge=1)  # Characters of the reason for marking obsolete
     MEMORY_LINKS_MAX_PER_REQUEST: int = Field(default=50, ge=1)        # Memories one link request may name
-    # Tokens of the 512-token window kept for the reranker's query when a memory is checked for
-    # size: a memory may have 512 - this - 3 tokens (445 by default; 4 special tokens, so 444, for an XLM-RoBERTa reranker),
-    # see app/utils/token_window.py
+    # Tokens of the reranker's window kept for its query when a memory is checked for size: a
+    # memory may have window - this - the special tokens of a pair (512 - 64 - 3 = 445 for the
+    # default reranker, 444 for an XLM-RoBERTa one), see app/utils/token_window.py
     MEMORY_QUERY_RESERVED_TOKENS: int = Field(default=64, ge=0, le=MAX_QUERY_RESERVE)
     MEMORY_TOKEN_BUDGET: int = 8000         # token budget for retrieved memories (to protect context window)
     MEMORY_MAX_MEMORIES: int = 20           # maximum number of memories that can be retrieved from a query
@@ -338,6 +338,14 @@ class Settings(BaseSettings):
     # Per-request timeout (seconds) for the remote providers (Azure | Google | OpenAI | Ollama | gateway).
     # The OpenAI/Azure SDK clients retry failed requests, so a call can take (retries + 1) x this value.
     EMBEDDING_REQUEST_TIMEOUT_SECONDS: float = Field(default=60.0, gt=0, allow_inf_nan=False)
+    # Remote embedders (Azure | Google | OpenAI | Ollama | gateway): the tokenizer the server
+    # counts a memory with, and the most tokens the model reads. A tiktoken encoding
+    # (cl100k_base) or the path of a tokenizer.json; blank asks tiktoken for the encoding of the
+    # OpenAI / Azure OpenAI model and holds none for another model (no token limit then). The
+    # window is blank for 8191 with a tiktoken encoding and 512 with a tokenizer file.
+    # See app/repositories/embeddings/remote_window.py.
+    EMBEDDING_TOKENIZER: str = ""
+    EMBEDDING_WINDOW: int | None = Field(default=None, ge=8)
 
     # AZURE EMBEDDING PROVIDER CONFIG
     AZURE_ENDPOINT: str = ""
@@ -377,6 +385,11 @@ class Settings(BaseSettings):
     RERANKING_API_KEY: str = ""
     RERANKING_TIMEOUT: float = Field(default=60.0, gt=0, allow_inf_nan=False)  # HTTP rerank request timeout (seconds)
     RERANKING_MODEL: str = "Xenova/ms-marco-MiniLM-L-12-v2"
+    # The HTTP reranker only: the tokenizer the server counts a memory with (a tiktoken encoding
+    # or the path of a tokenizer.json; blank: none, so no token limit for it) and the most
+    # tokens the service's model reads of a pair (blank: 512)
+    RERANKING_TOKENIZER: str = ""
+    RERANKING_WINDOW: int | None = Field(default=None, ge=8)
     # Local TensorRT only; HTTP concurrency is controlled by the remote server.
     RERANKING_WORKERS: int = Field(default=1, ge=1)  # Concurrent reranking jobs (one execution context each)
     RERANKING_TF32: bool = False                 # True lets the engine use TF32 tensor cores (faster, not exact fp32)
@@ -472,6 +485,12 @@ class Settings(BaseSettings):
     @classmethod
     def _blank_reranking_max_batch_follows_the_candidates(cls, value: object) -> object:
         # A blank line in a settings file means "not set", like the blank provider settings
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("EMBEDDING_WINDOW", "RERANKING_WINDOW", mode="before")
+    @classmethod
+    def _blank_window_follows_the_tokenizer(cls, value: object) -> object:
+        # A blank line in a settings file means "not set": the window the tokenizer's kind gives
         return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("OBSOLETE_WARNING_THRESHOLD")

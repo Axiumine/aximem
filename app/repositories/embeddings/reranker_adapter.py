@@ -8,6 +8,10 @@ import httpx
 
 from app.config.settings import settings
 from app.protocols.embedding_protocol import TokenCounting
+from app.repositories.embeddings.remote_window import (
+    RemotePairWindow,
+    remote_pair_window,
+)
 
 
 class RerankAdapter(Protocol):
@@ -50,11 +54,15 @@ class PairWindow(TokenCounting, Protocol):
 
     The local TensorRT reranker has it. Its tokenizer is not always the embedder's (BERT WordPiece
     for one, XLM-RoBERTa SentencePiece for another), so the size of a memory is counted again with
-    it. A remote rerank service has no tokenizer here, so nothing can be said.
+    it. A remote rerank service has it when the operator named its tokenizer
+    (``RERANKING_TOKENIZER``); with none here nothing can be said.
     """
 
     # The tokens the model adds around a query and a memory read together: 3 for a BERT model, 4 for an XLM-RoBERTa one
     pair_special_tokens: int
+    # The most tokens the model reads of a pair (query, memory and special tokens): 512 for the
+    # models the server ships with
+    window: int
 
 
 class HttpRerankAdapter:
@@ -77,6 +85,9 @@ class HttpRerankAdapter:
                 "RERANKING_URL must be set when RERANKING_PROVIDER=HTTP "
                 "(e.g. http://localhost:8080/v1/rerank).",
             )
+        # The tokenizer and the window of the service's model, when the operator named them
+        # (else the server has no token limit to enforce for this reranker)
+        self.pair_window: RemotePairWindow | None = remote_pair_window()
 
     async def rerank(
             self,
@@ -112,3 +123,11 @@ class HttpRerankAdapter:
             key=lambda pair: pair[1],
             reverse=True,
         )
+
+
+def pair_window_of(adapter: object) -> PairWindow | None:
+    """The window of a rerank adapter: the adapter itself when it holds its tokenizer (the local
+    reranker), the one an HTTP adapter loaded, or None."""
+    if isinstance(adapter, PairWindow):
+        return adapter
+    return adapter.pair_window if isinstance(adapter, HttpRerankAdapter) else None
