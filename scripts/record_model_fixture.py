@@ -78,13 +78,19 @@ def rounded(values: list[float]) -> list[float]:
 
 
 def prefix_tokens(tokenizer_path: Path, prefix: str) -> int:
-    """How many tokens a prefix takes of the window, without the special tokens."""
+    """How many tokens a prefix takes of the window in front of a text, without the special tokens.
+
+    It is what the prefix adds to a text, not what it is alone: a SentencePiece tokenizer reads "passage: "
+    as three tokens (the last one the space) and "passage: hello" as two before "hello".
+    """
     from tokenizers import Tokenizer
 
     if not prefix:
         return 0
     tokenizer = Tokenizer.from_file(str(tokenizer_path))
-    return len(tokenizer.encode(prefix, add_special_tokens=False).ids)
+    sample = "hello world"
+    with_prefix = tokenizer.encode(prefix + sample, add_special_tokens=False).ids
+    return len(with_prefix) - len(tokenizer.encode(sample, add_special_tokens=False).ids)
 
 
 def profile_record(profile: Any, graph: list[str], external_data: bool) -> dict[str, Any]:

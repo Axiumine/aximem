@@ -29,6 +29,6 @@
     {"query": "largest coral reef in the world", "passage": "The Great Barrier Reef off the coast of Queensland is the largest coral reef system on Earth, made of more than 2,900 individual reefs."},
     {"query": "why are my joins slow on big tables", "passage": "Index the foreign key columns of a large table, because joins and cascading deletes scan the whole table without one."}
   ],
-  "expected_limit": 507,
+  "expected_limit": 508,
   "gpu_memory_mib": 724
 }
