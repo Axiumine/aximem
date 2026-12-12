@@ -67,6 +67,36 @@ def normalize_server_url(url: str) -> str:
     return urlunsplit(parts._replace(path=parts.path.rstrip("/") or "/mcp"))
 
 
+class NoServerError(ValueError):
+    """No server to talk to: neither ``--server`` nor ``AXIMEM_SERVER`` names one."""
+
+
+NO_SERVER_MESSAGE = (
+    "no server set: run `aximem auth login --server URL` (or set AXIMEM_SERVER, or pass --server)"
+)
+
+
+def resolve_server(explicit: str | None) -> str:
+    """The server URL of a client command: ``--server``, else ``AXIMEM_SERVER``, else an error.
+
+    ``AXIMEM_SERVER`` merges the shell environment and the user config file with the right
+    precedence (pydantic-settings); the settings file of the working directory cannot set it
+    (a cloned repository must not choose where the token goes). When that file names a server
+    anyway, the error says it was not used. The client never falls back to anything else: it
+    has no code path to Qdrant.
+
+    Raises:
+        NoServerError: no server is set; the message says how to set one.
+    """
+    from app.config.settings import ignored_server_notice, settings
+
+    url = explicit or settings.AXIMEM_SERVER
+    if url:
+        return url
+    notice = ignored_server_notice()
+    raise NoServerError(f"{NO_SERVER_MESSAGE}\n{notice}" if notice else NO_SERVER_MESSAGE)
+
+
 def strip_url_userinfo(url: str) -> str:
     """Drop any ``user:password@`` part of a URL; the rest is kept as is."""
     parts = urlsplit(url)

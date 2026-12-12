@@ -180,7 +180,7 @@ EMBEDDER_SETTINGS = (
 # memory has no key the caller could repeat safely; an import leaves a memory that exists (same id) as it is
 _OPEN_OUTCOME = {
     Written.MEMORY: (
-        "The write was made just before the switch, into the previous collection, and `aximem re-embed` may or may "
+        "The write was made just before the switch, into the previous collection, and `aximem-admin re-embed` may or may "
         "not have carried it into the new one: look for the memory before repeating the request."
     ),
     Written.IMPORT: (
@@ -371,9 +371,9 @@ class QdrantSchema:
         staging = self.names.links_staging
         if await client.collection_exists(staging):
             raise QdrantStartupError(
-                f"Qdrant collection {staging} holds the links of {self.names.links}: an `aximem re-embed` that moved the "
+                f"Qdrant collection {staging} holds the links of {self.names.links}: an `aximem-admin re-embed` that moved the "
                 f"links into another layout stopped before it copied them back, so {self.names.links} may be missing or "
-                "hold only some of them. Run `aximem re-embed` again; it finishes the links first",
+                "hold only some of them. Run `aximem-admin re-embed` again; it finishes the links first",
             )
 
     async def require_links_whole(self) -> None:
@@ -400,7 +400,7 @@ class QdrantSchema:
                 f"{_describe_identity(claimed)}, but the settings describe "
                 f"{_describe_identity(wanted)}: re-embed needed "
                 f"({'; '.join(differences)}). The settings that describe the embedder are "
-                f"{EMBEDDER_SETTINGS}. Run `aximem re-embed` to embed the memories again with the "
+                f"{EMBEDDER_SETTINGS}. Run `aximem-admin re-embed` to embed the memories again with the "
                 "configured embedder, or change the settings back",
             )
         if recorded is None:
@@ -433,7 +433,7 @@ class QdrantSchema:
     async def writable_generation(self, *, written: Written | None = None) -> str:
         """Name of the live generation, once it is known to hold vectors of the embedder this process embeds with.
 
-        ``ensure`` checks the embedder when a process starts. A server that keeps running while ``aximem re-embed`` moves
+        ``ensure`` checks the embedder when a process starts. A server that keeps running while ``aximem-admin re-embed`` moves
         the alias to a generation of another embedder would otherwise go on writing vectors of the old model into it, and
         the stored vectors of two models cannot be compared. The write paths ask for the generation here, which looks at
         the record of a generation once, the first time it is live for this process, and raises ``EmbedderChangedError``
@@ -443,7 +443,7 @@ class QdrantSchema:
         memory, or the batches of an import written so far, the one just written included): when the alias has moved
         to another embedder's generation
         by then, the write is not nothing. It was made while the previous generation was live, and the copy that
-        ``aximem re-embed`` makes after the switch may carry it into the new one, so the refusal says that the outcome is
+        ``aximem-admin re-embed`` makes after the switch may carry it into the new one, so the refusal says that the outcome is
         open and what to do about it (a caller that repeated a create could store the memory twice).
         """
         generation = await self.live_generation()
@@ -456,10 +456,10 @@ class QdrantSchema:
                 raise EmbedderChangedError(
                     f"The memory collection {generation} now holds vectors made with "
                     f"{_describe_identity(claimed)}, but this server embeds with "
-                    f"{_describe_identity(wanted)}: `aximem re-embed` switched the memories to "
+                    f"{_describe_identity(wanted)}: `aximem-admin re-embed` switched the memories to "
                     f"another embedder while the server was running. {outcome} Restart the "
                     "server with the settings of the new embedder (and stop every server before "
-                    "the next `aximem re-embed`)",
+                    "the next `aximem-admin re-embed`)",
                 )
             self._confirmed = generation
         return generation
@@ -627,14 +627,14 @@ class QdrantSchema:
         if vector_size is not None and found_size != vector_size:
             problems.append(
                 f"vectors are {found_size} wide but {vector_size} are configured "
-                "(EMBEDDING_DIMENSIONS; run `aximem re-embed` after changing the model)",
+                "(EMBEDDING_DIMENSIONS; run `aximem-admin re-embed` after changing the model)",
             )
         if layout:
             problems.extend(_layout_problems(params))
         if problems:
             raise QdrantStartupError(
                 f"Qdrant collection {name} does not match the settings: " + "; ".join(problems)
-                + ". These are fixed when a collection is created: change the settings back, or run `aximem re-embed`, "
+                + ". These are fixed when a collection is created: change the settings back, or run `aximem-admin re-embed`, "
                 "which moves the memories to a collection of the layout the settings describe and rebuilds the links "
                 "collection in it.",
             )

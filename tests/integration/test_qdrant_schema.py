@@ -133,7 +133,7 @@ async def test_a_write_consistency_factor_that_differs_stops_the_start(schema, m
         await schema.ensure()
 
     assert "write_consistency_factor is 1 but QDRANT_WRITE_CONSISTENCY_FACTOR is 2" in str(raised.value)
-    assert "change the settings back, or run `aximem re-embed`" in str(raised.value)
+    assert "change the settings back, or run `aximem-admin re-embed`" in str(raised.value)
 
 
 async def test_vectors_of_another_width_stop_the_start_unless_the_collection_is_being_replaced(schema, pool):
@@ -384,7 +384,7 @@ async def test_an_embedder_other_than_the_one_that_made_the_vectors_stops_the_st
         await schema.ensure()
 
     assert recorded in str(raised.value)
-    assert "Run `aximem re-embed`" in str(raised.value)
+    assert "Run `aximem-admin re-embed`" in str(raised.value)
 
 
 async def test_a_collection_that_is_being_replaced_may_hold_the_vectors_of_another_embedder(schema, pool, monkeypatch):

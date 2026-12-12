@@ -32,8 +32,8 @@ Ground rules:
 
 - Invoke every operation directly yourself. Do not delegate to subagents or background
   tasks.
-- Use the server you are connected to: do not pass --local or --server flags to the
-  aximem CLI.
+- Use the server you are connected to: do not pass a --server flag to the aximem CLI,
+  and do not run aximem-admin.
 - Stay inside the working directory; put any scratch files here.
 - Do not install anything or modify user configuration.
 {note}
@@ -52,7 +52,7 @@ _PER_SKILL_NOTES = {
     "aximem-cli-setup": (
         "Note for this skill: the CLI is already installed and connected here. Verify "
         "its claims with safe read-only commands (auth status, tools list, memory "
-        "recent); review install and `aximem serve` instructions by inspection only — "
+        "recent); review install and `aximem-admin serve` instructions by inspection only — "
         "do not run installers or start servers."
     ),
     "aximem-context-gather": (

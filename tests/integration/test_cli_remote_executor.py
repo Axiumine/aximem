@@ -15,9 +15,13 @@ import pytest
 
 from app.config.settings import settings
 from app.routes.cli import auth_commands
-from app.routes.cli.local_executor import LocalExecutor
-from app.routes.cli.parser import _build_executor, _run_auth_command, build_parser
-from app.routes.cli.remote_executor import RemoteExecutor, normalize_server_url
+from app.routes.cli.client import open_remote_executor
+from app.routes.cli.parser import build_client_parser, run_auth_command
+from app.routes.cli.remote_executor import (
+    NoServerError,
+    RemoteExecutor,
+    normalize_server_url,
+)
 
 
 class StubResult:
@@ -50,7 +54,7 @@ class StubClient:
 
 
 def _args(argv):
-    return build_parser().parse_args(argv)
+    return build_client_parser().parse_args(argv)
 
 
 # =============================================================================
@@ -156,7 +160,7 @@ def test_normalize_server_url_rejects_non_http_scheme():
 
 
 # =============================================================================
-# Executor selection precedence: --local > --server > AXIMEM_SERVER > local default
+# Executor selection precedence: --server > AXIMEM_SERVER; with neither there is no executor, never a local one
 # =============================================================================
 
 
@@ -164,7 +168,7 @@ async def test_server_flag_beats_aximem_server_setting(monkeypatch):
     monkeypatch.setattr(settings, "AXIMEM_SERVER", "http://from-settings:1")
     monkeypatch.delenv("AXIMEM_TOKEN", raising=False)
 
-    executor = await _build_executor(_args(["tools", "list", "--server", "http://from-flag:2"]))
+    executor = await open_remote_executor(_args(["tools", "list", "--server", "http://from-flag:2"]))
 
     try:
         assert isinstance(executor, RemoteExecutor)
@@ -177,7 +181,7 @@ async def test_aximem_server_setting_selects_remote(monkeypatch):
     monkeypatch.setattr(settings, "AXIMEM_SERVER", "http://from-settings:1")
     monkeypatch.delenv("AXIMEM_TOKEN", raising=False)
 
-    executor = await _build_executor(_args(["tools", "list"]))
+    executor = await open_remote_executor(_args(["tools", "list"]))
 
     try:
         assert isinstance(executor, RemoteExecutor)
@@ -186,36 +190,19 @@ async def test_aximem_server_setting_selects_remote(monkeypatch):
         await executor.close()
 
 
-async def test_local_flag_forces_local_even_with_server_configured(
-    monkeypatch, runtime_settings,
-):
-    monkeypatch.setattr(settings, "AXIMEM_SERVER", "http://from-settings:1")
-
-    executor = await _build_executor(_args(["tools", "list", "--local"]))
-
-    try:
-        assert isinstance(executor, LocalExecutor)
-    finally:
-        await executor.close()
-
-
-async def test_default_is_local_mode(monkeypatch, runtime_settings):
+async def test_without_a_server_there_is_no_executor_and_the_error_says_how_to_set_one(monkeypatch):
     monkeypatch.setattr(settings, "AXIMEM_SERVER", "")
     monkeypatch.delenv("AXIMEM_TOKEN", raising=False)
 
-    executor = await _build_executor(_args(["tools", "list"]))
-
-    try:
-        assert isinstance(executor, LocalExecutor)
-    finally:
-        await executor.close()
+    with pytest.raises(NoServerError, match="aximem auth login --server URL"):
+        await open_remote_executor(_args(["tools", "list"]))
 
 
 async def test_aximem_token_env_selects_bearer_auth(monkeypatch):
     monkeypatch.setattr(settings, "AXIMEM_SERVER", "http://remote:8020")
     monkeypatch.setenv("AXIMEM_TOKEN", "secret-token")
 
-    executor = await _build_executor(_args(["tools", "list"]))
+    executor = await open_remote_executor(_args(["tools", "list"]))
 
     try:
         assert isinstance(executor, RemoteExecutor)
@@ -297,7 +284,7 @@ async def test_auth_login_bad_scheme_exits_one_with_clean_error(monkeypatch, tmp
     # Path seam stubbed so a regression can't touch the real HOME.
     monkeypatch.setattr(auth_commands, "user_env_file", lambda: tmp_path / ".env")
 
-    code = await _run_auth_command(_args(["auth", "login", "--server", "ftp://example.com"]))
+    code = await run_auth_command(_args(["auth", "login", "--server", "ftp://example.com"]))
 
     assert code == 1
     err = capsys.readouterr().err
@@ -323,7 +310,7 @@ async def test_auth_login_that_cannot_save_the_server_exits_one_with_clean_error
 
     monkeypatch.setattr(auth_commands, "login", cannot_save)
 
-    code = await _run_auth_command(_args(["auth", "login", "--server", "http://remote:8020"]))
+    code = await run_auth_command(_args(["auth", "login", "--server", "http://remote:8020"]))
 
     assert code == 1
     err = capsys.readouterr().err
@@ -335,7 +322,7 @@ async def test_auth_status_bad_scheme_exits_one_with_clean_error(monkeypatch, tm
     monkeypatch.setattr(settings, "AXIMEM_SERVER", "ftp://example.com")
     monkeypatch.delenv("AXIMEM_TOKEN", raising=False)
 
-    code = await _run_auth_command(_args(["auth", "status"]))
+    code = await run_auth_command(_args(["auth", "status"]))
 
     assert code == 1
     err = capsys.readouterr().err
@@ -343,12 +330,11 @@ async def test_auth_status_bad_scheme_exits_one_with_clean_error(monkeypatch, tm
     assert "Traceback" not in err
 
 
-async def test_auth_status_local_mode_reports_local(monkeypatch, capsys):
+async def test_auth_status_without_a_server_is_the_no_server_error_and_names_no_qdrant(monkeypatch, capsys):
     monkeypatch.setattr(settings, "AXIMEM_SERVER", "")
 
-    code = await auth_commands.status()
+    with pytest.raises(NoServerError):
+        await auth_commands.status()
 
-    assert code == 0
-    out = capsys.readouterr().out
-    assert "Mode: local" in out
-    assert ", ".join(settings.qdrant_urls) in out
+    captured = capsys.readouterr()
+    assert captured.out == captured.err == ""

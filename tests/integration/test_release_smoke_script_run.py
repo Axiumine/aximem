@@ -128,6 +128,7 @@ class TestTheInstallAndTheRun:
         assert env["QDRANT_COLLECTION_PREFIX"].startswith("axsmoke")
         assert env["XDG_CONFIG_HOME"].startswith(str(world.tmpdir))
         assert server["argv"] == ["serve", "--transport", "http", "--host", "127.0.0.1", "--port", "41001"]
+        assert world.calls("aximem-admin") == ["serve --transport http --host 127.0.0.1 --port 41001"]
 
     def test_the_client_gets_a_clean_environment_with_its_own_token_and_no_proxy_for_loopback(
         self, world: SmokeWorld, index: str,
@@ -161,7 +162,7 @@ class TestTheInstallAndTheRun:
     def test_the_client_makes_the_calls_of_the_check_in_order(self, world: SmokeWorld, index: str) -> None:
         done = world.run("--index", index, VERSION)
 
-        verbs = [" ".join(call.split()[:2]) for call in world.calls("aximem") if not call.startswith("serve")]
+        verbs = [" ".join(call.split()[:2]) for call in world.calls("aximem")]
         assert done.returncode == 0, out(done)
         assert verbs == [
             "tools list", "tools list", "memory save", "memory save", "memory save", "memory save",

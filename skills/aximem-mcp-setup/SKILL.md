@@ -22,20 +22,23 @@ object). Roughly 500 tokens of surface, with everything else disclosed at runtim
 
 ## Pick a transport
 
-- **stdio** — the client spawns the server per session: command `aximem serve --transport stdio` with
+- **stdio** — the client spawns the server per session: command `aximem-admin serve --transport stdio` with
   `AUTH_MODE=none`, because the server refuses to start without an auth mode and stdio carries no bearer
-  token. The first `aximem` release is pending on PyPI; until it is out, `uv tool install .` in a checkout puts `aximem` on the PATH. After it,
-  `uvx aximem` runs it without installing, and `uv tool install --extra-index-url https://pypi.nvidia.com aximem` does the same as the checkout. Right for a personal, local setup.
+  token. The first `aximem` release is pending on PyPI; until it is out, `uv tool install .` in a checkout puts `aximem-admin` on the PATH. After it,
+  `uvx --from aximem aximem-admin serve --transport stdio` runs it without installing, and `uv tool install --extra-index-url https://pypi.nvidia.com aximem` does the same as the checkout.
+  Right for a personal, local setup. The server then runs as the user of the client, with the Qdrant key in that user's reach:
+  the single-user setup, with no wall between the agent and the data ([Security: Two CLIs](../../docs/security.md#two-clis)).
 - **HTTP** — the client connects to a running server at `<server>/mcp`, e.g.
   `http://localhost:8020/mcp`. Right for a shared or deployed instance; send
   `Authorization: Bearer <token>` unless the server runs `AUTH_MODE=none` on a loopback bind. Use an `https://`
   endpoint for a server that is reachable beyond one machine: the server serves TLS itself when it has
-  `SERVER_SSL_CERTFILE` and `SERVER_SSL_KEYFILE`, or a reverse proxy does.
+  `SERVER_SSL_CERTFILE` and `SERVER_SSL_KEYFILE`, or a reverse proxy does. With the server under its own OS user, this
+  is the setup where the agent cannot read the Qdrant key.
 
 Claude Code, as the worked example:
 
 ```bash
-claude mcp add aximem -e AUTH_MODE=none -- aximem serve --transport stdio      # stdio (aximem on the PATH)
+claude mcp add aximem -e AUTH_MODE=none -- aximem-admin serve --transport stdio      # stdio (aximem-admin on the PATH)
 claude mcp add --transport http aximem https://aximem.example.com/mcp \
   --header "Authorization: Bearer $AXIMEM_TOKEN"                  # HTTP, token
 ```
@@ -71,4 +74,5 @@ Done when: both pass in the client that was just wired, in a fresh session.
 
 Run Aximem MCP calls in the main conversation — subagents do not inherit MCP tool
 access. When work must be delegated to a subagent, give it the CLI surface instead
-(`Bash` with the `aximem` command travels into subagents; see `aximem-cli-setup`).
+(`Bash` with the `aximem` client command travels into subagents, against an HTTP server; see `aximem-cli-setup`). Give a
+subagent `aximem` and never `aximem-admin`, which is the operator's.

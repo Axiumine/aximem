@@ -6,7 +6,7 @@
 A search query goes through the single embedder and the reranker, a memory is stored whole, a reason is stored
 and returned with every read of the memory, and a body is read into memory before anything looks at it. Each of
 them used to be unbounded, so one client could occupy the models or the server for every tenant, or store a
-value (a number as the reason) that made the memory unreadable and stopped ``aximem export`` and ``aximem re-embed``.
+value (a number as the reason) that made the memory unreadable and stopped ``aximem-admin export`` and ``aximem-admin re-embed``.
 """
 import json
 from contextlib import asynccontextmanager

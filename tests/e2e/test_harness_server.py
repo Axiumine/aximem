@@ -4,7 +4,7 @@
 
 """E2E test for the harness's throwaway Aximem server (test_harness/server.py).
 
-Boots the real `aximem serve` console script as an OS subprocess (the harness's agent
+Boots the real `aximem-admin serve` console script as an OS subprocess (the harness's agent
 is a separate process, so in-process shortcuts prove nothing here), the test Qdrant node under a prefix
 of its own, AUTH_MODE=none on the loopback bind. Readiness is /health -> 200; harness-side calls go
 through the CLI's own RemoteExecutor against the meta-tool path.

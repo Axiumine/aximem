@@ -6,9 +6,9 @@ Custom commands and skills for using Aximem with [OpenCode](https://opencode.ai)
 
 Ensure you have:
 - [OpenCode](https://opencode.ai) installed
-- Aximem installed. Its first PyPI release is pending (before it, `uv tool install .` in a checkout puts the `aximem` command
-  on your `PATH`); after it, `uv tool install --extra-index-url https://pypi.nvidia.com aximem` does, and `uvx aximem`
-  runs it without installing
+- Aximem installed. Its first PyPI release is pending (before it, `uv tool install .` in a checkout puts the `aximem` and `aximem-admin` commands
+  on your `PATH`); after it, `uv tool install --extra-index-url https://pypi.nvidia.com aximem` does, and `uvx --from aximem aximem-admin`
+  runs the server without installing (`aximem-admin` starts it)
 - A Qdrant server and an NVIDIA GPU for the default embedder, as in the [README](../../README.md#quick-start)
 
 ## MCP Server Configuration
@@ -34,7 +34,7 @@ Setup against a Qdrant on its default address (`http://127.0.0.1:6333`; see the
   "mcp": {
     "aximem": {
       "type": "local",
-      "command": ["aximem", "serve", "--transport", "stdio"],
+      "command": ["aximem-admin", "serve", "--transport", "stdio"],
       "enabled": true,
       "environment": {
         "AUTH_MODE": "none"
@@ -56,7 +56,7 @@ For another Qdrant, custom embeddings, or remote servers:
   "mcp": {
     "aximem": {
       "type": "local",
-      "command": ["aximem", "serve", "--transport", "stdio"],
+      "command": ["aximem-admin", "serve", "--transport", "stdio"],
       "enabled": true,
       "environment": {
         "AUTH_MODE": "none",
@@ -220,9 +220,9 @@ See the [OpenCode skills documentation](https://opencode.ai/docs/skills/) for mo
 
 ### MCP Server Not Found
 
-Verify the `aximem` command is on your `PATH`:
+Verify the `aximem-admin` command (it starts the server) is on your `PATH`:
 ```bash
-which aximem
+which aximem-admin
 ```
 
 If not found, install it from PyPI with `uv tool install --extra-index-url https://pypi.nvidia.com aximem` (needs
@@ -233,7 +233,7 @@ If not found, install it from PyPI with `uv tool install --extra-index-url https
 Run the command by hand to read the reason; it is one `Error:` line. The usual causes: no `AUTH_MODE` (set
 `AUTH_MODE=none` as above), a Qdrant that does not answer at `QDRANT_URL`, or no visible NVIDIA GPU.
 ```bash
-AUTH_MODE=none aximem serve --transport stdio
+AUTH_MODE=none aximem-admin serve --transport stdio
 ```
 
 ### Connection Timeout
@@ -244,7 +244,7 @@ Increase the timeout in your configuration:
   "mcp": {
     "aximem": {
       "type": "local",
-      "command": ["aximem", "serve", "--transport", "stdio"],
+      "command": ["aximem-admin", "serve", "--transport", "stdio"],
       "timeout": 60000
     }
   }

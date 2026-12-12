@@ -47,6 +47,10 @@ imports. Fixtures include both imports so the ignore list matches; a stale excep
 real repository check.
 A separate proof confirms HTTP/MCP cannot reach bootstrap through either CLI startup path;
 these exceptions do not apply to the HTTP/MCP rule.
+The `cli-client` contract is separate: the entry module of the `aximem` client (`app.routes.cli.client`) must not reach
+`app.bootstrap`, the local executor, the operator commands, `app.routes.cli.admin`, `app.repositories` or `qdrant_client`, directly or
+through another module, so the client has no code path to Qdrant. `main` is a module and not a package, so a test of
+the integration suite checks that importing the client does not load it.
 The coverage check also rejects misspelled internal forbidden module names, which Import Linter
 would otherwise silently skip.
 `main.py` remains manually reviewed; tests and the evaluation harness are outside

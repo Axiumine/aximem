@@ -171,7 +171,7 @@ log("uv-env " + json.dumps({k: v for k, v in os.environ.items() if k.startswith(
 if args[:1] == ["venv"]:
     bin_dir = Path(args[-1]) / "bin"
     bin_dir.mkdir(parents=True)
-    for name in ("python", PACKAGE_NAME):
+    for name in ("python", PACKAGE_NAME, PACKAGE_NAME + "-admin"):
         (bin_dir / name).write_text((STATE / "venv-bin" / name).read_text())
         (bin_dir / name).chmod(0o755)
     sys.exit(0)
@@ -196,20 +196,25 @@ else:
     sys.exit(97)
 """
 
-# The installed command: --help, a server that waits to be stopped, and a client that keeps memories and checks its token.
+# The installed commands, one file for both: --help, `aximem-admin serve` (a server that waits to be stopped) and `aximem` (a
+# client that keeps memories and checks its token). Each logs under its own name.
 VENV_AXIMEM = r"""
 import hashlib
 import signal
 import time
 import uuid
 
+name = Path(sys.argv[0]).name
 args = sys.argv[1:]
 settings = conf()
 if args[:1] == ["--help"]:
-    print("usage: aximem [-h] {serve,tools,memory} ...\n\nthe memory server")
-    sys.exit(settings.get("help_rc", 0))
+    print(f"usage: {name} [-h] {{serve,tools,memory}} ...\n\nthe memory server")
+    sys.exit(settings.get("help_rc", 0) if name == "aximem" else settings.get("admin_help_rc", 0))
 if args[:1] == ["serve"]:
-    log("aximem " + " ".join(args))
+    log(name + " " + " ".join(args))
+    if name != "aximem-admin":
+        print(f"`{name} serve` moved to `aximem-admin serve`", file=sys.stderr)
+        sys.exit(2)
 
     def stop(*_):
         (STATE / "server.term").write_text("")
@@ -224,7 +229,7 @@ if args[:1] == ["serve"]:
     time.sleep(120)
     sys.exit(0)
 
-log("aximem " + " ".join(args))
+log(name + " " + " ".join(args))
 (STATE / "client-env.json").write_text(json.dumps(dict(os.environ)))
 server = json.loads((STATE / "server.json").read_text())
 port = server["argv"][server["argv"].index("--port") + 1]
@@ -298,6 +303,7 @@ class SmokeWorld:
             (self.bin, "uv", UV.replace("PACKAGE_NAME", repr(PACKAGE))),
             (self.state / "venv-bin", "python", VENV_PYTHON),
             (self.state / "venv-bin", PACKAGE, VENV_AXIMEM),
+            (self.state / "venv-bin", PACKAGE + "-admin", VENV_AXIMEM),
         ):
             fake = directory / name
             fake.write_text((PREAMBLE + body).replace("__STATE__", state), encoding="utf-8")

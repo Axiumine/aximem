@@ -1,10 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""E2E tests for CLI auth status / login against the real in-process server.
+"""E2E tests for the client's auth status / login against the real in-process server.
 
 Reuses the server fixtures of the CLI remote suite and drives
-main.cli() end to end: AXIMEM_TOKEN hygiene, `auth status` under a read-only scope
+client.cli() (``aximem``) end to end: AXIMEM_TOKEN hygiene, `auth status` under a read-only scope
 ceiling, and `auth login` saving the server.
 """
 import pytest

@@ -22,7 +22,8 @@ from app.exceptions import QdrantStartupError
 from app.models.memory_models import MemoryCreate
 from app.protocols.maintenance_protocol import ConsistencyReport, NodeReport
 from app.routes.cli import operator_commands
-from app.routes.cli.parser import build_parser, dispatch
+from app.routes.cli.admin import dispatch
+from app.routes.cli.parser import build_admin_parser
 from tests.backup_restore_cases import seed_memories
 from tests.qdrant_support import drop_prefix, unique_prefix
 from tests.relayout_support import stop_after_removing_the_old_links
@@ -271,7 +272,7 @@ async def test_each_command_name_routes_to_its_handler(monkeypatch, argv, handle
 
     monkeypatch.setattr(operator_commands, handler, record)
 
-    assert await operator_commands.run_operator_command(build_parser().parse_args(argv)) == 7
+    assert await operator_commands.run_operator_command(build_admin_parser().parse_args(argv)) == 7
 
     assert called == [(arguments, keywords)]
 
@@ -372,7 +373,7 @@ async def test_a_command_that_copies_the_links_away_refuses_while_they_wait_in_s
     captured = capsys.readouterr()
     assert "Error: " in captured.err
     assert "_links_relayout holds the links" in captured.err
-    assert "Run `aximem re-embed` again" in captured.err
+    assert "Run `aximem-admin re-embed` again" in captured.err
     assert not target.exists()  # no set that leaves the links out
     assert not (tmp_path / "backups").exists()
 

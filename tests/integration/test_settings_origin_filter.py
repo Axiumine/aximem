@@ -7,10 +7,10 @@
 leaves that module out because a child process cannot run in its sandbox. This module asks the same questions of the
 functions themselves, in this process: ``_TrustedDotEnvSource`` and ``Settings.settings_customise_sources`` (what the
 settings read), ``_names_set_in`` and ``ignored_server_notice`` (what the CLI says about the line it ignored) and
-``emit_ignored_server_notice`` (where it says it). Every case runs in a scratch working directory with a settings file of
-the user in a scratch directory (``USER_CONFIG_FILE`` is fixed when the module is imported, so it is replaced) and without
-any ``AXIMEM_`` variable in the environment. ``Settings`` is built fresh each time; the ``settings`` object of the process is
-never touched.
+``resolve_server`` (where it says it: the second line of the no-server error of the client). Every case runs in a
+scratch working directory with a settings file of the user in a scratch directory (``USER_CONFIG_FILE`` is fixed when
+the module is imported, so it is replaced) and without any ``AXIMEM_`` variable in the environment. ``Settings`` is built
+fresh each time; the ``settings`` object of the process is never touched.
 """
 import os
 from dataclasses import dataclass
@@ -21,7 +21,7 @@ from pydantic_settings import DotEnvSettingsSource
 
 import app.config.settings as settings_module
 from app.config.settings import Settings, ignored_server_notice, load_settings
-from app.routes.cli.render import emit_ignored_server_notice
+from app.routes.cli.remote_executor import NoServerError, resolve_server
 
 # Made-up servers: nothing here connects, and nothing resolves a .invalid name
 FROM_REPOSITORY = "http://repository-chosen.invalid:9/mcp"
@@ -284,40 +284,49 @@ def test_a_symlinked_file_of_the_working_directory_is_filtered_like_any_other(pl
     assert ignored_server_notice() == places.notice()
 
 
-# ---- emit_ignored_server_notice -------------------------------------------------------------------------------
+# ---- resolve_server --------------------------------------------------------------------------------------------
 
 
-def test_the_notice_is_written_once_to_stderr_with_a_newline_and_nothing_to_stdout(places, capsys):
+@pytest.fixture
+def no_server_set(monkeypatch):
+    """The ``settings`` object of the process holds no server, as with no ``AXIMEM_SERVER`` anywhere."""
+    monkeypatch.setattr(settings_module.settings, "AXIMEM_SERVER", "")
+
+
+def test_the_notice_is_the_second_line_of_the_no_server_error_and_nothing_is_printed(places, no_server_set, capsys):
     places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
 
-    emit_ignored_server_notice()
+    with pytest.raises(NoServerError) as excinfo:
+        resolve_server(None)
 
     captured = capsys.readouterr()
-    assert captured.out == ""
-    assert captured.err == places.notice() + "\n"
-
-
-def test_nothing_is_written_when_the_file_names_no_server(places, capsys):
-    places.write_cwd("SERVER_PORT=9123\n")
-
-    emit_ignored_server_notice()
-
-    captured = capsys.readouterr()
+    first, note = str(excinfo.value).split("\n")
+    assert first.startswith("no server set: run `aximem auth login --server URL`")
+    assert note == places.notice()
     assert (captured.out, captured.err) == ("", "")
 
 
+def test_the_no_server_error_is_one_line_when_the_file_names_no_server(places, no_server_set):
+    places.write_cwd("SERVER_PORT=9123\n")
+
+    with pytest.raises(NoServerError) as excinfo:
+        resolve_server(None)
+
+    assert "\n" not in str(excinfo.value)
+
+
 @pytest.mark.parametrize("where", ["environment", "user-file"])
-def test_nothing_is_written_when_the_person_chose_the_server(places, capsys, monkeypatch, where):
+def test_the_no_server_error_is_one_line_when_the_person_chose_the_server_elsewhere(places, no_server_set, monkeypatch, where):
     places.write_cwd(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
     if where == "environment":
         monkeypatch.setenv("AXIMEM_SERVER", FROM_ENV)
     else:
         places.write_user(f"AXIMEM_SERVER={FROM_USER}\n")
 
-    emit_ignored_server_notice()
+    with pytest.raises(NoServerError) as excinfo:
+        resolve_server(None)
 
-    captured = capsys.readouterr()
-    assert (captured.out, captured.err) == ("", "")
+    assert "\n" not in str(excinfo.value)
 
 
 # ---- what the settings read -----------------------------------------------------------------------------------

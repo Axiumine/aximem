@@ -36,9 +36,10 @@ WHEEL_INPUTS = (
 # W002 (duplicate files) is not ignored: the tool cannot ignore a path, so every package marker (`__init__.py`) that holds
 # the notice of the license (docs/quality-gates.md, "Licensing headers") also holds a docstring of its own.
 WHEEL_IGNORE = "W005,W009"
-# Modules the clean environment imports. `main` is the console script's own module, which imports the application with
-# the runtime dependencies alone.
-IMPORT_MODULES = ("main",)
+# Modules the clean environment imports. `main` is the module of `aximem-admin` and
+# `app.routes.cli.client` the one of `aximem`: they import the application with the runtime
+# dependencies alone.
+IMPORT_MODULES = ("main", "app.routes.cli.client")
 # The 3.8 GB of TensorRT libraries: no check loads them, and PyPI holds a placeholder that fetches them.
 LIBRARIES = "tensorrt-cu13-libs"
 # The wheel names the TensorRT packages without an index: the dependencies come from uv.lock (NVIDIA's index for them),
@@ -87,9 +88,9 @@ def clean_install(wheel: Path, project: Path, work: Path) -> tuple[bool, str]:
     code, out = run(LOCKED_SYNC, env={**VERSION_ENV, "UV_PROJECT_ENVIRONMENT": str(venv)}, cwd=project, scrub_git=True)
     if code == 0:
         code, out = run(["uv", "pip", "install", "--python", str(venv / "bin" / "python"), "--no-deps", str(wheel)])
-    console_script = next(iter(_pyproject(project)["project"]["scripts"]))
+    console_scripts = list(_pyproject(project)["project"]["scripts"])  # aximem and aximem-admin
     # Away from the checkout and isolated, so that the installed wheel is what gets imported, not app/ and main.py.
-    commands = [[str(venv / "bin" / console_script), "--help"]]
+    commands = [[str(venv / "bin" / script), "--help"] for script in console_scripts]
     commands += [[str(venv / "bin" / "python"), "-I", "-c", f"import {module}"] for module in IMPORT_MODULES]
     for command in commands if code == 0 else []:
         code, out = run(command, cwd=work)

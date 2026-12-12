@@ -44,7 +44,7 @@ def staged():
 
 def test_container_env_fences_both_routes():
     # Arrange / Act: the container is born with ONLY this env - the remote route
-    # points at the throwaway server and any --local detour finds no Qdrant at all (mem 1701: fence both routes)
+    # points at the throwaway server and any in-process detour (aximem-admin) finds no Qdrant at all (mem 1701: fence both routes)
     env = build_container_env(THROWAWAY_URL)
 
     # Assert

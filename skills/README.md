@@ -27,5 +27,5 @@ files rather than maintaining their own copies.
 | `aximem-explore` | model | Flat search isn't enough; the connected picture matters |
 | `aximem-context-gather` | user | Deep pre-work sweep producing a cited context pack |
 | `aximem-encode-repo` | user | Bootstrap or refresh a repository in the knowledge base |
-| `aximem-cli-setup` | user | Connect a terminal/headless agent; operate a local server |
+| `aximem-cli-setup` | user | Connect a terminal/headless agent to a server; the operator's `aximem-admin` commands |
 | `aximem-mcp-setup` | user | Wire an MCP client and verify the connection |

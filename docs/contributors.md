@@ -286,7 +286,7 @@ code only the cluster run reaches is left untested.
 #### Backup and recovery tests
 
 These tests use the real Qdrant node. They check that a snapshot backup restores memories, metadata, links, obsolete state and
-searchable vectors, that an export imports into an empty instance and can be imported twice, and that `aximem re-embed` leaves the
+searchable vectors, that an export imports into an empty instance and can be imported twice, and that `aximem-admin re-embed` leaves the
 live generation untouched when the embedding provider fails after a saved batch or during the final search check.
 
 The embedding provider is the real TensorRT embedder; a wrapper around it makes the provider fail on cue in the child process.
