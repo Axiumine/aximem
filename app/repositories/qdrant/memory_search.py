@@ -13,7 +13,7 @@ from app.exceptions import NotFoundError
 from app.models.memory_models import Memory, MemoryScore, QueryReading, ScoredSearch
 from app.protocols.metrics_protocol import SearchStep
 from app.repositories.embeddings.reranker_adapter import PairReading, RerankAdapter
-from app.repositories.qdrant.memory_base import QdrantMemoryBase
+from app.repositories.qdrant.memory_base import QdrantMemoryBase, query_room
 from app.repositories.qdrant.payloads import memory_from_point
 from app.repositories.qdrant.store import (
     Point,
@@ -28,7 +28,6 @@ from app.utils.embedding_helpers import (
     build_contextual_query,
     build_memory_text,
 )
-from app.utils.token_window import MODEL_WINDOW, SINGLE_SPECIAL_TOKENS
 
 
 def _search_filter(
@@ -161,7 +160,7 @@ class QdrantMemorySearchMixin(QdrantMemoryBase):
             reranker_read = min(query_tokens, counter.count_tokens([side[start:start + len(query)].strip()])[0])
         return QueryReading(
             query_tokens=query_tokens,
-            embedder_read=min(query_tokens, MODEL_WINDOW - SINGLE_SPECIAL_TOKENS),
+            embedder_read=min(query_tokens, query_room(counter)),
             reranker_read=reranker_read,
             keyword_read=len(_KEYWORD_TERM.findall(query)) if settings.LEXICAL_SEARCH_ENABLED else None,
         )
@@ -178,7 +177,7 @@ class QdrantMemorySearchMixin(QdrantMemoryBase):
             # Nothing to embed: providers either return a constant vector (arbitrary hits
             # with real-looking scores) or reject empty input
             return []
-        vector = await self._generate_embeddings(query_text)
+        vector = await self._embed_query(query_text)
         started = time.perf_counter()
         if not settings.LEXICAL_SEARCH_ENABLED:
             points = await self.store.search(scope, self.memories, query=vector, where=where, limit=limit)

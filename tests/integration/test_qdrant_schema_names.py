@@ -69,13 +69,21 @@ def test_the_identity_of_an_embedder_lists_only_what_its_provider_adds(monkeypat
     monkeypatch.setattr(settings, "GATEWAY_BACKEND", "infinity")
     monkeypatch.setattr(settings, "GATEWAY_MODEL", "bge")
 
-    assert embedder_identity(8) == {"provider": "OpenAI", "model": "some/model", "dimensions": 8}
+    assert embedder_identity(8) == {
+        "provider": "OpenAI", "model": "some/model", "dimensions": 8, "query_prefix": "", "document_prefix": "",
+    }
     monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "tensorrt")
-    assert embedder_identity(16) == {"provider": "TensorRT", "model": "some/model", "dimensions": 16, "precision": "tf32"}
+    assert embedder_identity(16) == {
+        "provider": "TensorRT", "model": "some/model", "dimensions": 16, "precision": "tf32",
+        "pooling": "cls", "query_prefix": "", "document_prefix": "",
+    }
     monkeypatch.setattr(settings, "EMBEDDING_TF32", False)
     assert embedder_identity(16)["precision"] == "fp32"
     monkeypatch.setattr(settings, "EMBEDDING_PROVIDER", "GATEWAY")
-    assert embedder_identity(32) == {"provider": "gateway", "model": "some/model", "dimensions": 32, "gateway": "infinity/bge"}
+    assert embedder_identity(32) == {
+        "provider": "gateway", "model": "some/model", "dimensions": 32, "gateway": "infinity/bge",
+        "query_prefix": "", "document_prefix": "",
+    }
 
 
 def test_a_provider_that_is_not_one_of_the_providers_is_refused_by_the_name_of_the_setting(monkeypatch):

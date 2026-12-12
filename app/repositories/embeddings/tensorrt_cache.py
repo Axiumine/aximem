@@ -3,9 +3,10 @@
 
 """Engine cache: one directory per fingerprint of everything a TensorRT plan depends on.
 
-A plan is only valid for the model file, TensorRT version, GPU model and compute capability,
-driver major version, TF32 flag and optimisation profile it was built with, so all of them go
-into the fingerprint and the fingerprint names the directory. Plans are not portable between
+A plan is only valid for the model file (and its external data file, when the weights are in
+one), TensorRT version, GPU model and compute capability, driver major version, TF32 flag and
+optimisation profile it was built with, so all of them go into the fingerprint and the
+fingerprint names the directory. Plans are not portable between
 machines: the cache directory is local state, never something to copy or share.
 
 The cache is also self-cleaning. After an engine is ready, every sibling directory that holds an
@@ -57,9 +58,21 @@ class OpenedEngine:
     seconds: float
 
 
-def fingerprint(*, model_sha256: str, gpu: GpuInfo, tf32: bool, profile: OptimizationProfile) -> dict[str, object]:
-    """Everything the plan depends on."""
-    return {
+def fingerprint(
+    *,
+    model_sha256: str,
+    gpu: GpuInfo,
+    tf32: bool,
+    profile: OptimizationProfile,
+    data_sha256: str | None = None,
+) -> dict[str, object]:
+    """Everything the plan depends on.
+
+    ``data_sha256`` is the digest of the external data file of a model whose weights are not in the
+    ONNX file. A model without one has no such entry, so its fingerprint (and its cached engine) is
+    the one it had before external data was supported.
+    """
+    values: dict[str, object] = {
         "model_sha256": model_sha256,
         "tensorrt": tensorrt_version(),
         "gpu": gpu.name,
@@ -68,6 +81,9 @@ def fingerprint(*, model_sha256: str, gpu: GpuInfo, tf32: bool, profile: Optimiz
         "tf32": tf32,
         "profile": profile.describe(),
     }
+    if data_sha256 is not None:
+        values["model_data_sha256"] = data_sha256
+    return values
 
 
 def fingerprint_key(values: dict[str, object]) -> str:
@@ -207,10 +223,16 @@ def open_engine(
     tf32: bool,
     profile: OptimizationProfile,
     contexts: int,
+    data_sha256: str | None = None,
 ) -> OpenedEngine:
-    """Load the engine cached for this fingerprint, or build it from ``onnx_path`` and cache it."""
+    """Load the engine cached for this fingerprint, or build it from ``onnx_path`` and cache it.
+
+    ``data_sha256`` is the digest of the external data file that sits beside ``onnx_path``, if any.
+    """
     started = time.perf_counter()
-    current = fingerprint(model_sha256=model_sha256, gpu=gpu, tf32=tf32, profile=profile)
+    current = fingerprint(
+        model_sha256=model_sha256, gpu=gpu, tf32=tf32, profile=profile, data_sha256=data_sha256,
+    )
     key = fingerprint_key(current)
     group = cache_dir / group_name
     try:

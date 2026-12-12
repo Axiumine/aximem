@@ -8,12 +8,13 @@ name: Scorecard
 # (https://github.com/ossf/scorecard-action#workflow-restrictions): no env or defaults at the workflow or in the job, no
 # write permission at the top level, `id-token: write` in the Scorecard job only, no container or service, an Ubuntu runner,
 # and in that job only `uses` steps of checkout, upload-artifact, codeql-action/upload-sarif and scorecard-action.
-# Hosted runner, no GPU, no Docker step of our own. Triggers: a push to main (Scorecard reads the default branch only) and a
-# manual run to refresh the result after a change of the repository rules, which fire no workflow event of their own.
+# Hosted runner, no GPU, no Docker step of our own. Triggers: a push to main or dev (Scorecard reads the default branch only,
+# and the job below runs only on it, so the push to the other of the two is skipped; dev is the default branch once the
+# repository default is switched) and a manual run to refresh the result after a change of the repository rules, which fire no workflow event of their own.
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "dev"]
   workflow_dispatch:
 
 permissions:

@@ -28,6 +28,7 @@ from app.exceptions import (
 from app.routes.mcp.tool_adapters import create_memory_adapters
 from app.routes.mcp.tool_metadata_registry import register_memory_tools_metadata
 from app.routes.mcp.tool_registry import ToolRegistry
+from tests.token_limit_support import DEFAULT_SIZE_LIMIT
 
 ROOT = Path(__file__).resolve().parents[2]
 ENV_EXAMPLE = ROOT / ".env.example"
@@ -87,7 +88,9 @@ def test_no_guide_puts_a_process_environment_variable_in_a_settings_file_block()
 def test_the_rebuild_reference_files_an_unknown_or_foreign_id_under_failed_not_under_skipped_ids():
     reference = (ROOT / "docs" / "tool_reference.md").read_text(encoding="utf-8")
     registry = ToolRegistry()
-    register_memory_tools_metadata(registry, create_memory_adapters(SimpleNamespace(), SimpleNamespace()))
+    register_memory_tools_metadata(
+        registry, create_memory_adapters(SimpleNamespace(), SimpleNamespace()), DEFAULT_SIZE_LIMIT,
+    )
     description = registry.get_tool("rebuild_embeddings").metadata.returns
 
     skipped = _bullet(reference, "skipped_ids")

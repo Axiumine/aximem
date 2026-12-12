@@ -7,7 +7,17 @@ from __future__ import annotations
 
 import os
 
-from . import malware, package, sbom, security, static, testing, vex, wheel
+from . import (
+    malware,
+    model_matrix,
+    package,
+    sbom,
+    security,
+    static,
+    testing,
+    vex,
+    wheel,
+)
 from .core import GateFn
 
 GATES: dict[str, tuple[GateFn, str]] = {
@@ -39,11 +49,15 @@ GATES: dict[str, tuple[GateFn, str]] = {
     "e2e-qdrant": (testing.gate_e2e_qdrant, "three-node Qdrant cluster e2e (docker) with coverage"),
     "coverage": (testing.gate_coverage, "100% line+branch coverage"),
     "memray": (testing.gate_memray, "memory budgets (pytest-memray)"),
+    "model-matrix": (
+        model_matrix.gate_model_matrix,
+        "each listed embedder and reranker against its CPU fp32 reference, each pair end to end",
+    ),
     "trivy": (security.gate_trivy, "trivy vuln/secret/misconfig scan"),
     "malware": (malware.gate_malware, "no locked dependency has an OSV MAL- (malicious package) advisory"),
     "vex": (vex.gate_vex, "OpenVEX document is well formed and explains every accepted finding"),
-    "qodana": (security.gate_qodana, "Qodana Ultimate Plus (QODANA_TOKEN from .env)"),
-    "mutation": (testing.gate_mutation, "mutmut mutation testing of the app/ modules the push changes"),
+    "qodana": (security.gate_qodana, "Qodana Ultimate Plus (QODANA_TOKEN from Infisical, else the environment or .env)"),
+    "mutation": (testing.gate_mutation, "mutmut mutation testing of the app/ functions the push changes"),
 }
 
 _STATIC = ["ruff", "imports", "bandit", "semgrep", "vulture", "radon-cc", "radon-mi", "shellcheck", "actionlint", "reuse"]
@@ -53,6 +67,19 @@ _STATIC = ["ruff", "imports", "bandit", "semgrep", "vulture", "radon-cc", "radon
 # Hosted CI runs exactly these (by name, split across jobs), and `stage ci` runs them in one go on a developer machine.
 # The wheel gate needs the network (PyPI and NVIDIA's index) for the locked environment, so it is not in `pre-commit`.
 _HOSTED = [[*_STATIC, "trivy", "malware", "vex"], ["mypy", "pylint", "architecture", "package", "wheel"]]
+
+# The pytest processes (each holds the TensorRT embedder and reranker on the GPU) that a gate starts at once. A group runs its
+# gates at the same time, so the sum over a group must fit the card: tests/integration/test_pre_push_pipeline.py checks it
+# against the preflight's budget (tests/gpu_preflight.py) for the 24 GiB card the project documents.
+GPU_PROCESSES: dict[str, int] = {
+    "snapshots": 1,
+    "tests-fast": 1,
+    "tests": 1,
+    "e2e-qdrant": 1,
+    "memray": 1,
+    "model-matrix": 1,
+    "mutation": testing.MUTATION_WORKERS,
+}
 
 # Gates inside a group run in parallel; groups run in order and a failed group stops the stage.
 STAGES: dict[str, list[list[str]]] = {
@@ -67,14 +94,19 @@ STAGES: dict[str, list[list[str]]] = {
     # `sbom` needs only uv and the lock (0.3 s): it guards the release, which a push cannot reach,
     # so it fails the push that would break the SBOM and not the release that signs it. It is not
     # in `_HOSTED`, which hosted CI runs by name.
+    # The long gates that need none of what another one holds run side by side: `tests` and `e2e-qdrant` are pytest
+    # processes with a Qdrant (container names and ports of their own) and one engine pair each, a few GiB of VRAM, and
+    # each writes its own coverage data file; `qodana` needs Docker and the CPU only. `coverage` combines the two data
+    # files and `memray` is one more short pytest process; both end before `mutation` starts its workers (three
+    # more engine pairs), which is the one gate that can run for hours and so must not start if anything before it failed.
     "pre-push": [
         *_HOSTED,
         ["sbom"],
-        ["tests"],
-        ["e2e-qdrant"],
-        ["coverage"],
-        ["memray"],
-        ["qodana"],
+        ["tests", "e2e-qdrant", "qodana"],
+        ["coverage", "memray"],
+        # The models are held to their CPU reference when the push touches them (model_matrix.py).
+        # It loads one engine pair at a time: it runs alone, before the mutation workers.
+        ["model-matrix"],
         ["mutation"],
     ],
     "ci": _HOSTED,

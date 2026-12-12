@@ -21,7 +21,7 @@ def json_snapshot(snapshot):
 async def test_meta_tool_signatures(mcp_client, json_snapshot):
     tools = await mcp_client.list_tools()
     surface = {
-        tool.name: {"description": tool.description, "input_schema": tool.inputSchema}
+        tool.name: {"description": tool.description, "input_schema": tool.input_schema}
         for tool in sorted(tools, key=lambda t: t.name)
     }
     assert surface == json_snapshot

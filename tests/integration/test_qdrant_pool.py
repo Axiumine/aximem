@@ -275,6 +275,6 @@ async def test_a_snapshot_is_taken_under_its_own_long_timeout_and_waits_for_the_
 
 async def test_a_snapshot_of_a_collection_that_does_not_exist_is_refused_by_the_node(isolated_stack):
     with pytest.raises(httpx.HTTPStatusError) as refused:
-        await isolated_stack.pool.create_snapshot(0, "no_such_collection")
+        await isolated_stack.pool.create_snapshot(0, f"{isolated_stack.schema.names.prefix}_no_such_collection")
 
     assert refused.value.response.status_code == 404

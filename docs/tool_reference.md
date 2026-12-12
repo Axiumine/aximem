@@ -103,16 +103,21 @@ else already knows when to look something up and how to save:
   or a host are found as well as paraphrases (hybrid search). A longer query is cut, and the answer then carries `query_cut`
   with how much was read: ask again with a shorter query.
 - **To save**, run `create_memory`: one concept per memory, always with a `project`, a context, keywords, tags and an
-  importance. A memory is limited by what the search models read (445 tokens by default, about 1,200 characters of technical
-  text): a longer one is refused, never cut, so split it into several memories and tie them together with `link_memories`.
+  importance. A memory is limited by what the search models read: the number of tokens the server enforces, which it tells
+  here (445 with the default models, 444 with `BAAI/bge-reranker-base`, 510 with the embedder alone, 254 with a MiniLM-L6 embedder, none when no tokenizer is
+  local and only the character limits apply; about 1,200 characters of technical text): a longer one is refused, never cut,
+  so split it into several memories and tie them together with `link_memories`.
 - **To change a memory**, `update_memory` edits it by id and `mark_memory_obsolete` retires it, with `superseded_by` naming
   its replacement.
 - **For a note that is rewritten over time**, save it with a `key`: the same project and key stores the new text as the live
   memory and keeps the earlier one as history. The size limit applies to every version.
 - No secrets, passwords or tokens.
 
-The text is `SERVER_INSTRUCTIONS` in [instructions.py](../app/routes/mcp/instructions.py); a test checks that every tool and
-argument it names exists, and that its limit, its query advice and its size advice are the ones the tool descriptions give. A
+The text is built by `server_instructions` in [instructions.py](../app/routes/mcp/instructions.py) once the models have
+loaded, because the size limit depends on which tokenizers the server holds (it is set on the server in `main.lifespan`, and a
+session reads it when it starts); the descriptions of `create_memory` and `update_memory` are built at the same moment, from the
+same limit. A test checks that every tool and argument it names exists, that its limit, its query advice and its size advice are
+the ones the tool descriptions give, and that the number is the one a save is held to. A
 client that does not show server instructions loses nothing but this reminder: the same guidance is in the descriptions of the
 meta-tools.
 
@@ -152,7 +157,7 @@ Create an atomic memory with automatic linking to related memories.
 
 **Parameters:**
 - `title` (required): Short, searchable title (max 200 chars)
-- `content` (required): Memory content - ONE concept, about 1,200 characters of technical text (hard limit 2000 chars). A memory whose text the search models cannot read in full (more than 445 tokens, counted on the longer of the embedding text and the reranker's text) is refused with its count: split it into linked memories
+- `content` (required): Memory content - ONE concept, about 1,200 characters of technical text (hard limit 2000 chars). A memory whose text the search models cannot read in full is refused with its count, the limit and the model that counted (445 tokens counted with the reranker's tokenizer with the default models, 444 with `BAAI/bge-reranker-base`, 510 counted with the embedder's tokenizer when there is no local reranker, fewer or more with an embedder of another window or prefix, no token limit when no tokenizer is held; the description of the tool and the start-up log line say which): split it into linked memories
 - `importance` (required): Importance score 1-10 (9-10 = foundational, 7-8 = patterns, 5-6 = context)
 - `context` (required): Why the memory matters (max 500 chars)
 - `keywords` (required): Search keywords (max 10, each max 100 chars)
@@ -223,7 +228,7 @@ execute_aximem_tool("create_memory", {"title": "Deploy runbook", "content": "Ste
   of that step a query can still return both. A save that cannot finish that step (a conflict that kept a mark from being
   applied, or replicas that never agree) answers `409` with the id of the memory it stored; the next save under the key
   retires the versions that stayed live.
-- A save under a key is an ordinary create for the size limit: a memory over the models' 445 tokens is refused with `400` (MCP:
+- A save under a key is an ordinary create for the size limit: a memory over the limit the server enforces (445 tokens with the default models, the smaller of the limits of the models it holds) is refused with `400` (MCP:
   the same message) before anything is read or written, so the live version stays live. Every version may be as long as the
   limit. The keyword leg and the vector search return only the live version (they never return an obsolete memory), and an
   export and an import, or a re-embedding copy, keep both the key and the full-text index.
@@ -274,10 +279,10 @@ Semantic search across all memories with context-aware ranking.
 - `linked_memories`: Memories one hop away from the primaries (empty when `include_links` is false); each entry holds the `memory` and the `link_source_id` of the primary it hangs from
 - `total_count`, `token_count`: How many memories (primary and linked) were returned and how many tokens they use
 - `truncated`: `true` when memories were dropped because of the token budget (`MEMORY_TOKEN_BUDGET`) or `MEMORY_MAX_MEMORIES`
-- `scores`: One `MemoryScore` per primary memory (`memory_id`, `similarity`, `rerank_score`), aligned by index with `primary_memories`. Primaries are importance-sorted after retrieval, so list position is not similarity rank.
+- `scores`: One `MemoryScore` per primary memory (`memory_id`, `similarity`, `rerank_score`), aligned by index with `primary_memories`. Primaries are importance-sorted after retrieval, so list position is not similarity rank. `rerank_score` is on the scale of the reranker model (a logit for the local ones, with no bounds), so compare the order and not the value.
 - `query_cut`: `null`, or how much of a query that was longer than the models read each step read, with a warning (see below)
 
-`query_cut` is `null` unless the query was longer than the models read, so a short query carries none. It is not an error: the query is answered, and the object says how much of it each step read, counted in tokens of the embedder's tokenizer: `query_tokens` (the query itself), `embedder_read` (vector search reads at most 510), `reranker_read` (the fewest tokens of the query that the reranker read in any of its pairs: it keeps what each memory leaves of 512 tokens, at least 64 beside a memory at the 445-token limit, and cuts the reason `query_context` before it cuts the query; `null` when nothing was reranked or the reranker is a remote service), `keyword_read` (the words keyword search read: all of them, it has no window; `null` when it is off) and a plain `warning`, for example "Your query is 700 tokens: vector search read the first 510, the reranker at least the first 64 and keyword search all 700 words. Use a short query (under ~50 words) and put the reason in query_context." It has nothing to do with `truncated`, which is about results. A query is counted only when the embedder is the local TensorRT model.
+`query_cut` is `null` unless the query was longer than the models read, so a short query carries none. It is not an error: the query is answered, and the object says how much of it each step read, counted in tokens of the embedder's tokenizer: `query_tokens` (the query itself), `embedder_read` (vector search reads at most the embedder's window less its special tokens and its query prefix: 510 with the default model), `reranker_read` (the fewest tokens of the query that the reranker read in any of its pairs: it keeps what each memory leaves of its window (512 tokens for the default reranker), at least 64 beside a memory at the 445-token limit, and cuts the reason `query_context` before it cuts the query; `null` when nothing was reranked or the reranker is a remote service), `keyword_read` (the words keyword search read: all of them, it has no window; `null` when it is off) and a plain `warning`, for example "Your query is 700 tokens: vector search read the first 510, the reranker at least the first 64 and keyword search all 700 words. Use a short query (under ~50 words) and put the reason in query_context." It has nothing to do with `truncated`, which is about results. A query is counted only when the server holds the embedder's tokenizer: the local TensorRT model, or a remote one with `EMBEDDING_TOKENIZER` named (or an OpenAI model that tiktoken knows).
 
 **Example:**
 ```python

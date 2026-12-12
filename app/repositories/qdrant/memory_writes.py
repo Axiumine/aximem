@@ -16,7 +16,6 @@ from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID
 
-from app.config.settings import settings
 from app.exceptions import (
     AssociationNotFoundError,
     ConflictError,
@@ -44,8 +43,7 @@ from app.repositories.qdrant.store import (
     claim_fields,
     equals,
 )
-from app.utils.embedding_helpers import build_embedding_text, build_memory_text
-from app.utils.token_window import memory_token_limit
+from app.utils.embedding_helpers import build_embedding_text
 
 logger = logging.getLogger(__name__)
 
@@ -63,38 +61,35 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
     """Memory writes: create, update, obsolete and restore"""
 
     def _ensure_fits(self, memory: MemoryCreate) -> None:
-        """Refuse a memory that has more tokens than the models read, so that every word of what is
+        """Refuse a memory that has more tokens than a model reads, so that every word of what is
         stored can be found.
 
-        The embedder reads ``build_embedding_text`` and the reranker reads ``build_memory_text``
-        beside the query. Each view is counted with the tokenizer of the model that reads it and
-        against what that model leaves: the embedder's tokenizer counts both texts against
-        ``memory_token_limit(MEMORY_QUERY_RESERVED_TOKENS)``, and the local reranker's own tokenizer
-        counts the second against the same reserve and the special tokens its own pair has (three for
-        a BERT model, four for XLM-RoBERTa, whose SentencePiece tokenizer also counts more tokens for
-        the same text). A model whose tokenizer the server does not hold (a remote provider) has no
-        count, so only the character limits of the request models apply to its view. The view that
-        goes furthest over its limit is the one reported.
+        Each model that the server holds the tokenizer of counts the text it really reads, with
+        its own tokenizer, against what it leaves (``size_views``): the embedder counts
+        ``build_embedding_text`` against its own window less the special tokens of a single text
+        and the tokens of its document prefix (510 for a BERT model of 512 tokens with no
+        prefix, 508 for e5, 2042 for nomic read up to 2048), and the reranker counts
+        ``build_memory_text``, the labelled text it reads beside the query, against its own
+        window less the reserved query and the special tokens of its own pair (445 for a BERT
+        model of 512 tokens, 444 for XLM-RoBERTa, whose SentencePiece tokenizer also counts more
+        tokens for the same text). A model whose tokenizer the server does not hold (a remote
+        provider with none named for it, reranking off) has no view, so only the character
+        limits of the request models apply to it. The view that goes furthest over its limit is
+        the one reported, with the name of the model that counted.
 
         Raises:
             MemoryTooLongError: If a view has more tokens than its limit; nothing is embedded or
                 stored
         """
-        views: list[tuple[int, int]] = []  # (tokens, limit) of each view
-        reserve = settings.MEMORY_QUERY_RESERVED_TOKENS
-        if self.token_counter is not None:
-            limit = memory_token_limit(reserve)
-            counts = self.token_counter.count_tokens([build_embedding_text(memory), build_memory_text(memory)])
-            views.extend((tokens, limit) for tokens in counts)
-        if self.pair_window is not None:
-            [tokens] = self.pair_window.count_tokens([build_memory_text(memory)])
-            views.append((tokens, memory_token_limit(reserve, self.pair_window.pair_special_tokens)))
-        if not views:
+        views = self.size_views()
+        counted = [(view, view.tokens(memory)) for view in views]
+        worst = max(counted, key=lambda pair: pair[1] - pair[0].limit, default=None)
+        if worst is None:
             return
-        tokens, limit = max(views, key=lambda view: view[0] - view[1])
-        if tokens > limit:
+        view, tokens = worst
+        if tokens > view.limit:
             self.metrics.memory_refused()
-            raise MemoryTooLongError(tokens, limit)
+            raise MemoryTooLongError(tokens, view.limit, view.model)
 
     async def create_memory(self, user_id: UUID, memory: MemoryCreate) -> Memory:
         """Create a new memory

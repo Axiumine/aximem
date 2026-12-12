@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import functools
 import logging
 from collections.abc import Callable, Iterable
 from contextlib import ExitStack
@@ -27,6 +28,8 @@ from app.config.legacy_settings import (
 from app.config.settings import (
     EMBEDDING_PROVIDERS,
     RERANKING_PROVIDERS,
+    SECRET_SETTINGS,
+    apply_secrets,
     canonical_choice,
     settings,
 )
@@ -36,6 +39,7 @@ from app.exceptions import (
     EmbeddingUnavailableError,
     OperatorCommandError,
     QdrantStartupError,
+    SecretsUnavailableError,
     TensorRTError,
     TokenizerUnavailableError,
 )
@@ -45,8 +49,10 @@ from app.protocols.metrics_protocol import (
     ReportsMetrics,
     ServesMetrics,
 )
+from app.routes.mcp.instructions import server_instructions
 from app.routes.mcp.tool_metadata_registry import register_all_tools_metadata
 from app.routes.mcp.tool_registry import ToolRegistry
+from app.utils.token_window import MemorySizeLimit
 
 if TYPE_CHECKING:
     from app.protocols.embedding_protocol import EmbeddingsAdapter
@@ -128,6 +134,10 @@ def _shared_tensorrt_embedder() -> TensorRTEmbeddingsAdapter:
         "embedder",
         settings.EMBEDDING_MODEL,
         settings.EMBEDDING_DIMENSIONS,
+        settings.EMBEDDING_POOLING,
+        settings.EMBEDDING_QUERY_PREFIX,
+        settings.EMBEDDING_DOCUMENT_PREFIX,
+        settings.MODEL_WINDOW_CAP,
         settings.EMBEDDING_TF32,
         settings.EMBEDDING_MAX_BATCH,
         settings.EMBEDDING_MODEL_DIR,
@@ -270,7 +280,7 @@ def operator_failure(exc: BaseException) -> str | None:
         (
             (
                 TensorRTError, QdrantStartupError, ClusterInconsistentError, OperatorCommandError,
-                TokenizerUnavailableError, ConflictError,
+                TokenizerUnavailableError, ConflictError, SecretsUnavailableError,
             ),
             str,
         ),
@@ -336,6 +346,10 @@ class Runtime:
     registry: ToolRegistry
     permitted_tools: set[str]
     instance_scopes: frozenset[str]
+    # What the repository enforces on the size of a memory, and the server instructions that tell it: both are known
+    # only once the models have loaded (they depend on which tokenizers the server holds)
+    size_limit: MemorySizeLimit
+    instructions: str
     adapters: tuple[Any, ...] = ()
     metrics: Metrics = NO_METRICS
 
@@ -357,12 +371,66 @@ def load_token_counter() -> None:
     preload_token_counter(settings.TIKTOKEN_LOAD_TIMEOUT_SECONDS)
 
 
+def load_secrets() -> bool:
+    """Take the secret settings from Infisical when the ``INFISICAL_*`` settings ask for it; True when they do.
+
+    Call it before anything reads a credential. Infisical is asked once per process, and a failure (not cached, so
+    a later call asks again) raises ``SecretsUnavailableError``. Without the settings nothing is contacted.
+    """
+    if not any((
+        settings.INFISICAL_URL.strip(),
+        settings.INFISICAL_CLIENT_ID.strip(),
+        settings.INFISICAL_CLIENT_SECRET.get_secret_value().strip(),
+        settings.INFISICAL_PROJECT_ID.strip(),
+    )):
+        return False
+    _take_infisical_secrets()
+    return True
+
+
+@functools.cache
+def _take_infisical_secrets() -> None:
+    required = {
+        "INFISICAL_URL": settings.INFISICAL_URL.strip(),
+        "INFISICAL_CLIENT_ID": settings.INFISICAL_CLIENT_ID.strip(),
+        "INFISICAL_CLIENT_SECRET": settings.INFISICAL_CLIENT_SECRET.get_secret_value().strip(),
+        "INFISICAL_PROJECT_ID": settings.INFISICAL_PROJECT_ID.strip(),
+        "INFISICAL_ENVIRONMENT": settings.INFISICAL_ENVIRONMENT.strip(),
+    }
+    missing = [name for name, value in required.items() if not value]
+    if missing:
+        raise SecretsUnavailableError(f"Infisical is only partly configured: set {', '.join(missing)} as well")
+
+    from app.repositories.infisical_secrets import InfisicalConnection, read_secrets
+
+    connection = InfisicalConnection(
+        url=required["INFISICAL_URL"],
+        client_id=required["INFISICAL_CLIENT_ID"],
+        client_secret=required["INFISICAL_CLIENT_SECRET"],
+        project_id=required["INFISICAL_PROJECT_ID"],
+        environment=required["INFISICAL_ENVIRONMENT"],
+        secret_path=settings.INFISICAL_SECRET_PATH.strip() or "/",
+    )
+    found = read_secrets(connection, SECRET_SETTINGS, settings.INFISICAL_TIMEOUT_SECONDS)
+    try:
+        apply_secrets(found)
+    except ValueError as exc:
+        raise SecretsUnavailableError(f"Infisical holds a secret that is not valid: {exc}") from None
+    if found:
+        # the names come from the settings model, so nothing that Infisical answered reaches the log
+        taken = [name for name in sorted(type(settings).model_fields) if name in found]
+        logger.info("Settings taken from Infisical: %s", ", ".join(taken))
+    else:
+        logger.warning("Infisical is configured and its folder holds none of the secret settings")
+
+
 async def build_runtime() -> Runtime:
     """Build the full runtime stack: adapters -> Qdrant -> repository -> services -> registry -> scopes."""
     ensure_no_axmem_variables()
     ensure_legacy_scopes_replaced()
     warn_about_legacy_settings()
     warn_about_old_config_files()
+    await asyncio.to_thread(load_secrets)  # before any adapter reads a credential
     await asyncio.to_thread(load_token_counter)  # a blocked download must not stop the event loop
     metrics = create_metrics()
     embeddings_adapter = get_embedding_adapter()
@@ -386,6 +454,8 @@ async def build_runtime() -> Runtime:
     from app.services.re_embedding_service import ReEmbeddingService
 
     repository = stack.memory_repository(embeddings_adapter, reranker_adapter, metrics)
+    size_limit = repository.size_limit()
+    logger.info(size_limit.startup_line())
     memory_service = MemoryService(repository, metrics)
     re_embedding_service = ReEmbeddingService(repository, embeddings_adapter)
 
@@ -394,6 +464,7 @@ async def build_runtime() -> Runtime:
         registry=registry,
         memory_service=memory_service,
         re_embedding_service=re_embedding_service,
+        size_limit=size_limit,
     )
 
     categories = registry.list_categories()
@@ -420,6 +491,8 @@ async def build_runtime() -> Runtime:
         instance_scopes=instance_scopes,
         adapters=adapters,
         metrics=metrics,
+        size_limit=size_limit,
+        instructions=server_instructions(size_limit),
     )
 
 

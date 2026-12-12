@@ -265,21 +265,23 @@ class TestBlankSearchQuery:
     async def test_blank_query_never_reaches_the_embedding_adapter(self, http_client, qdrant_app):
         await _create(http_client)
         adapter = qdrant_app.memory_service.memory_repo.embedding_adapter
-        original = adapter.generate_embedding
+        original, original_query = adapter.generate_embedding, adapter.embed_query
         seen: list[str] = []
 
-        async def spy(*args, **kwargs):
-            seen.extend(str(value) for value in (*args, *kwargs.values()))
-            return await original(*args, **kwargs)
+        def watching(method):
+            async def spy(*args, **kwargs):
+                seen.extend(str(value) for value in (*args, *kwargs.values()))
+                return await method(*args, **kwargs)
+            return spy
 
-        adapter.generate_embedding = spy
+        adapter.generate_embedding, adapter.embed_query = watching(original), watching(original_query)
         try:
             response = await http_client.post(
                 "/api/v1/memories/search",
                 json={"query": "   ", "query_context": "ctx", "k": 3},
             )
         finally:
-            adapter.generate_embedding = original
+            adapter.generate_embedding, adapter.embed_query = original, original_query
 
         assert response.status_code == 400
         assert [t for t in seen if not t.strip()] == []
@@ -292,13 +294,15 @@ class TestBlankSearchQuery:
         memory_repo = qdrant_app.memory_service.memory_repo
         seen: list[str] = []
         adapter = memory_repo.embedding_adapter
-        original = adapter.generate_embedding
+        original, original_query = adapter.generate_embedding, adapter.embed_query
 
-        async def spy(*args, **kwargs):
-            seen.extend(list(args) + list(kwargs.values()))
-            return await original(*args, **kwargs)
+        def watching(method):
+            async def spy(*args, **kwargs):
+                seen.extend(list(args) + list(kwargs.values()))
+                return await method(*args, **kwargs)
+            return spy
 
-        adapter.generate_embedding = spy
+        adapter.generate_embedding, adapter.embed_query = watching(original), watching(original_query)
 
         try:
             scored = (await memory_repo.search_scored(
@@ -306,7 +310,7 @@ class TestBlankSearchQuery:
                 importance_threshold=None, project=None, exclude_ids=None,
             )).results
         finally:
-            adapter.generate_embedding = original
+            adapter.generate_embedding, adapter.embed_query = original, original_query
 
         assert scored == []
         assert seen == []
@@ -321,6 +325,9 @@ class TestBlankSearchQuery:
 
         assert response.status_code == 200
         assert [m["id"] for m in response.json()["primary_memories"]] == [memory_id]
+
+
+REFUSAL_446 = r"This memory is 446 tokens counted with the reranker's tokenizer, the limit is 445: "
 
 
 class TestMemoryTokenLimit:
@@ -338,7 +345,7 @@ class TestMemoryTokenLimit:
         response = await http_client.post("/api/v1/memories", json=self._over(tensorrt_embedder))
 
         assert response.status_code == 400
-        assert response.json()["error"].startswith("This memory is 446 tokens, the limit is 445:")
+        assert response.json()["error"].startswith("This memory is 446 tokens counted with the reranker's tokenizer, the limit is 445:")
         assert "Split it into linked memories" in response.json()["error"]
         assert await _total(http_client) == 0
 
@@ -358,7 +365,7 @@ class TestMemoryTokenLimit:
         )
 
         assert response.status_code == 400
-        assert response.json()["error"].startswith("This memory is 446 tokens, the limit is 445:")
+        assert response.json()["error"].startswith("This memory is 446 tokens counted with the reranker's tokenizer, the limit is 445:")
         stored = (await http_client.get(f"/api/v1/memories/{memory_id}")).json()
         assert stored["content"] == at_the_limit["content"]
 
@@ -377,7 +384,7 @@ class TestMemoryTokenLimit:
         response = await http_client.post("/api/v1/memories", json=self._living_note(tensorrt_embedder, 446))
 
         assert response.status_code == 400
-        assert response.json()["error"].startswith("This memory is 446 tokens, the limit is 445:")
+        assert response.json()["error"].startswith("This memory is 446 tokens counted with the reranker's tokenizer, the limit is 445:")
         live = (await http_client.get(f"/api/v1/memories/{live_id}")).json()
         assert (live["is_obsolete"], live["superseded_by"], live["history_total"]) == (False, None, 1)
         assert await _total(http_client) == 1
@@ -385,15 +392,25 @@ class TestMemoryTokenLimit:
     async def test_mcp_create_under_a_key_shows_the_refusal_as_it_is_written(self, mcp_client, tensorrt_embedder):
         await _call(mcp_client, "create_memory", self._living_note(tensorrt_embedder, 445))
 
-        with pytest.raises(ToolError, match=r"This memory is 446 tokens, the limit is 445: .*Split it into linked memories"):
+        with pytest.raises(ToolError, match=REFUSAL_446 + r".*Split it into linked memories"):
             await _call(mcp_client, "create_memory", self._living_note(tensorrt_embedder, 446))
 
     async def test_mcp_create_and_update_show_the_refusal_as_it_is_written(self, mcp_client, tensorrt_embedder):
-        with pytest.raises(ToolError, match=r"This memory is 446 tokens, the limit is 445: .*Split it into linked memories"):
+        with pytest.raises(ToolError, match=REFUSAL_446 + r".*Split it into linked memories"):
             await _call(mcp_client, "create_memory", self._over(tensorrt_embedder))
 
         at_the_limit = self._over(tensorrt_embedder, 445)
         created = await _call(mcp_client, "create_memory", at_the_limit)
-        with pytest.raises(ToolError, match="This memory is 446 tokens, the limit is 445"):
+        with pytest.raises(ToolError, match="This memory is 446 tokens counted with the reranker's tokenizer, the limit is 445"):
             await _call(mcp_client, "update_memory",
                         {"memory_id": created.data["id"], "content": at_the_limit["content"] + " ok"})
+
+    async def test_the_number_a_client_is_told_is_the_limit_it_meets(self, mcp_client, tensorrt_embedder):
+        told = mcp_client.instructions
+        documented = (await mcp_client.call_tool("how_to_use_aximem_tool", {"tool_name": "create_memory"})).data["description"]
+
+        assert "at most 445 tokens, counted with the reranker's tokenizer" in told
+        assert "a memory over 445 tokens, counted with the reranker's tokenizer, is refused" in documented
+        await _call(mcp_client, "create_memory", self._over(tensorrt_embedder, 445))
+        with pytest.raises(ToolError, match="This memory is 446 tokens counted with the reranker's tokenizer, the limit is 445"):
+            await _call(mcp_client, "create_memory", self._over(tensorrt_embedder, 446))

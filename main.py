@@ -28,12 +28,14 @@ from app.bootstrap import (
     dispose_runtime,
     get_embedding_adapter,
     get_reranker_adapter,
+    load_secrets,
     load_token_counter,
     operator_failure,
     start_metrics_server,
 )
 from app.config.auth import AuthConfigError, build_auth_provider
 from app.config.settings import settings
+from app.exceptions import SecretsUnavailableError
 from app.protocols.memory_protocol import ValidationResult
 from app.routes.api import (
     auth,
@@ -41,7 +43,6 @@ from app.routes.api import (
     memories,
 )
 from app.routes.mcp import meta_tools
-from app.routes.mcp.instructions import SERVER_INSTRUCTIONS
 from app.routes.server_state import AximemMCP
 from app.version import get_version
 
@@ -125,6 +126,9 @@ async def lifespan(app: FastMCP[Any]) -> AsyncIterator[None]:  # noqa: ARG001 - 
         logger.info("REST token cache not used (disabled, or the introspection verifier caches its own answers)")
 
     mcp.registry = runtime.registry
+    # What a client is told about the size of a memory depends on the tokenizers the models brought: the instructions are
+    # built after they loaded and are read when a session starts, which is after the lifespan has run
+    mcp.instructions = runtime.instructions
     mcp._instance_permitted_tools = runtime.permitted_tools  # noqa: SLF001 - state of the server
     mcp._instance_scopes = runtime.instance_scopes  # noqa: SLF001 - state of the server
     logger.info("Registry and scope ceiling attached to FastMCP instance")
@@ -159,7 +163,7 @@ def _auth_provider_or_refusal() -> tuple[AuthProvider | None, AuthConfigError | 
 
 _auth_provider, _auth_refusal = _auth_provider_or_refusal()
 
-mcp = AximemMCP(settings.SERVICE_NAME, lifespan=lifespan, auth=_auth_provider, instructions=SERVER_INSTRUCTIONS)
+mcp = AximemMCP(settings.SERVICE_NAME, lifespan=lifespan, auth=_auth_provider)
 
 
 @mcp.custom_route("/", methods=["GET"])
@@ -374,6 +378,11 @@ async def _run_reembed(args: argparse.Namespace) -> None:
     from app.bootstrap import create_qdrant_stack, get_embedding_adapter
 
     try:
+        load_secrets()
+    except SecretsUnavailableError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
+    try:
         embeddings_adapter = get_embedding_adapter()
     except Exception as exc:
         cause = operator_failure(exc)
@@ -445,6 +454,24 @@ def _http_middleware() -> list[Middleware]:
         )
     middleware.append(Middleware(BodyLimitMiddleware, max_bytes=settings.REQUEST_BODY_MAX_BYTES))
     return middleware
+
+
+def _infisical_refusal() -> str | None:
+    """Take the secret settings from Infisical, if configured, or say why that cannot be done.
+
+    The auth provider of the module was built before the secrets were known, so it is built again with them.
+    """
+    global _auth_refusal  # the refusal belongs to the provider that is replaced here
+    from app.config.logging_config import logging_while_starting
+
+    with logging_while_starting(settings.LOG_LEVEL, settings.LOG_FORMAT):
+        try:
+            in_use = load_secrets()
+        except SecretsUnavailableError as exc:
+            return str(exc)
+    if in_use:
+        mcp.auth, _auth_refusal = _auth_provider_or_refusal()
+    return None
 
 
 def _configuration_refusal(transport: str, host: str) -> str | None:
@@ -565,7 +592,7 @@ def _serve(transport: str, host: str, port: int) -> int | None:
     """
     global _startup_refusal  # noqa: PLW0603 - set by the lifespan, read by serve
     _startup_refusal = None
-    refusal = _configuration_refusal(transport, host)
+    refusal = _infisical_refusal() or _configuration_refusal(transport, host)
     if refusal is None:
         from app.config.logging_config import logging_while_starting
         from app.config.tls import plaintext_exposure_warning

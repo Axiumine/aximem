@@ -73,6 +73,7 @@ FLOAT, UINT8, INT8, INT32, INT64, BOOL, HALF, BF16 = 1, 2, 3, 6, 7, 9, 10, 16
 SMALL = OptimizationProfile((1, 4), (1, 4), (1, 4))
 
 
+@pytest.mark.gpu
 @pytest.mark.parametrize("element_type", [FLOAT, INT32, INT64, BOOL])
 def test_floats_integers_and_booleans_are_the_types_of_a_strict_fp32_model(tmp_path, element_type):
     path = tmp_path / "model.onnx"
@@ -81,6 +82,7 @@ def test_floats_integers_and_booleans_are_the_types_of_a_strict_fp32_model(tmp_p
     assert tensorrt_runtime._not_strict_fp32(parsed(path)) == []
 
 
+@pytest.mark.gpu
 @pytest.mark.parametrize(("element_type", "name"), [(HALF, "HALF"), (BF16, "BF16"), (INT8, "INT8"), (UINT8, "UINT8")])
 def test_every_other_type_of_the_inputs_and_outputs_is_listed_once_sorted(tmp_path, element_type, name):
     path = tmp_path / "model.onnx"
@@ -89,6 +91,7 @@ def test_every_other_type_of_the_inputs_and_outputs_is_listed_once_sorted(tmp_pa
     assert tensorrt_runtime._not_strict_fp32(parsed(path)) == [f"x: {name}", f"y: {name}"]
 
 
+@pytest.mark.gpu
 def test_a_type_that_only_a_layer_in_the_middle_of_the_network_has_is_listed_too(tmp_path):
     cast = [("Cast", ["x"], ["narrow"], {"to": HALF}), ("Cast", ["narrow"], ["y"], {"to": FLOAT})]
     path = tmp_path / "model.onnx"
@@ -97,6 +100,7 @@ def test_a_type_that_only_a_layer_in_the_middle_of_the_network_has_is_listed_too
     assert tensorrt_runtime._not_strict_fp32(parsed(path)) == ["narrow: HALF"]
 
 
+@pytest.mark.gpu
 def test_a_model_that_is_not_fp32_is_refused_with_every_tensor_and_the_reason(tmp_path):
     path = tmp_path / "model.onnx"
     path.write_bytes(identity_model(HALF))
@@ -112,6 +116,7 @@ def test_a_model_that_is_not_fp32_is_refused_with_every_tensor_and_the_reason(tm
     )
 
 
+@pytest.mark.gpu
 def test_a_model_the_parser_cannot_import_is_refused_with_what_the_parser_said_about_each_node(tmp_path):
     path = tmp_path / "model.onnx"
     nodes = [("NoSuchOne", ["x"], ["h"], {}), ("NoSuchTwo", ["h"], ["y"], {})]
@@ -130,6 +135,7 @@ def test_a_model_the_parser_cannot_import_is_refused_with_what_the_parser_said_a
     assert second.endswith('correct?"')
 
 
+@pytest.mark.gpu
 @pytest.mark.parametrize("content", [b"", b"this is not an ONNX model"], ids=["an empty file", "text"])
 def test_bytes_that_parse_into_a_network_with_no_output_are_refused_as_such(tmp_path, content):
     path = tmp_path / "model.onnx"
@@ -142,6 +148,7 @@ def test_bytes_that_parse_into_a_network_with_no_output_are_refused_as_such(tmp_
     assert str(raised.value) == f"TensorRT cannot parse {path} as an ONNX model: no network outputs"
 
 
+@pytest.mark.gpu
 def test_an_optimisation_profile_that_tensorrt_rejects_is_shown_whole(tmp_path):
     path = tmp_path / "model.onnx"
     path.write_bytes(identity_model(FLOAT))
@@ -161,6 +168,7 @@ def matmul_model():
     return onnx_model([("MatMul", ["x", "w"], ["y"], {})], {"x": FLOAT, "w": FLOAT}, {"y": FLOAT})
 
 
+@pytest.mark.gpu
 @pytest.mark.parametrize("tf32", [False, True])
 def test_the_tf32_setting_decides_whether_matrix_products_are_exact_fp32_or_tensor_core_tf32(tmp_path, tf32):
     path = tmp_path / "model.onnx"

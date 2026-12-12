@@ -24,6 +24,7 @@ from app.repositories.qdrant.schema import (
     _describe_identity,
     embedder_identity,
 )
+from tests.qdrant_support import own_layout
 from tests.schema_support import (
     OTHER_MODEL,
     Calls,
@@ -72,6 +73,7 @@ async def test_a_collection_that_recorded_no_embedder_records_it_with_a_warning_
     legacy = schema.names.new_generation()
     await pool.clients[0].create_collection(
         legacy, vectors_config=qm.VectorParams(size=settings.EMBEDDING_DIMENSIONS, distance=qm.Distance.COSINE),
+        **own_layout(),
     )
     await schema.make_live(legacy)
     caplog.set_level(logging.WARNING, logger=schema_module.logger.name)
@@ -179,6 +181,7 @@ async def test_a_generation_that_records_nothing_is_taken_to_be_the_configured_o
     legacy = schema.names.new_generation()
     await pool.clients[0].create_collection(
         legacy, vectors_config=qm.VectorParams(size=settings.EMBEDDING_DIMENSIONS, distance=qm.Distance.COSINE),
+        **own_layout(),
     )
     await schema.make_live(legacy)
 

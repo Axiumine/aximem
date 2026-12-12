@@ -16,6 +16,7 @@ from tests.tensorrt_runtime_support import ScriptedCuda
 ATTRIBUTE = cudart.cudaDeviceAttr
 
 
+@pytest.mark.gpu
 @pytest.mark.parametrize(("error", "cause"), [
     (cudart.cudaError_t.cudaErrorNoDevice, "no-gpu"),
     (cudart.cudaError_t.cudaErrorInsufficientDriver, "driver"),

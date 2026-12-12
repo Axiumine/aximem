@@ -22,6 +22,8 @@ def _no_inherited_git_environment(monkeypatch):
     for name in [key for key in os.environ if key.startswith("GIT_")]:
         monkeypatch.delenv(name)
     monkeypatch.delenv("QUALITY_PUSH_REMOTE", raising=False)
+    monkeypatch.delenv("MUTATION_SCOPE", raising=False)
+    monkeypatch.delenv("MUTATION_BASE", raising=False)
     # nor the configuration of whoever runs them: a global commit.gpgsign=true would sign the commits of the temporary repositories
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -116,6 +118,75 @@ def test_base_ref_is_the_commit_before_head_without_an_upstream_and_without_orig
     assert core.base_ref() == "HEAD~1"
 
 
+def _commit(repo, name):
+    (repo / name).write_text("x = 1\n", encoding="utf-8")
+    _git(repo, "add", name)
+    _git(repo, "commit", "-q", "-m", name)
+
+
+def _head(repo):
+    return subprocess.run(  # noqa: S603 - a program of the test setup, run without a shell
+        ["git", "-C", str(repo), "rev-parse", "HEAD"], check=True, capture_output=True, text=True,  # noqa: S607
+    ).stdout.strip()
+
+
+def _branch_that_left_dev_at_the_first_commit(tmp_path, monkeypatch, *, upstream="axiumine/work", dev_remote="axiumine"):
+    """``work`` with two commits that tracks ``upstream`` (at its own head) and whose remote ``dev`` is the first commit."""
+    _clone_of_a_branch(tmp_path, monkeypatch)
+    first = _head(tmp_path)
+    _git(tmp_path, "update-ref", f"refs/remotes/{dev_remote}/dev", first)
+    _commit(tmp_path, "second.py")
+    remote, _, branch = upstream.partition("/")
+    _track(tmp_path, remote, branch)
+    return first
+
+
+def test_base_ref_of_a_feature_branch_is_where_it_left_the_remote_dev_not_its_own_stale_upstream(tmp_path, monkeypatch):
+    first = _branch_that_left_dev_at_the_first_commit(tmp_path, monkeypatch)
+    _commit(tmp_path, "third.py")  # the branch moved on since the last push: the upstream is behind
+
+    assert core.base_ref() == first
+
+
+def test_base_ref_of_a_branch_without_an_upstream_is_where_it_left_the_dev_of_the_remote_being_pushed_to(tmp_path, monkeypatch):
+    _clone_of_a_branch(tmp_path, monkeypatch, origin_main=True)
+    first = _head(tmp_path)
+    _git(tmp_path, "update-ref", "refs/remotes/axiumine/dev", first)
+    _commit(tmp_path, "second.py")
+    monkeypatch.setenv("QUALITY_PUSH_REMOTE", "axiumine")
+
+    assert core.base_ref() == first
+
+
+def test_base_ref_falls_back_to_the_dev_of_origin(tmp_path, monkeypatch):
+    _clone_of_a_branch(tmp_path, monkeypatch)
+    first = _head(tmp_path)
+    _git(tmp_path, "update-ref", "refs/remotes/origin/dev", first)
+    _commit(tmp_path, "second.py")
+
+    assert core.base_ref() == first
+
+
+def test_base_ref_of_a_branch_that_never_met_the_remote_dev_is_the_upstream_again(tmp_path, monkeypatch):
+    _clone_of_a_branch(tmp_path, monkeypatch, upstream="axiumine/work")
+    _git(tmp_path, "checkout", "-q", "--orphan", "other")
+    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "unrelated")
+    _git(tmp_path, "update-ref", "refs/remotes/axiumine/dev", "HEAD")
+    _git(tmp_path, "checkout", "-q", "work")
+
+    assert core.base_ref() == "axiumine/work"
+
+
+@pytest.mark.parametrize("promoted", ["dev", "staging", "main"])
+def test_the_base_of_a_promoted_branch_is_still_its_upstream(tmp_path, monkeypatch, promoted):
+    _branch_that_left_dev_at_the_first_commit(tmp_path, monkeypatch, upstream=f"axiumine/{promoted}")
+    _git(tmp_path, "branch", "-m", promoted)
+    _git(tmp_path, "config", f"branch.{promoted}.remote", "axiumine")
+    _git(tmp_path, "config", f"branch.{promoted}.merge", f"refs/heads/{promoted}")
+
+    assert core.base_ref() == f"axiumine/{promoted}"
+
+
 def _push_changing(tmp_path, *names):
     """Commit the given files on top of the upstream the repository was made with."""
     for name in names:
@@ -130,6 +201,7 @@ def test_mutation_targets_are_the_app_modules_that_the_push_adds_to_the_upstream
     _clone_of_a_branch(tmp_path, monkeypatch, upstream="axiumine/main", origin_main=True)
     _push_changing(tmp_path, "app/utils/clock.py", "app/note.txt", "tests/test_clock.py", "scripts/tool.py")
     monkeypatch.delenv("MUTATION_TARGETS", raising=False)
+    monkeypatch.setenv("MUTATION_SCOPE", "modules")  # the functions of a push: test_mutation_functions.py
 
     assert testing.mutation_targets(core.Ctx(stage="pre-push", files=None)) == ["app.utils.clock.*"]
 
@@ -141,6 +213,7 @@ def test_mutation_targets_ignore_what_an_older_origin_main_lacks_when_the_upstre
     _track(tmp_path, "axiumine", "main")  # the upstream already holds app/old.py
     _push_changing(tmp_path, "app/new.py")
     monkeypatch.delenv("MUTATION_TARGETS", raising=False)
+    monkeypatch.setenv("MUTATION_SCOPE", "modules")  # the functions of a push: test_mutation_functions.py
 
     assert testing.mutation_targets(core.Ctx(stage="pre-push", files=None)) == ["app.new.*"]
 
@@ -156,6 +229,7 @@ def test_mutation_targets_ignore_what_only_the_upstream_changed_since_the_branch
     _git(tmp_path, "update-ref", "refs/remotes/axiumine/main", "side")  # the upstream holds a change that the branch lacks
     _push_changing(tmp_path, "docs/page.md")
     monkeypatch.delenv("MUTATION_TARGETS", raising=False)
+    monkeypatch.setenv("MUTATION_SCOPE", "modules")  # the functions of a push: test_mutation_functions.py
 
     with pytest.raises(core.Skip, match="no changed app/ modules"):
         testing.mutation_targets(core.Ctx(stage="pre-push", files=None))
@@ -164,6 +238,7 @@ def test_mutation_targets_ignore_what_only_the_upstream_changed_since_the_branch
 def test_mutation_targets_fail_when_git_cannot_diff_instead_of_reading_as_no_change(tmp_path, monkeypatch):
     _clone_of_a_branch(tmp_path, monkeypatch)  # one commit, no upstream, no origin/main: the base HEAD~1 does not exist
     monkeypatch.delenv("MUTATION_TARGETS", raising=False)
+    monkeypatch.setenv("MUTATION_SCOPE", "modules")  # the functions of a push: test_mutation_functions.py
 
     with pytest.raises(core.MissingToolError, match="git diff"):
         testing.mutation_targets(core.Ctx(stage="pre-push", files=None))
@@ -173,6 +248,7 @@ def test_mutation_targets_skip_when_the_push_changes_no_app_module_and_name_the_
     _clone_of_a_branch(tmp_path, monkeypatch, upstream="axiumine/main")
     _push_changing(tmp_path, "docs/page.md", "tests/test_x.py")
     monkeypatch.delenv("MUTATION_TARGETS", raising=False)
+    monkeypatch.setenv("MUTATION_SCOPE", "modules")  # the functions of a push: test_mutation_functions.py
 
     with pytest.raises(core.Skip, match="MUTATION_TARGETS"):
         testing.mutation_targets(core.Ctx(stage="pre-push", files=None))
@@ -190,6 +266,7 @@ def test_a_staged_commit_is_scoped_to_the_staged_app_modules_not_to_the_upstream
     _clone_of_a_branch(tmp_path, monkeypatch, upstream="axiumine/main")
     _push_changing(tmp_path, "app/pushed.py")
     monkeypatch.delenv("MUTATION_TARGETS", raising=False)
+    monkeypatch.setenv("MUTATION_SCOPE", "modules")  # the functions of a push: test_mutation_functions.py
 
     ctx = core.Ctx(stage="pre-commit", files=["app/staged.py", "tests/test_staged.py"])
 
@@ -251,7 +328,7 @@ def test_mutation_gate_says_that_it_ran_out_of_time_under_the_cap_in_force(monke
     (ok, out), seen = _timed_out(monkeypatch)
 
     assert not ok
-    assert "mutation exceeded 5400 s over 2 module patterns" in out  # the cap in force, not the default
+    assert "mutation exceeded 5400 s over 2 patterns (scope: MUTATION_TARGETS)" in out  # the cap in force, not the default
     assert "86400" not in out
     assert "app.a.*" not in out  # not the command line, which holds every pattern
     assert seen["timeout"] == 5400
@@ -273,7 +350,7 @@ def test_mutation_gate_names_the_default_cap_when_it_is_the_one_that_ran_out(mon
     (ok, out), _ = _timed_out(monkeypatch)
 
     assert not ok
-    assert "mutation exceeded 86400 s over 2 module patterns" in out
+    assert "mutation exceeded 86400 s over 2 patterns (scope: MUTATION_TARGETS)" in out
 
 
 @pytest.mark.parametrize("value", ["", " ", "0", "00", "-5", "+5", "1.5", "2h", "5 ", " 5", "1_000", "\u0665", "\u00b2",
@@ -354,7 +431,10 @@ def test_every_status_that_is_neither_killed_nor_untested_is_a_survivor_and_a_ki
     ok, out = _mutmut(monkeypatch, (0, ""), LISTING.format(status=status))
 
     assert not ok
-    assert out == f"1 mutants not killed (tolerated 0):\napp.utils.a.x_f__mutmut_1: {status}"  # not the killed mutant_2
+    assert out == (
+        "mutation: 1 patterns (scope: MUTATION_TARGETS)\n"
+        f"1 mutants not killed (tolerated 0):\napp.utils.a.x_f__mutmut_1: {status}"  # not the killed mutant_2
+    )
 
     monkeypatch.setenv("MUTATION_MAX_SURVIVORS", "1")
 
@@ -374,7 +454,10 @@ def test_a_mutant_that_was_never_tested_fails_the_gate_whatever_the_tolerance(mo
     ok, out = _mutmut(monkeypatch, (0, "tail of the run"), listing)
 
     assert not ok
-    assert out.startswith("2 targeted mutants were never tested (first: app.utils.a.x_f__mutmut_1)")
+    assert out.startswith(
+        "mutation: 1 patterns (scope: MUTATION_TARGETS)\n"
+        "2 targeted mutants were never tested (first: app.utils.a.x_f__mutmut_1)",
+    )
     assert testing.gate_mutation(core.Ctx(stage="manual", files=None))[0] is False  # the tolerance is read again: 100
 
 
@@ -384,7 +467,7 @@ def test_untested_mutants_are_reported_before_survivors_and_the_survivors_are_no
     ok, out = _mutmut(monkeypatch, (0, ""), listing)
 
     assert not ok
-    assert out.startswith("1 targeted mutants were never tested (first: app.utils.a.x_f__mutmut_2)")
+    assert "1 targeted mutants were never tested (first: app.utils.a.x_f__mutmut_2)" in out
 
 
 def test_mutants_outside_the_targeted_modules_are_ignored_whatever_their_status(monkeypatch):
@@ -410,7 +493,10 @@ def test_the_gate_asks_mutmut_for_every_status_not_for_the_default_listing(monke
 
     assert testing.gate_mutation(core.Ctx(stage="manual", files=None)) == (True, "")
 
-    assert [argv[-3:] for argv in seen if "results" in argv] == [["results", "--all", "true"]]
+    listings = [argv[-3:] for argv in seen if "results" in argv]
+    assert listings
+    # the listing of the verdict, and the one that looks for suspicious mutants: both ask for every status
+    assert all(listing == ["results", "--all", "true"] for listing in listings)
 
 
 def test_a_failed_mutmut_results_fails_the_gate_instead_of_reading_as_no_survivor(monkeypatch):
@@ -526,7 +612,8 @@ def test_a_mutation_run_gets_a_data_home_of_its_own_that_holds_a_mirror_of_the_m
 
     assert _gate() == (True, "")
 
-    assert seen["env"] == {"XDG_DATA_HOME": str(seen["home"])}  # nothing else of the environment is touched
+    # nothing else of the environment is touched but the settings of the Qdrant server of the suites
+    assert seen["env"] == {"XDG_DATA_HOME": str(seen["home"]), **testing.qdrant_environment()}
     assert seen["home"].name.startswith("aximem-mutation-data-")
     assert seen["home"] != user_models.parents[1]
     large = lambda name: ("link", str(user_models / name))  # noqa: E731 - the large files stay where they are

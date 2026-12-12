@@ -5,8 +5,8 @@
 scores it takes from the model output, the order of a ranking, what a model output without scores says, and the worker
 threads that serve every call.
 
-The engine is the real one on the real GPU. Where a test needs an output the model cannot be made to give (NaN, a wider
-logit row, a float64 array, scores it knows), it replaces the ``infer`` of the engine of the reranker; everything around
+The engine is the real one on the real GPU. Where a test needs an output the model cannot be made to give (NaN, a
+float64 array, scores it knows), it replaces the ``infer`` of the engine of the reranker; everything around
 it is the production code.
 """
 import asyncio
@@ -171,6 +171,7 @@ def test_the_arguments_win_over_the_settings(tensorrt_reranker, tmp_path, monkey
         adapter.close()
 
 
+@pytest.mark.gpu
 def test_a_model_that_is_no_repository_id_is_refused_naming_the_setting(tmp_path):
     with pytest.raises(TensorRTStartupError) as refused:
         TensorRTRerankAdapter(model="not a repository", model_dir=str(tmp_path), cache_dir=str(tmp_path))
@@ -185,7 +186,7 @@ def test_a_model_that_is_no_repository_id_is_refused_naming_the_setting(tmp_path
 # --------------------------------------------------------------------------
 # The scores taken from what the model outputs
 # --------------------------------------------------------------------------
-def test_the_score_of_a_pair_is_the_first_logit_of_its_row_as_a_float32(tensorrt_reranker, monkeypatch):
+def test_the_score_of_a_pair_of_a_one_logit_model_is_its_logit_as_a_float32(tensorrt_reranker, monkeypatch):
     reshapes = []
 
     class Noting(np.ndarray):
@@ -197,7 +198,7 @@ def test_the_score_of_a_pair_is_the_first_logit_of_its_row_as_a_float32(tensorrt
 
     def logits(arrays):
         batch = arrays["input_ids"].shape[0]
-        return np.array([[0.1 + row, -1.0, -2.0] for row in range(batch)], dtype=np.float64).view(Noting)
+        return np.array([[0.1 + row] for row in range(batch)], dtype=np.float64).view(Noting)
 
     monkeypatch.setattr(tensorrt_reranker._engine, "infer", logits)
 

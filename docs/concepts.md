@@ -24,7 +24,7 @@ Good memories are:
 - "Use temperature 0.7 for creative tasks, 0.2 for factual queries"
 - "Scott prefers explicit error handling over silent fallbacks"
 
-**Limits:** 200 char title; content of about 1,200 characters of technical text (445 tokens in all, see [GPU models](gpu-models.md#the-size-of-a-memory): a longer memory is refused)
+**Limits:** 200 char title; content of about 1,200 characters of technical text (445 tokens in all with the default models; the number follows the window, the special tokens and the prefix of each model, see [GPU models](gpu-models.md#the-size-of-a-memory): a longer memory is refused)
 
 **Provenance tracking:** Memories can optionally track their origin for traceability:
 - `source_repo` - Repository where the knowledge originated

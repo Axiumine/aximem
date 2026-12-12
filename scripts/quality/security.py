@@ -11,13 +11,13 @@ import tarfile
 import tempfile
 from pathlib import Path
 
+from . import qodana_token
 from .core import (
     ROOT,
     Ctx,
     MissingToolError,
     check,
     docker_ready,
-    load_dotenv_values,
     run,
 )
 
@@ -54,9 +54,9 @@ def gate_trivy(_ctx: Ctx) -> tuple[bool, str]:
 def gate_qodana(_ctx: Ctx) -> tuple[bool, str]:
     if not shutil.which("qodana"):
         raise MissingToolError("the qodana CLI is not installed: install it, or leave the gate out on purpose with SKIP=qodana")
-    secrets = load_dotenv_values(("QODANA_TOKEN",))
-    if "QODANA_TOKEN" not in secrets:
-        return False, "QODANA_TOKEN is not set (put it in the git-ignored dotenv file or the environment)"
+    token = qodana_token.qodana_token()
+    if token.value is None:
+        return False, qodana_token.missing_message(token)
     # Analyse a clean export of HEAD: host virtualenvs and caches mounted into the container
     # leave the Python SDK unresolved and flood the report with false type-hint findings.
     with tempfile.TemporaryDirectory(prefix="qodana-src-") as tmp:
@@ -71,6 +71,6 @@ def gate_qodana(_ctx: Ctx) -> tuple[bool, str]:
             ["qodana", "scan", "--image", QODANA_LINTER, "--project-dir", str(Path(tmp) / "src"),
              "--results-dir", str(ROOT / ".qodana-results"),
              "--cache-dir", str(Path.home() / ".cache" / "qodana")],
-            env=secrets,
+            env=qodana_token.environment_of(token),
             timeout=3600,
         )
