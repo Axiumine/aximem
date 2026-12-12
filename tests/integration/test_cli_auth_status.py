@@ -16,15 +16,20 @@ from typing import ClassVar
 import pytest
 
 from app.config.settings import settings
-from app.routes.cli import auth_commands, parser
+from app.routes.cli import auth_commands
 from app.routes.cli import paths as cli_paths
-from app.routes.cli.parser import _build_executor, _run_auth_command, build_parser
+from app.routes.cli.client import open_remote_executor
+from app.routes.cli.parser import (
+    build_client_parser,
+    run_auth_command,
+    run_tool_command,
+)
 
 SECRET = "s3cr3t-token-VALUE-123"
 
 
 def _args(argv):
-    return build_parser().parse_args(argv)
+    return build_client_parser().parse_args(argv)
 
 
 @pytest.fixture(autouse=True)
@@ -71,7 +76,7 @@ async def test_aximem_token_env_is_stripped_for_tool_commands(monkeypatch):
     monkeypatch.setattr(settings, "AXIMEM_SERVER", "http://remote:8020")
     monkeypatch.setenv("AXIMEM_TOKEN", f"  {SECRET}\r\n")
 
-    executor = await _build_executor(_args(["tools", "list"]))
+    executor = await open_remote_executor(_args(["tools", "list"]))
 
     try:
         assert executor._token == SECRET
@@ -83,7 +88,7 @@ async def test_blank_aximem_token_env_sends_no_credential(monkeypatch):
     monkeypatch.setattr(settings, "AXIMEM_SERVER", "http://remote:8020")
     monkeypatch.setenv("AXIMEM_TOKEN", "  \n")
 
-    executor = await _build_executor(_args(["tools", "list"]))
+    executor = await open_remote_executor(_args(["tools", "list"]))
 
     try:
         assert executor._token is None
@@ -98,7 +103,7 @@ async def test_tool_command_rejects_malformed_token_without_echoing_it(
     monkeypatch.setattr(settings, "AXIMEM_SERVER", "http://remote:8020")
     monkeypatch.setenv("AXIMEM_TOKEN", bad_token)
 
-    code = await parser._run_tool_command(_args(["tools", "list", "--json"]))
+    code = await run_tool_command(_args(["tools", "list", "--json"]), open_remote_executor)
 
     captured = capsys.readouterr()
     assert code == 1
@@ -128,14 +133,15 @@ def test_bearer_token_env_helper_is_shared():
 # =============================================================================
 
 
-async def test_auth_status_without_a_server_reports_local_mode(monkeypatch, capsys):
+async def test_auth_status_without_a_server_says_how_to_set_one_and_exits_one(monkeypatch, capsys):
     monkeypatch.setattr(settings, "AXIMEM_SERVER", "")
 
-    code = await auth_commands.status()
+    code = await run_auth_command(_args(["auth", "status"]))
 
-    out = capsys.readouterr().out
-    assert code == 0
-    assert "Mode: local" in out
+    captured = capsys.readouterr()
+    assert code == 1
+    assert captured.out == ""
+    assert captured.err.splitlines()[0].startswith("Error: no server set: run `aximem auth login --server URL`")
 
 
 async def test_auth_status_sends_the_env_token_and_never_prints_it(
@@ -166,7 +172,7 @@ async def test_auth_status_rejects_malformed_token_without_echoing_it(
     monkeypatch.setattr(settings, "AXIMEM_SERVER", "http://remote:8020")
     monkeypatch.setenv("AXIMEM_TOKEN", f"{SECRET}\nsecond-line")
 
-    code = await _run_auth_command(_args(["auth", "status"]))
+    code = await run_auth_command(_args(["auth", "status"]))
 
     captured = capsys.readouterr()
     assert code == 1

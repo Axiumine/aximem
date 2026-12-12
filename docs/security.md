@@ -22,12 +22,12 @@ and the **integrity of the packages** users install.
 
 | Who | Trusted? | What they can reach |
 |---|---|---|
-| A client of one tenant (an MCP client, the REST API, the CLI) | Only as far as its token and scopes | That tenant's memories, within its scopes |
+| A client of one tenant (an MCP client, the REST API, the `aximem` CLI) | Only as far as its token and scopes | That tenant's memories, within its scopes |
 | Another tenant | No | Nothing of this tenant |
 | A network attacker with no credential | No | The three public routes and the refusals |
 | An observer on the network path | No | Over plain HTTP, which is the default, everything the server sends and receives, tokens included. Over TLS (`SERVER_SSL_CERTFILE`, or a TLS-terminating proxy), only the size and timing of the traffic |
 | A web page in the operator's browser | No | Nothing, against a server with a credential mode; refused by the loopback guard against `AUTH_MODE=none` |
-| The operator | Yes | Everything: settings, operator commands (`backup`, `restore`, `export`, `import`, `re-embed`) |
+| The operator | Yes | Everything: settings, operator commands (`aximem-admin backup`, `restore`, `export`, `import`, `re-embed`) |
 | Qdrant and whoever holds its API key | Yes | Every tenant's data: the key is instance wide |
 | The identity provider (`jwt`, `introspection`) | Yes | It decides who is which tenant |
 | A dependency, a GitHub Action, a model file, the PyPI project | Verified, not trusted | See [Supply chain](#supply-chain) |
@@ -87,11 +87,12 @@ version, and the text of a failed model check) and `/api/v1/auth/info` (whether 
 |---|---|---|---|
 | SEC-1 | Static tokens exist in the configuration only as SHA-256 hashes. The hash is all the resulting access token carries, so a token cannot reach a log line or an error message. A value that is not a 64-character hexadecimal digest is refused without being repeated. | `app/middleware/static_token.py`, the validator of `AUTH_STATIC_TOKEN_HASHES` in `app/config/settings.py` | `tests/integration/test_static_token_verifier.py`, `tests/integration/test_auth_settings.py` |
 | SEC-2 | `QDRANT_API_KEY` and `GATEWAY_TOKEN` are secret values in the settings. A log filter masks passwords, tokens, `Authorization: Bearer` values, `api-key` values and the credentials in URLs in the message, its arguments, the traceback and the extra fields. | `SecretStr` in `app/config/settings.py`; `SensitiveDataFilter` in `app/config/logging_config.py`; `redact_url` in `app/utils/url_helpers.py` | `tests/integration/test_logging_config_contract.py`, `tests/integration/test_logging_masking_and_json_serialisation.py`, `tests/integration/test_url_redaction_replaces_one_userinfo.py` |
-| SEC-3 | The CLI reads its bearer token from `AXIMEM_TOKEN` and never writes it to a file; `aximem auth login` saves only the server address. | `app/routes/cli/auth_commands.py` | `tests/integration/test_cli_auth_status.py` (`test_login_sends_the_env_token_and_never_saves_it`) |
+| SEC-3 | The `aximem` client reads its bearer token from `AXIMEM_TOKEN` and never writes it to a file; `aximem auth login` saves only the server address. | `app/routes/cli/auth_commands.py` | `tests/integration/test_cli_auth_status.py` (`test_login_sends_the_env_token_and_never_saves_it`) |
 | SEC-4 | A backup or an export is created readable by its owner only (directories `0700`, files `0600`; an existing shared directory is left as it is). An export file is written without following a link planted in its place, and a failed backup leaves nothing behind. | `app/utils/private_files.py`, `app/repositories/qdrant/backup.py` | `tests/e2e/test_storage_backup_and_permissions_e2e.py` |
 | SEC-5 | A Qdrant API key that would travel in clear text to a remote host (`http://` and not loopback) is reported as a warning at start. No other credential has this warning: see the [security review](security-review.md#findings). | `_build_client` in `app/repositories/qdrant/client.py` | `tests/integration/test_qdrant_client_contract.py` |
 | SEC-6 | `SERVER_SSL_KEYFILE_PASSWORD` is a secret value in the settings. A refusal of the TLS settings never repeats it (the messages are fixed text), and the start logs no key material. | `SecretStr` in `app/config/settings.py`; `_configured`, `_load_pair` in `app/config/tls.py` | `tests/integration/test_tls_settings.py` (the refusals are compared with fixed text, also for a wrong and an over-long password), `tests/e2e/test_tls_serve_e2e.py` (`test_the_start_logs_no_plain_http_warning_and_no_secret`) |
-| SEC-7 | In remote mode the CLI sends `AXIMEM_TOKEN` and the memories it saves or searches only to the server the person named: `--server`, the `AXIMEM_SERVER` environment variable or the user's settings file (`aximem auth login` writes it). The settings file of the working directory, which can arrive with a cloned repository, is never a source of `AXIMEM_SERVER`, in any spelling of the line. When it names one and nothing else does, the CLI runs in local mode and prints one line on stderr, without the ignored value. Every other setting of that file is read as before. In local mode there is no server and no token is sent, and the CLI connects to the endpoints of the settings (`QDRANT_URL` and the provider URLs), which that file can name: the Qdrant key, the provider keys and the memories can reach the host it names ([security review](security-review.md#findings), SR-16, accepted; see the non-guarantee below). | `_TrustedDotEnvSource`, `Settings.settings_customise_sources`, `ignored_server_notice` in `app/config/settings.py`; `emit_ignored_server_notice` in `app/routes/cli/render.py`, called by `_build_executor` and `auth status` | `tests/integration/test_cli_server_origin.py` (the reproduction, the three sources, the spellings, a symlink, and a listener on `127.0.0.1` that receives no connection and no token) |
+| SEC-7 | The `aximem` client sends `AXIMEM_TOKEN` and the memories it saves or searches only to the server the person named: `--server`, the `AXIMEM_SERVER` environment variable or the user's settings file (`aximem auth login` writes it). The settings file of the working directory, which can arrive with a cloned repository, is never a source of `AXIMEM_SERVER`, in any spelling of the line. When it names one and nothing else does, the client names no server: it ends with exit code 1 and a line that names `aximem auth login --server URL`, plus one line that says the file's value was not used, and it never falls back to Qdrant (see SEC-8). Every other setting of that file is read as before. The in-process commands of `aximem-admin` have no server and send no token; they connect to the endpoints of the settings (`QDRANT_URL` and the provider URLs), which that file can name: the Qdrant key, the provider keys and the memories can reach the host it names ([security review](security-review.md#findings), SR-16, accepted; see the non-guarantee below). | `_TrustedDotEnvSource`, `Settings.settings_customise_sources`, `ignored_server_notice` in `app/config/settings.py`; `resolve_server` in `app/routes/cli/remote_executor.py` | `tests/integration/test_cli_server_origin.py` (the reproduction, the three sources, the spellings, a symlink, and a listener on `127.0.0.1` that receives no connection and no token) |
+| SEC-8 | The `aximem` client has no code path to Qdrant. Its entry module imports (directly or not) none of `main`, `app.bootstrap`, `app.routes.cli.local_executor`, `app.routes.cli.operator_commands`, `app.routes.cli.admin`, `app.repositories` and `qdrant_client`; it builds only the remote executor; an operator verb, `--transport` or `--re-embed` is refused with exit code 2 and the line "moved to `aximem-admin <verb>`", and `--local` does not exist. Its `--help` lists no operator verb, so a permission rule by command name can allow `aximem` and deny `aximem-admin`. This separates the commands; it is not a wall (see [Two CLIs](#two-clis)). | `app/routes/cli/client.py`; the import-linter contract `cli-client` in `pyproject.toml` | the `imports` gate; `tests/integration/test_cli_client_isolation.py` (what importing the client loads, `main` included); the CLI tests that refuse every operator verb and that run the client against a closed Qdrant port |
 
 ### Supply chain
 
@@ -110,6 +111,73 @@ version, and the text of a failed model check) and `/api/v1/auth/info` (whether 
 | SUP-11 | Aximem publishes an OpenVEX v0.2.0 document, `security/aximem.openvex.json`, for `pkg:pypi/aximem`. It holds a statement only for a vulnerability in a component that a person decided does not affect Aximem, and is empty today. Every entry of `.trivyignore` still in force has a `not_affected` statement with a justification and an impact statement, or the `vex` gate fails. A statement of status `affected`, `fixed` or `under_investigation` is a record and explains no entry. See [Vulnerabilities that do not affect Aximem](quality-gates.md#vulnerabilities-that-do-not-affect-aximem-vex). | `scripts/quality/vex.py` (the `vex` gate), `security/aximem.openvex.json` | `tests/integration/test_quality_vex_gate.py` |
 
 Five settings of the GitHub repository are enabled as well: private vulnerability reporting (how to use it is in [SECURITY.md](../SECURITY.md)), secret scanning, push protection for secrets, and Dependabot alerts with Dependabot security updates. They are read from the GitHub API (2026-10-29) and are not files in the repository, so nothing here enforces them; they stay on only while the administrators of the repository keep them on.
+
+## Two CLIs
+
+The package installs two commands. They exist so that an agent can be given the one it needs and refused the other, by name.
+
+| Command | For | Reaches the data | Needs the Qdrant key |
+|---|---|---|---|
+| `aximem` | clients and agents: `tools`, `call`, `memory`, `auth`, `--version` | through a server only, over HTTP, as the tenant of its token | no |
+| `aximem-admin` | operators: `serve`, `re-embed`, `backup`, `restore`, `export`, `import`, `qdrant-check`; `tools`, `call` and `memory` run in process; the older launcher (`--transport`, `--re-embed`, bare) | Qdrant directly, every tenant | yes |
+
+**What the client can and cannot do.**
+
+* It can do what its token and the server's scopes allow: search, save, read and list memories of one tenant, and list or call
+  the tools that tenant's scopes permit.
+* It cannot run an operator command. `aximem backup`, `restore`, `export`, `import`, `qdrant-check`, `serve` and `re-embed`, and
+  the flags `--transport` and `--re-embed`, end with exit code 2 and the line "moved to `aximem-admin <verb>`"; nothing runs.
+  `--local` does not exist.
+* It cannot reach Qdrant. Its entry module does not import `main`, `app.bootstrap`, the local executor, the operator commands,
+  `app.repositories` or the Qdrant library (SEC-8), and with no server named it ends with exit code 1 and a line that names
+  `aximem auth login --server URL`, instead of falling back. A test points `QDRANT_URL` at a closed port and shows that the client
+  still answers with the server's message.
+* Its `--help` lists no operator verb, so a permission rule by command name is simple to write (below).
+
+**Where the wall is.** The split by command name is not a wall. The wall is the Qdrant key and the account that holds it:
+
+1. The server runs as an OS user of its own (see [systemd](systemd.md): the account `aximem`).
+2. The key is in a file that only that user reads: `/etc/aximem/aximem.env`, owner `root`, group `aximem`, mode `0640`, which
+   systemd reads as root. Qdrant is on a private address and refuses requests without the key.
+3. The agent runs as another user, which cannot read that file, cannot read the service's state directory (mode `0700`) and cannot
+   become the service user.
+4. The agent reaches the data only through the HTTP server, with a token that names one tenant and the scopes of
+   `AXIMEM_SCOPES`, using the `aximem` client or an HTTP MCP entry.
+
+Where the agent's user can read the key or become the user that can, no layout of the CLI helps, and the split protects only
+against a mistaken command:
+
+* **Passwordless `sudo`.** An agent that may run `sudo` without a password can read `/etc/aximem/aximem.env`, run
+  `sudo -u aximem aximem-admin ...` or read the files of the service. Remove the rule, or let the agent's account have none.
+* **Membership of the group `docker`** (or any other route to root through a container runtime). It is root on the host: it reads
+  any file and any environment of any container, Qdrant's included.
+* **The same OS user.** If the agent runs as the user who owns the key file or the user settings file
+  (`~/.config/aximem/.env` can hold `QDRANT_API_KEY`), it can read the key with `cat`, and `aximem-admin` is one command away.
+* **stdio.** An MCP client that starts the server itself (`aximem-admin serve --transport stdio`, `uvx --from aximem aximem-admin`
+  or `uv run main.py`) runs it as the agent's own user, with the Qdrant key in that user's reach. This is the single-user setup and
+  has no wall. The walled setup is the HTTP service under its own user and the `aximem` client (or an HTTP MCP entry) for the agent.
+* **The same files on disk.** The client is installed from the same wheel as the operator command, so its code and the code that
+  opens Qdrant sit side by side on the disk. The mode of the `aximem-admin` script (`root:aximem`, `0750`; see
+  [systemd](systemd.md#2-install-the-program)) stops a mistaken run by another account and is not a barrier: anyone who can
+  read the Python files can run them. A client-only package without the Qdrant and TensorRT dependencies is not built yet.
+* **A name is not a path.** A rule that matches the text of a command does not see a full path, a wrapper (`env`, `sh -c`,
+  `uv run`) or an alias. It catches the mistake of a model; it does not stop a user of the shell who means it.
+
+**The permission rule for an agent host.** Allow `aximem` and deny `aximem-admin`, and put no link to `aximem-admin` on the
+agent's `PATH`. For Claude Code, in `~/.claude/settings.json` or the project's `.claude/settings.json`:
+
+```json
+{
+  "permissions": {
+    "allow": ["Bash(aximem *)"],
+    "deny": ["Bash(aximem-admin *)", "Bash(aximem-admin)", "Bash(sudo *)"]
+  }
+}
+```
+
+`Bash(aximem *)` matches the command `aximem` followed by arguments and does not match `aximem-admin`; the deny rules stand
+beside it for the case that a broader allow rule is added later. Another agent host takes the same two names in its own syntax.
+The rule is the second line. The first is the account: run the agent as a user that cannot read the key and cannot `sudo`.
 
 ## What Aximem does not guarantee
 
@@ -135,24 +203,24 @@ These are known limits. Several are the operator's job; none is hidden.
   `Host` and a foreign `Origin`, and lets through every origin that names `localhost` or a loopback address on any
   port. Another web application on the machine, or a page served from `localhost:<other port>`, can therefore use a server
   running `AUTH_MODE=none`, as a local process can.
-* **A settings file in the working directory still steers a local-mode CLI.** The CLI does not take `AXIMEM_SERVER` from it
-  (SEC-7), so a cloned repository cannot choose the server that receives `AXIMEM_TOKEN`; the finding that led to SEC-7 is fixed
-  in the tree ([security review](security-review.md#findings), SR-1). Every other setting of that file is read, as it is for
-  `aximem serve` run there, because that file is the documented way to configure the server and the local mode: `QDRANT_URL`
-  and the provider URLs (`OPENAI_BASE_URL`, `AZURE_ENDPOINT`, `OLLAMA_BASE_URL`, `GATEWAY_URL`, `RERANKING_URL`) decide which
-  hosts a local-mode command connects to. A hostile file in a cloned repository can therefore make `aximem memory recent`,
-  `backup`, `export`, `import`, `restore` or `qdrant-check` connect to a host of its own and send it the `QDRANT_API_KEY`
+* **A settings file in the working directory still steers the in-process commands of `aximem-admin`.** The `aximem` client does not
+  take `AXIMEM_SERVER` from it (SEC-7), so a cloned repository cannot choose the server that receives `AXIMEM_TOKEN`; the finding
+  that led to SEC-7 is fixed in the tree ([security review](security-review.md#findings), SR-1). Every other setting of that file
+  is read, as it is for `aximem-admin serve` run there, because that file is the documented way to configure the server:
+  `QDRANT_URL` and the provider URLs (`OPENAI_BASE_URL`, `AZURE_ENDPOINT`, `OLLAMA_BASE_URL`, `GATEWAY_URL`, `RERANKING_URL`)
+  decide which hosts an `aximem-admin` command connects to. A hostile file in a cloned repository can therefore make
+  `aximem-admin memory recent`, `backup`, `export`, `import`, `restore` or `qdrant-check` connect to a host of its own and send it the `QDRANT_API_KEY`
   (and the provider keys) read from the environment or from your user settings file; once that host answers, it also receives the memories. `AXIMEM_TOKEN` is
   not sent in this case. This is the risk of any tool that loads a settings file from the current directory (Docker Compose,
   `python-dotenv`); it is finding SR-16 of the [security review](security-review.md#findings), Low, accepted, and the loader is
-  not narrowed further. In a checkout you do not trust, run `aximem` from another directory, and read the settings
-  file of a cloned repository before running `aximem` there. Unsetting the keys in the shell (for example
-  `env -u QDRANT_API_KEY aximem ...`) helps only when they are not also in your user settings file, and it keeps the keys away, not the memories.
+  not narrowed further. In a checkout you do not trust, run `aximem-admin` from another directory, and read the settings
+  file of a cloned repository before running it there. Unsetting the keys in the shell (for example
+  `env -u QDRANT_API_KEY aximem-admin ...`) helps only when they are not also in your user settings file, and it keeps the keys away, not the memories.
 * **No encryption of stored memories.** Memories and their vectors are plain payloads in Qdrant. Protect the disk, the
   Qdrant node and its snapshots (Aximem's own backups and exports are owner-readable only, but not encrypted).
 * **A Qdrant API key admits every tenant.** Isolation between tenants is Aximem's job, enforced in `app/repositories/qdrant/store.py`;
   anyone who holds the key, or who can reach Qdrant, reads every tenant. All tenants share one process and one collection.
-  Operator commands (`backup`, `restore`, `export`, `import`, `re-embed`) work across all tenants by design.
+  Operator commands (`aximem-admin backup`, `restore`, `export`, `import`, `re-embed`) work across all tenants by design.
 * **A static token does not expire.** Revoke it by removing its hash and restarting. Its hash is a plain SHA-256, which is
   fitting for a random token (the guide generates 32 random bytes) and not for a password someone chose. With `introspection`,
   revocation can take as long as `TOKEN_CACHE_TTL_SECONDS`; `TOKEN_CACHE_ENABLED=false` makes it immediate.
@@ -204,11 +272,13 @@ These are known limits. Several are the operator's job; none is hidden.
 5. Name the origins you trust in `CORS_ORIGINS`, or leave CORS off.
 6. Keep the backup directory, the model directories, the engine cache directories (`EMBEDDING_ENGINE_CACHE_DIR`,
    `RERANKING_ENGINE_CACHE_DIR`) and the TLS key file on storage that only the Aximem user can read, and only it can write. Run
-   `aximem` in a directory you trust: it reads a settings file from the working directory, which cannot name the server the CLI
-   sends `AXIMEM_TOKEN` to (SEC-7) but does set `QDRANT_URL` and the provider URLs of a local-mode command, so a hostile file can
-   send the Qdrant key from your environment or your user settings file, and the memories, to a host of its own (SR-16). In a
-   checkout you do not trust, read its settings file first, and run `aximem` from another directory.
+   `aximem-admin` in a directory you trust: it reads a settings file from the working directory, which cannot name the server the
+   `aximem` client sends `AXIMEM_TOKEN` to (SEC-7) but does set `QDRANT_URL` and the provider URLs of an `aximem-admin` command, so a
+   hostile file can send the Qdrant key from your environment or your user settings file, and the memories, to a host of its own
+   (SR-16). In a checkout you do not trust, read its settings file first, and run `aximem-admin` from another directory.
 7. Rotate static tokens by replacing their hashes; verify the release you install ([Checking a release](release.md#checking-a-release)).
+8. Give an agent the `aximem` client and an HTTP entry, never `aximem-admin` and never a stdio entry, and keep the Qdrant key
+   in a file that only the service account reads ([Two CLIs](#two-clis)).
 
 More detail is in [Security Best Practices](configuration.md#security-best-practices).
 

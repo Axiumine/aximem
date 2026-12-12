@@ -7,7 +7,7 @@
 docs/configuration.md ("CLI Configuration" > "Configuration precedence") documents,
 highest wins:
 
-    1. Per-invocation flags (--server / --local)
+    1. Per-invocation flags (--server)
     2. Shell environment (a real AXIMEM_SERVER env var)
     3. User config file (~/.config/aximem/.env, written by `aximem auth login`)
     4. Defaults

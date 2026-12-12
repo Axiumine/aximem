@@ -76,17 +76,17 @@ not covered: there the container uid no longer owns the bind mounts.
 
 ## What a run does
 
-1. Build/verify the sandbox image, boot `aximem serve` as a host subprocess:
+1. Build/verify the sandbox image, boot `aximem-admin serve` as a host subprocess:
    against the operator's Qdrant (`QDRANT_URL` and `QDRANT_API_KEY` of the harness environment, so a
    Qdrant node must already run) in collections of a prefix of their own, `AUTH_MODE=none` on the
    loopback bind, TensorRT embeddings (warm default model directory), `/health` polled to 200. The
    run's collections are deleted at teardown. Every other Aximem
    setting is pinned to its default, so shell variables and
    `~/.config/aximem` cannot leak into the instance under review; the server is the
-   `aximem` next to the interpreter running the harness, and the harness reaches it
+   `aximem-admin` next to the interpreter running the harness, and the harness reaches it
    directly (no `HTTP(S)_PROXY`).
 2. Start one container for the run — fenced env baked in (`AXIMEM_SERVER` →
-   `host.docker.internal:<port>`, decoy `QDRANT_URL` for any `--local` detour), staged
+   `host.docker.internal:<port>`, decoy `QDRANT_URL` for any in-process detour), staged
    opencode credentials, `runs/<ts>/skills/` mounted rw, the wheel + runner mounted ro —
    then two in-container preflights, cheapest first: a stdlib GET of the throwaway
    server's `/health` (unreachable server = infra error, so no session ever burns model
@@ -131,7 +131,7 @@ The run is evidence collection; acceptance is a review. For each skill:
 3. Classify surviving issues: doc defect / product defect / model noise.
 4. Check `meta.json` breach flags — any flagged tool name means the agent reached a
    configured aximem MCP server instead of the fenced CLI route. Grep `debug.log`
-   for `--local` while you're there (the decoy makes it harmless, but it signals the
+   for `aximem-admin` while you're there (the decoy makes it harmless, but it signals the
    doc failed to keep the agent on the connected-server route).
 
 Then deliver the acceptance verdict with the classified issue list.

@@ -84,7 +84,7 @@ def refusal(generation, recorded, wanted, differences):
     return (
         f"Qdrant collection {generation} holds vectors made with {recorded}, but the settings describe {wanted}: "
         f"re-embed needed ({differences}). The settings that describe the embedder are {SETTINGS_NAMED}. Run "
-        "`aximem re-embed` to embed the memories again with the configured embedder, or change the settings back"
+        "`aximem-admin re-embed` to embed the memories again with the configured embedder, or change the settings back"
     )
 
 
@@ -520,9 +520,9 @@ async def test_a_write_is_refused_when_the_live_generation_holds_another_profile
         "provider TensorRT, model BAAI/bge-small-en-v1.5, dimensions 384, precision fp32, pooling cls, "
         "query_prefix '', document_prefix 'passage: ', but this server embeds with "
         "provider TensorRT, model BAAI/bge-small-en-v1.5, dimensions 384, precision fp32, pooling cls, "
-        "query_prefix '', document_prefix '': `aximem re-embed` switched the memories to another embedder while the "
+        "query_prefix '', document_prefix '': `aximem-admin re-embed` switched the memories to another embedder while the "
         "server was running. Nothing was written. Restart the server with the settings of the new embedder (and stop "
-        "every server before the next `aximem re-embed`)"
+        "every server before the next `aximem-admin re-embed`)"
     )
 
 
@@ -544,11 +544,11 @@ async def test_a_write_is_refused_by_a_generation_that_records_no_profile_once_a
         "provider TensorRT, model BAAI/bge-small-en-v1.5, dimensions 384, precision fp32, pooling cls, "
         "query_prefix '', document_prefix '', but this server embeds with "
         "provider TensorRT, model BAAI/bge-small-en-v1.5, dimensions 384, precision fp32, pooling mean, "
-        "query_prefix '', document_prefix '': `aximem re-embed` switched the memories to another embedder while the "
+        "query_prefix '', document_prefix '': `aximem-admin re-embed` switched the memories to another embedder while the "
         "server was running. The write was made just before the switch, into the previous collection, and "
-        "`aximem re-embed` may or may not have carried it into the new one: look for the memory before repeating "
+        "`aximem-admin re-embed` may or may not have carried it into the new one: look for the memory before repeating "
         "the request. Restart the server with the settings of the new embedder (and stop every server before the "
-        "next `aximem re-embed`)"
+        "next `aximem-admin re-embed`)"
     )
 
 
@@ -573,7 +573,7 @@ async def test_a_new_generation_records_the_new_profile_and_the_start_that_follo
     with pytest.raises(QdrantStartupError, match="re-embed needed"):
         await schema.ensure()
 
-    await schema.ensure(replacing=True)  # what `aximem re-embed` asks: it replaces the layout, the width and the embedder
+    await schema.ensure(replacing=True)  # what `aximem-admin re-embed` asks: it replaces the layout, the width and the embedder
     new = await schema.create_generation()
     await schema.activate(new)
 

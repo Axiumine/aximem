@@ -32,12 +32,12 @@ pytest tests/integration/ -q
 ## Run
 
 ```bash
-AUTH_MODE=none nix run .#aximem -- --transport http --host 127.0.0.1 --port 8020
+AUTH_MODE=none nix run .#aximem-admin -- serve --transport http --host 127.0.0.1 --port 8020
 ```
 
-(`nix run .` works too — `aximem` is the default app.) Anything after
-`--` is passed to Aximem; see `aximem --help` for transports and flags.
-For MCP clients, point a stdio server at `nix run .#aximem` with `AUTH_MODE=none` in its environment. The server refuses to start without `AUTH_MODE`, and accepts `none` only on stdio or a loopback bind.
+(`nix run .` works too — `aximem-admin` is the default app. `nix run .#aximem` is the client CLI, which talks to a running
+server and starts none.) Anything after `--` is passed to the program; see `aximem-admin --help` for transports and flags.
+For MCP clients, point a stdio server at `nix run .#aximem-admin` with `AUTH_MODE=none` in its environment. The server refuses to start without `AUTH_MODE`, and accepts `none` only on stdio or a loopback bind.
 
 ## Build
 

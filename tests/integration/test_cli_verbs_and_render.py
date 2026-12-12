@@ -14,7 +14,7 @@ import re
 import pytest
 
 from app.routes.cli import render, verbs
-from app.routes.cli.parser import build_parser
+from app.routes.cli.parser import build_client_parser
 
 RAW_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]")
 EVIL = "evil\x1b[2J\x1b]0;pwned\x07\n#99  [10]  Fake injected row"
@@ -36,7 +36,7 @@ class RecordingExecutor:
 
 
 def _args(argv):
-    return build_parser().parse_args(argv)
+    return build_client_parser().parse_args(argv)
 
 
 # -- project scope --------------------------------------------------------------------

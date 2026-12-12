@@ -311,7 +311,8 @@ def test_prompt_embeds_contract_and_ground_rules():
     assert report_contract_example() in prompt
     assert "subagent" in prompt.lower()
     assert "--json" in prompt
-    assert "--local" in prompt  # forbids sidestepping the connected server
+    assert "--server" in prompt  # forbids sidestepping the connected server
+    assert "aximem-admin" in prompt
 
 
 def test_encode_repo_prompt_points_at_fixture_repo():

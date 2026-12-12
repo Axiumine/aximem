@@ -23,7 +23,7 @@ from app.config.settings import Settings
 from app.models.memory_models import MemoryCreate
 from app.repositories.qdrant import schema
 from app.repositories.qdrant.payloads import link_payload, memory_payload
-from app.routes.cli.parser import build_parser
+from app.routes.cli.parser import build_admin_parser, build_client_parser
 
 pytestmark = pytest.mark.snapshot
 
@@ -77,9 +77,15 @@ def _describe(parser: argparse.ArgumentParser, name: str, out: dict[str, list[di
     out[name] = arguments
 
 
-def test_cli_argument_tree(pristine_settings, json_snapshot):
+def test_cli_argument_tree_of_the_client(pristine_settings, json_snapshot):
     tree: dict[str, list[dict]] = {}
-    _describe(build_parser(), "aximem", tree)
+    _describe(build_client_parser(), "aximem", tree)
+    assert tree == json_snapshot
+
+
+def test_cli_argument_tree_of_the_operator_line(pristine_settings, json_snapshot):
+    tree: dict[str, list[dict]] = {}
+    _describe(build_admin_parser(), "aximem-admin", tree)
     assert tree == json_snapshot
 
 

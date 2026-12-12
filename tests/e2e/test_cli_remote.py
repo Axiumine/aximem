@@ -2,11 +2,12 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only AND MIT
 
-"""E2E tests for CLI remote mode (docs/dev/cli_plan.md phase 4)
+"""E2E tests for the ``aximem`` client against a real server (docs/dev/cli_plan.md phase 4)
 
 Starts the real Aximem server (main.mcp) in-process on an ephemeral HTTP port with
 no auth and the test Qdrant node (state is shared across the server/CLI boundary), then drives
-main.cli() with --server against it.
+the client (``client.cli()``) with --server against it. The operator line (``main.cli()``, in process)
+is the control that shows both give the same answer.
 """
 import json
 import socket
@@ -21,7 +22,7 @@ import uvicorn
 
 import main
 from app.config.settings import settings
-from app.routes.cli import paths
+from app.routes.cli import client, paths
 from tests.e2e.conftest import TENANT_TOKENS, static_token_verifier
 
 _PATCHED_FIELDS = [
@@ -101,7 +102,16 @@ def token_server_url(cli_remote_env, monkeypatch):
 
 
 def invoke_cli(monkeypatch, capsys, argv):
+    """Run ``aximem <argv>``, the client."""
     monkeypatch.setattr(sys, "argv", ["aximem", *argv])
+    exit_code = client.cli()
+    captured = capsys.readouterr()
+    return exit_code or 0, captured.out, captured.err
+
+
+def invoke_admin(monkeypatch, capsys, argv):
+    """Run ``aximem-admin <argv>``, which works on the Qdrant node in process."""
+    monkeypatch.setattr(sys, "argv", ["aximem-admin", *argv])
     exit_code = main.cli()
     captured = capsys.readouterr()
     return exit_code or 0, captured.out, captured.err
@@ -165,11 +175,11 @@ def test_remote_server_url_without_mcp_path_is_normalized(http_server_url, monke
     assert json.loads(out)["memories"] == []
 
 
-def test_remote_recent_memories_returns_envelope_matching_local(
+def test_remote_recent_memories_returns_envelope_matching_in_process(
     http_server_url, monkeypatch, capsys,
 ):
     """get_recent_memories returns a dict envelope {"memories": [...], "total_count": N},
-    matching the list_* tool family. Remote and local must render identically - the
+    matching the list_* tool family. The client and the in-process operator line must render identically - the
     object root survives the MCP wire with no transport wrapping leaking out."""
     create_args = json.dumps({
         "title": "Recent memory for shape test",
@@ -193,9 +203,9 @@ def test_remote_recent_memories_returns_envelope_matching_local(
     assert code == 0
     remote_listing = json.loads(out)
 
-    code, out, _ = invoke_cli(
+    code, out, _ = invoke_admin(
         monkeypatch, capsys,
-        ["call", "get_recent_memories", "--args", recent_args, "--local"],
+        ["call", "get_recent_memories", "--args", recent_args],
     )
     assert code == 0
     local_listing = json.loads(out)
@@ -222,15 +232,32 @@ def test_remote_empty_recent_memories_is_envelope_not_null(
     assert code == 0
     remote_listing = json.loads(out)
 
-    code, out, _ = invoke_cli(
+    code, out, _ = invoke_admin(
         monkeypatch, capsys,
-        ["call", "get_recent_memories", "--args", recent_args, "--local"],
+        ["call", "get_recent_memories", "--args", recent_args],
     )
     assert code == 0
     local_listing = json.loads(out)
 
     assert remote_listing == {"memories": [], "total_count": 0}
     assert remote_listing == local_listing
+
+
+def test_the_client_answers_from_the_server_with_qdrant_unreachable_from_its_own_settings(
+    http_server_url, monkeypatch, capsys,
+):
+    """The client holds no path to Qdrant: the URL it could read from the settings points at a closed port, and the
+    answer still comes from the server, which has its own connection."""
+    monkeypatch.setattr(settings, "QDRANT_URL", "http://127.0.0.1:9")
+
+    code, out, err = invoke_cli(
+        monkeypatch, capsys,
+        ["call", "get_recent_memories", "--args", "{}", "--server", http_server_url],
+    )
+
+    assert code == 0, err
+    assert json.loads(out) == {"memories": [], "total_count": 0}
+    assert err == ""
 
 
 def test_remote_unknown_tool_maps_to_exit_one(http_server_url, monkeypatch, capsys):

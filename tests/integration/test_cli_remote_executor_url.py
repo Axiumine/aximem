@@ -32,7 +32,12 @@ from starlette.routing import Route
 
 from app.config.settings import settings
 from app.routes.cli import auth_commands, remote_executor
-from app.routes.cli.parser import _run_auth_command, _run_tool_command, build_parser
+from app.routes.cli.client import open_remote_executor
+from app.routes.cli.parser import (
+    build_client_parser,
+    run_auth_command,
+    run_tool_command,
+)
 from app.routes.cli.remote_executor import RemoteExecutor, normalize_server_url
 from app.routes.cli.render import emit_error, redact_urls_in_text
 from app.utils.url_helpers import redact_url
@@ -44,7 +49,7 @@ GUARD_SECONDS = 20  # outer bound so a regression fails instead of hanging the s
 
 
 def _args(argv):
-    return build_parser().parse_args(argv)
+    return build_client_parser().parse_args(argv)
 
 
 class StubResult:
@@ -280,7 +285,7 @@ async def test_status_redacts_url_credentials(status_env, monkeypatch, capsys):
 
     monkeypatch.setattr(remote_executor, "_default_client_factory", factory)
 
-    code = await _run_auth_command(_args(["auth", "status"]))
+    code = await run_auth_command(_args(["auth", "status"]))
 
     assert code == 0
     out = capsys.readouterr()
@@ -297,7 +302,7 @@ async def test_status_error_path_redacts_url_credentials(status_env, monkeypatch
         remote_executor, "_default_client_factory", lambda url, _t=None: StubClient(error=error),
     )
 
-    code = await _run_auth_command(_args(["auth", "status"]))
+    code = await run_auth_command(_args(["auth", "status"]))
 
     assert code == 1
     err = capsys.readouterr().err
@@ -320,8 +325,8 @@ async def test_tool_command_error_does_not_echo_url_credentials(
         ),
     )
 
-    code = await _run_tool_command(
-        _args(["tools", "list", "--server", URL_WITH_CANARY, *extra]),
+    code = await run_tool_command(
+        _args(["tools", "list", "--server", URL_WITH_CANARY, *extra]), open_remote_executor,
     )
 
     assert code == 1
@@ -467,7 +472,7 @@ async def test_tool_command_against_a_non_mcp_200_exits_one(
     monkeypatch.setenv("AXIMEM_TOKEN", "t")
 
     code = await asyncio.wait_for(
-        _run_tool_command(_args(["tools", "list", "--server", url])),
+        run_tool_command(_args(["tools", "list", "--server", url]), open_remote_executor),
         timeout=GUARD_SECONDS,
     )
 
@@ -483,7 +488,7 @@ async def test_auth_status_against_a_non_mcp_200_exits_one(
     monkeypatch.delenv("AXIMEM_TOKEN", raising=False)
 
     code = await asyncio.wait_for(
-        _run_auth_command(_args(["auth", "status"])), timeout=GUARD_SECONDS,
+        run_auth_command(_args(["auth", "status"])), timeout=GUARD_SECONDS,
     )
 
     assert code == 1

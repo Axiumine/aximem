@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Implemented — all 5 phases on `feat/cli` (2026-07-07) |
-| **Superseded in part** | This is the original plan, kept as history. The browser OAuth flow, the token cache, `auth logout`, `project list`, project name resolution (`-p` now takes the scope string as is), `get_current_user` and `DEFAULT_USER_ID` were removed; a remote server is reached with the `AXIMEM_TOKEN` bearer token, and local mode is the `DEFAULT_TENANT` tenant. The FastEmbed embedder named in the defaults and the risk table below was removed; local mode embeds with the in-process TensorRT embedder. The local database and the Postgres remote named below are historical: Qdrant is the only store now, and the CLI reaches it directly (local mode) or through a server (remote mode). See [configuration](../configuration.md#cli-configuration) |
+| **Superseded in part** | This is the original plan, kept as history. The browser OAuth flow, the token cache, `auth logout`, `project list`, project name resolution (`-p` now takes the scope string as is), `get_current_user` and `DEFAULT_USER_ID` were removed; a remote server is reached with the `AXIMEM_TOKEN` bearer token, and local mode is the `DEFAULT_TENANT` tenant. The FastEmbed embedder named in the defaults and the risk table below was removed; local mode embeds with the in-process TensorRT embedder. The local database and the Postgres remote named below are historical: Qdrant is the only store now. The CLI is split in two commands (2026-12-11): `aximem`, the client, reaches the data through a server only (there is no local mode and no `--local`), and `aximem-admin` holds the operator commands, the in-process tool commands and the legacy launcher, and reaches Qdrant directly. See [configuration](../configuration.md#cli-configuration) and [security](../security.md#two-clis) |
 | **Date** | 2026-07-07 |
 | **Decision record** | Aximem memory 1676 |
 | **Reasoning artifact** | https://claude.ai/code/artifact/e5b37787-819b-4b20-b37e-0091e3028f1f |
@@ -144,8 +144,8 @@ monkeypatch the singleton.
 
 | Command | Phase | Notes |
 |---|---|---|
-| `aximem serve [--transport stdio\|http] [--host] [--port]` | 2 | canonical launcher |
-| `aximem re-embed [--batch-size N] [--dry-run]` | 2 | migrated from `--re-embed` |
+| `aximem-admin serve [--transport stdio\|http] [--host] [--port]` | 2 | canonical launcher |
+| `aximem-admin re-embed [--batch-size N] [--dry-run]` | 2 | migrated from `--re-embed` |
 | `aximem tools list [--category CAT]` | 3 | from registry metadata (local) / discover (remote) |
 | `aximem tools info <tool>` | 3 | detailed schema + examples |
 | `aximem call <tool> --args '<JSON>'` | 3 | generic passthrough, covers all ~70 tools |
@@ -167,6 +167,11 @@ Exact curated flag→argument mappings are settled test-first in phase 5.
 
 ### 4.2 Legacy dispatch (back-compat, permanent)
 
+The legacy launcher now lives in `aximem-admin`, which is the `cli` of `main.py` (so `uv run main.py` is the same program).
+`aximem` is the client and starts no server: a bare `aximem` prints its help, and `aximem --transport`, `aximem --re-embed` and
+the operator verbs end with exit code 2 and the line "moved to `aximem-admin <verb>`". The sketch below is the dispatch of
+`aximem-admin`.
+
 ```python
 KNOWN = {"serve", "re-embed", "tools", "call", "auth", "memory", "project"}
 
@@ -178,8 +183,8 @@ def cli():
     _dispatch(argv)
 ```
 
-Guaranteed unchanged: `aximem`, `uvx aximem`, `aximem --transport http --port N`,
-`aximem --re-embed [--batch-size] [--dry-run]`, `aximem --version`.
+Guaranteed unchanged, under the new name: `aximem-admin`, `uvx --from aximem aximem-admin`,
+`aximem-admin --transport http --port N`, `aximem-admin --re-embed [--batch-size] [--dry-run]`, `aximem-admin --version`.
 
 ### 4.3 Output and errors
 
@@ -319,5 +324,5 @@ through both executors by construction.
 - `docs/connectivity_guide.md`: remote CLI + OAuth section; `docs/configuration.md`:
   `AXIMEM_SERVER`, `AXIMEM_TOKEN`, token-cache location.
 - `docs/features_roadmap.md`: add CLI items, tick per phase.
-- Changelog/release notes on the next PyPI release; announce `aximem serve` as canonical
+- Changelog/release notes on the next PyPI release; announce `aximem-admin serve` as canonical
   (legacy flags remain supported indefinitely).

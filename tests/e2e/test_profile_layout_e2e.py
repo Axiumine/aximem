@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 """The layout guard on a real Qdrant node with the real TensorRT embedder: the profile of the embedder is recorded,
-checked at every start, and written again by ``aximem re-embed``.
+checked at every start, and written again by ``aximem-admin re-embed``.
 
 Stored vectors are comparable with a query vector only when the same model made them with the same pooling and the
 same prefixes. These tests change the settings that describe the profile (the real embedder keeps the vectors it
@@ -155,7 +155,7 @@ async def test_a_server_that_runs_while_another_process_moves_the_memories_to_an
     use_new_profile(monkeypatch)
     other = QdrantStack.from_settings()
     try:
-        await other.schema.ensure(replacing=True)  # what `aximem re-embed` asks of the layout
+        await other.schema.ensure(replacing=True)  # what `aximem-admin re-embed` asks of the layout
         result = await ReEmbeddingService(other.memory_repository(tensorrt_embedder), tensorrt_embedder).re_embed_all()
     finally:
         await other.close()

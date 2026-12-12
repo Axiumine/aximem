@@ -105,18 +105,6 @@ def emit_error(message: str, as_json: bool) -> None:
         print(f"Error: {message}", file=sys.stderr)
 
 
-def emit_ignored_server_notice() -> None:
-    """Tell on stderr, if it is so, that the working directory's settings file named a server that was ignored.
-
-    stdout stays the result (also with ``--json``). Call it where the CLI settles on local mode without being asked to.
-    """
-    from app.config.settings import ignored_server_notice
-
-    notice = ignored_server_notice()
-    if notice:
-        print(notice, file=sys.stderr)
-
-
 def render_memory_lines(memories: list[dict[str, Any]]) -> str:
     """Compact one-line-per-memory listing, e.g. '#1  [8]  Title  (memory 812)'."""
     if not memories:

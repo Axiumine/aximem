@@ -49,7 +49,7 @@ USER_CONFIG_FILE = _default_config_dir / ".env"
 # a server for the CLI to send its token and memories to
 WORKING_DIR_ENV_FILE = Path(".env")
 # Settings that name a server the CLI talks to; the file of the working directory may not set them (finding SR-1).
-# `aximem serve` run in that directory still takes every other setting from it.
+# `aximem-admin serve` run in that directory still takes every other setting from it.
 CLIENT_DESTINATION_SETTINGS = frozenset({"AXIMEM_SERVER"})
 
 
@@ -233,8 +233,8 @@ class Settings(BaseSettings):
     QDRANT_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, allow_inf_nan=False)
     # Attempts for a write that failed with an ambiguous error (timeout, reset, 5xx); retries reuse the claim token.
     QDRANT_WRITE_ATTEMPTS: int = Field(default=3, ge=1, le=10)
-    # Directory `aximem backup` writes its snapshot sets to. Empty keeps them in the data directory of the platform.
-    # `aximem export` does not use it: it writes the file named on the command line.
+    # Directory `aximem-admin backup` writes its snapshot sets to. Empty keeps them in the data directory of the platform.
+    # `aximem-admin export` does not use it: it writes the file named on the command line.
     BACKUP_DIR: str = ""
 
     # Authentication. The server fails closed: with AUTH_MODE unset it refuses to start.
@@ -463,7 +463,7 @@ class Settings(BaseSettings):
 
     @property
     def backup_directory(self) -> Path:
-        """Where ``aximem backup`` writes its snapshot sets (an export goes to the file named on its command line)."""
+        """Where ``aximem-admin backup`` writes its snapshot sets (an export goes to the file named on its command line)."""
         return Path(self.BACKUP_DIR) if self.BACKUP_DIR else _default_data_dir / "backups"
 
     @property
@@ -632,11 +632,11 @@ def _names_set_in(path: Path) -> dict[str, str | None]:
 
 
 def ignored_server_notice() -> str | None:
-    """The one-line note for a CLI that falls back to local mode because ``./.env`` names a server, else None.
+    """The one-line note for a client that finds no server because ``./.env`` names one, else None.
 
-    Call it only when no ``--server`` or ``--local`` was given and ``AXIMEM_SERVER`` resolved to nothing. It stays
+    Call it only when no ``--server`` was given and ``AXIMEM_SERVER`` resolved to nothing. It stays
     silent when the setting is not in ``./.env``, is blank there, or exists in the environment or in the user's
-    file (a blank value counts: whoever wrote it chose the mode). The note never repeats the ignored value.
+    file (a blank value counts: whoever wrote it made the choice). The note never repeats the ignored value.
     """
     if not (_names_set_in(WORKING_DIR_ENV_FILE).get("AXIMEM_SERVER") or "").strip():
         return None

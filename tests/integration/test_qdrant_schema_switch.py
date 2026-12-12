@@ -94,8 +94,8 @@ async def test_a_collection_that_recorded_no_embedder_records_it_with_a_warning_
 
 SWITCH = (
     "The memory collection {generation} now holds vectors made with {recorded}, but this server embeds with {wanted}: "
-    "`aximem re-embed` switched the memories to another embedder while the server was running. {outcome} Restart the "
-    "server with the settings of the new embedder (and stop every server before the next `aximem re-embed`)"
+    "`aximem-admin re-embed` switched the memories to another embedder while the server was running. {outcome} Restart the "
+    "server with the settings of the new embedder (and stop every server before the next `aximem-admin re-embed`)"
 )
 
 
@@ -103,7 +103,7 @@ SWITCH = (
     (None, "Nothing was written."),
     (
         Written.MEMORY,
-        ("The write was made just before the switch, into the previous collection, and `aximem re-embed` may or may not "
+        ("The write was made just before the switch, into the previous collection, and `aximem-admin re-embed` may or may not "
          "have carried it into the new one: look for the memory before repeating the request."),
     ),
     (
