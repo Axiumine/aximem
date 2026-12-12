@@ -16,14 +16,15 @@ classifiers = [
 ]
 dependencies = [
     "dotenv==0.9.9",
-    "fastmcp==3.4.10",
+    "fastmcp==4.2.7",
     "cuda-python==13.5.0",
     "google-genai==2.34.0",
     "httpx==0.29.0",
-    "huggingface-hub==1.4.1",
+    "huggingface-hub==2.6.0",
+    "infisicalsdk==1.4.1",
     "numpy==2.5.5",
     "ollama==0.6.5",
-    "openai==3.63.0",
+    "openai==3.65.0",
     "platformdirs==4.14.9",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
@@ -75,11 +76,16 @@ dev = [
     "memray==1.21.0 ; sys_platform != 'win32'",
     "mutmut==3.10.0",
     "mypy==2.4.1",
+    # The CPU fp32 reference of the model matrix (scripts/record_model_fixture.py): it records the golden vectors and scores
+    # that the TensorRT engines are held to (tests/models/, the model-matrix gate). It is never imported by app/ and never
+    # runs on the GPU. MIT licence.
+    "onnxruntime==1.32.0",
     "pylint==4.1.5",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
     "pytest-memray==1.11.0 ; sys_platform != 'win32'",
+    "pytest-xdist==3.8.0",
     "pyyaml==6.0.4",
     "radon==6.0.1",
     "requests==2.34.2",
@@ -88,7 +94,7 @@ dev = [
     "reuse[charset-normalizer]==6.3.0",
     "ruff==0.17.6",
     "shellcheck-py==0.11.0.1",
-    "syrupy==7.0.3",
+    "syrupy==7.0.4",
     "twine==7.0.0",
     "vulture==2.16",
 ]
@@ -215,6 +221,20 @@ forbidden_modules = ["prometheus_client"]
 # The adapter is the allowed importer; cutting its own import leaves every other path to the library visible.
 ignore_imports = ["app.repositories.metrics.prometheus -> prometheus_client"]
 
+# Infisical is read by one adapter, which bootstrap calls; nothing else names the SDK.
+[[tool.importlinter.contracts]]
+id = "infisical"
+name = "Only the Infisical adapter imports infisical_sdk"
+type = "forbidden"
+source_modules = [
+    "app.models", "app.protocols", "app.services", "app.utils", "app.exceptions", "app.version",
+    "app.config", "app.middleware", "app.routes", "app.bootstrap",
+    "app.repositories.qdrant", "app.repositories.embeddings", "app.repositories.metrics",
+]
+forbidden_modules = ["infisical_sdk"]
+# The adapter is the allowed importer; cutting its own import leaves every other path to the library visible.
+ignore_imports = ["app.repositories.infisical_secrets -> infisical_sdk"]
+
 [[tool.importlinter.contracts]]
 id = "routes"
 name = "HTTP and MCP handlers use services instead of repositories or bootstrap"
@@ -311,7 +331,7 @@ init_typed = true
 warn_required_dynamic_aliases = true
 
 [[tool.mypy.overrides]]
-module = ["tiktoken.*", "dotenv.*", "tensorrt.*", "tensorrt_bindings.*", "cuda.*", "atheris.*"]
+module = ["tiktoken.*", "dotenv.*", "tensorrt.*", "tensorrt_bindings.*", "cuda.*", "atheris.*", "infisical_sdk.*"]
 ignore_missing_imports = true
 
 [tool.pylint.main]

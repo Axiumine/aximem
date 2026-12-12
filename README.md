@@ -99,7 +99,7 @@ does not plan to ([roadmap](docs/roadmap.md#not-planned)): use Semantica for tho
 | Notes and facts that agents save and find again, across sessions and clients | Aximem | Atomic memories, automatic links to similar ones, cross-encoder reranking, results trimmed to a token budget |
 | Many agents or users writing to one store at once | Aximem | Conditional writes (a lost race answers 409, nothing is overwritten), a tenant per credential |
 | Everything on one GPU host, no model service on the network | Aximem | Embedder and reranker run in the server with TensorRT |
-| Every saved word findable (no silent truncation) | Aximem | A memory over the models' 512-token window (445 tokens of text) is refused with its count, never cut, so search reads all of what is stored; the agent splits it into linked memories |
+| Every saved word findable (no silent truncation) | Aximem | A memory over the models' token window (445 tokens of text with the default models; the server says the exact number for the models it runs) is refused with its count, never cut, so search reads all of what is stored; the agent splits it into linked memories |
 | Decision records with reasoning, precedents and causal chains | Semantica | Decision intelligence and provenance are core features |
 | A knowledge graph built from your documents and data (ingest, parse, entities, relations) | Semantica | Ingestion pipelines, entity and relation extraction, ontologies |
 | Reasoning, graph analytics, RDF and property graphs, W3C standards | Semantica | Reasoning engines (Rete, Datalog, SPARQL), graph analytics, polyglot graph storage |
@@ -128,7 +128,7 @@ The Semantica column follows its own README and `pyproject.toml` on its main bra
 - Stores memories as vectors so they can be retrieved with natural-language queries from AI agents.
 - Hybrid search: a keyword leg (a Qdrant full-text index with BM25 scoring on the content) runs beside the vector search, the two are fused by reciprocal rank fusion, and the cross-encoder reranks the result. Exact tokens such as `#2335`, `db2` or `ADR-0042`, which a dense embedding blurs, are found as well as paraphrases. `LEXICAL_SEARCH_ENABLED=false` turns the keyword leg off; see [Search](docs/search.md).
 - Cross-encoder reranking to improve recall and precision of memory retrieval. It runs on an NVIDIA GPU with TensorRT 11 in strict fp32 and has no CPU path; see [GPU models](docs/gpu-models.md). A remote rerank service (`RERANKING_PROVIDER=HTTP`) or `RERANKING_ENABLED=false` runs without a GPU.
-- Standalone embeddings: the default `TensorRT` provider runs `BAAI/bge-small-en-v1.5` in this process on an NVIDIA GPU (strict fp32, CLS pooling, unit-length vectors) with no model service on the network. It has no CPU path; see [GPU models](docs/gpu-models.md). Other providers are explicit choices: the optional HTTP embeddings gateway (`EMBEDDING_PROVIDER=gateway`, nothing reads a `GATEWAY_*` setting unless it is selected), Azure, Google, OpenAI or Ollama. Switching providers or dimensions needs a re-embed, see [Embedding Migration](docs/embedding_migration.md)
+- Standalone embeddings: the default `TensorRT` provider runs `BAAI/bge-small-en-v1.5` (or any other embedder of the [supported models](docs/gpu-models.md#supported-models): bge, e5, nomic, mxbai, arctic, MiniLM, mpnet, bge-m3) in this process on an NVIDIA GPU (strict fp32; the default pools by CLS and gives unit-length vectors) with no model service on the network. It has no CPU path; see [GPU models](docs/gpu-models.md). Other providers are explicit choices: the optional HTTP embeddings gateway (`EMBEDDING_PROVIDER=gateway`, nothing reads a `GATEWAY_*` setting unless it is selected), Azure, Google, OpenAI or Ollama. Switching providers, models, dimensions, pooling or prefixes needs a re-embed, see [Embedding Migration](docs/embedding_migration.md)
 - Automatic linking of semantically similar memories, automating the creation of the knowledge graph.
 - No silent truncation: a memory that does not fit the models' 512-token window is refused, not cut, and the reranker shortens the query, never the memory.
 - Prometheus metrics, off by default: with `METRICS_ENABLED=true` a small HTTP server of its own (`METRICS_LISTEN`, `127.0.0.1:9464` by default) serves the standard `prometheus_client` text format: tool calls by tool and outcome with their duration, the time of each search step and of each engine batch, the memories refused by the token limit, the queries cut, the keyed saves and the versions they retire, the conflicts, the GPU memory the engines hold and the version. Labels come from fixed sets; no tenant, project, key or text is ever a label, so it needs no credential (see [Metrics](docs/configuration.md#metrics)).
@@ -153,7 +153,7 @@ without a GPU are another `EMBEDDING_PROVIDER` and `RERANKING_PROVIDER=HTTP` or 
 Details: [GPU models](docs/gpu-models.md).
 
 ```bash
-git clone https://github.com/Axiumine/aximem.git
+git clone -b main https://github.com/Axiumine/aximem.git
 cd aximem
 
 # Install dependencies with uv (downloads about 4 GB of TensorRT and CUDA libraries)
@@ -193,10 +193,10 @@ Aximem is installed from a checkout, a Git URL or a built wheel, and from PyPI o
 | PyPI, with uv | `uv tool install --extra-index-url https://pypi.nvidia.com aximem` |
 | PyPI, with pip | `pip install --extra-index-url https://pypi.nvidia.com aximem` |
 | a checkout | `uv tool install .` (uv reads the index from `pyproject.toml`) |
-| a Git URL, with uv | `uv tool install "git+https://github.com/Axiumine/aximem"` (the same) |
+| a Git URL, with uv | `uv tool install "git+https://github.com/Axiumine/aximem@main"` (the same) |
 | a built wheel (`uv build`), with uv | `uv tool install --extra-index-url https://pypi.nvidia.com dist/aximem-*.whl` |
 | a built wheel, with pip | `pip install --extra-index-url https://pypi.nvidia.com dist/aximem-*.whl` |
-| a Git URL, with pip | `pip install --extra-index-url https://pypi.nvidia.com "git+https://github.com/Axiumine/aximem"` |
+| a Git URL, with pip | `pip install --extra-index-url https://pypi.nvidia.com "git+https://github.com/Axiumine/aximem@main"` |
 
 The environment needs Python 3.14. The first `aximem` release will be a release candidate; while PyPI holds no stable release of `aximem`, uv and pip pick it without `--pre`. Without the flag the two placeholders still install, but only while `pypi.nvidia.com` is reachable during the install.
 
@@ -208,7 +208,7 @@ Aximem runs directly on the host; there are no container images or compose files
 - a Qdrant server of version 1.20.0 or newer (the tests run 1.20.3). The server checks the version of every node at start and refuses an older one
 
 ```bash
-git clone https://github.com/Axiumine/aximem.git
+git clone -b main https://github.com/Axiumine/aximem.git
 cd aximem
 uv sync --locked
 
@@ -483,11 +483,11 @@ For vector search and optional cross-encoder reranking, see
 
 **Every word you save can be found.** Small embedding and reranking models read a fixed window of tokens, 512 for the models Aximem runs, and silently ignore the rest. Technical notes are dense: on a real corpus of 294 agent notes we measured about 3 characters per token, so 2,000 characters already come to 650 to 810 tokens, and 168 of the 294 notes (57%) ran past the window. A memory server that accepts such a note stores all of it, but its end can never be found by meaning.
 
-Aximem never accepts a memory it cannot read in full. It counts each memory with the embedder's own tokenizer and refuses one that does not fit, naming the count, so the agent splits it into atomic, linked memories. The reranker always reads the whole memory: when a query and a memory do not fit the window together, the query is shortened, never the memory, and the response says how much of the query each step read. A query longer than the window is shortened, and the response says how much of it each step read.
+Aximem never accepts a memory it cannot read in full. It counts each memory with the tokenizer of each local model that reads it and refuses one that does not fit, naming the model that counted, the count and the limit, so the agent splits it into atomic, linked memories. The reranker always reads the whole memory: when a query and a memory do not fit the window together, the query is shortened, never the memory, and the response says how much of the query each step read. A query longer than the window is shortened, and the response says how much of it each step read.
 
-In numbers: the limit is 445 tokens, the 512-token window minus 64 tokens kept for the reranker's query (`MEMORY_QUERY_RESERVED_TOKENS`) minus the 3 special tokens of a query and memory pair. The count is taken on the longer of the two texts the models read (the embedder's text and the reranker's labelled text), and a local reranker with another tokenizer family (`BAAI/bge-reranker-base`, whose pair has 4 special tokens, so the limit is 444) counts the labelled text again with its own tokenizer; the 2,000-character limit of the content stays as a first, cheap check.
+In numbers, with the default models the limit is **445 tokens**, the reranker's 512-token window minus 64 tokens kept for its query (`MEMORY_QUERY_RESERVED_TOKENS`) minus the 3 special tokens of a query and memory pair, counted with the reranker's tokenizer on the labelled text it reads. With a local reranker of another tokenizer family (`BAAI/bge-reranker-base`, whose pair has 4 special tokens) it is **444**. The embedder checks the embedding text it reads against its own window less the special tokens around the text and the tokens of its document prefix: **510** for the default `bge-small`, **508** for e5 (`passage: `), **254** for MiniLM-L6 (window 256), **2042** for nomic read up to 2048 tokens (`MODEL_WINDOW_CAP`). A longer window gives a longer limit and a shorter one a shorter limit, and the number told is the **smaller** of the limits the server holds. A remote embedder or rerank service is counted too when its tokenizer is named: tiktoken knows the OpenAI and Azure OpenAI embedding models (`cl100k_base`, 8191 tokens), and `EMBEDDING_TOKENIZER` or `RERANKING_TOKENIZER` names a tiktoken encoding or the path of a `tokenizer.json` for any other (with `EMBEDDING_WINDOW` or `RERANKING_WINDOW` for the tokens it reads). With no tokenizer named for a remote model there is no token limit for it and only the character limits apply (the 2,000-character limit of the content stays as a first, cheap check in every setup), and the start-up line says so. The server works out which of these it is once its models have loaded, tells clients exactly that number in its instructions and in the descriptions of `create_memory` and `update_memory`, and logs it in one line at start-up (`memory size limit: 445 tokens, counted with the reranker's tokenizer`): look for that line on each machine to confirm it. See [the size of a memory](docs/gpu-models.md#the-size-of-a-memory).
 
-The limit applies to `create_memory` and `update_memory` when the embedder is the local TensorRT model, whose tokenizer the server holds. A remote embeddings provider tokenizes on its own side, so only the character limits apply to it. An edit that leaves the text alone (importance, project) is not refused, so memories stored before the limit existed stay editable. `aximem import` and `re-embed` copy the memories they are given and do not check their size.
+The limit applies to `create_memory` and `update_memory` for each model whose tokenizer the server holds (the local TensorRT embedder and reranker, and a remote model with a tokenizer named). A remote embeddings provider or reranking service with none named tokenizes on its own side, so only the character limits apply to its view. An edit that leaves the text alone (importance, project) is not refused, so memories stored before the limit existed stay editable. `aximem import` and `re-embed` copy the memories they are given and do not check their size.
 
 A query is not refused, since it is the agent's question and not stored data: `query_memory` answers it, and adds `query_cut` (the query's tokens, how many the embedder read, the fewest the reranker read) and a plain warning, only when something was cut. Keep the query a short phrase, under about 50 words, and put the reason in `query_context`, one sentence.
 
@@ -500,10 +500,12 @@ A query is not refused, since it is the agent's question and not stored data: `q
 ### Key Settings (Optional)
 
 - `MEMORY_TOKEN_BUDGET` – Max tokens for query results (default: `8000`)
-- `MEMORY_QUERY_RESERVED_TOKENS` – Tokens of the models' 512-token window kept for the reranker's query; a memory may have 512 minus this minus the special tokens of the reranker's pair, 3 for a BERT reranker (default: `64`, so 445)
+- `MEMORY_QUERY_RESERVED_TOKENS` – Tokens of the reranker's window kept for its query; a memory may have the window (512) minus this minus the special tokens of the reranker's pair, 3 for a BERT reranker (default: `64`, so 445; 444 for `BAAI/bge-reranker-base`)
+- `EMBEDDING_TOKENIZER`, `EMBEDDING_WINDOW`, `RERANKING_TOKENIZER`, `RERANKING_WINDOW` – The tokenizer and the window of a remote embedder or of the HTTP reranker, so that their memories are counted too (blank: tiktoken for the OpenAI models, none for another model)
 - `EMBEDDING_PROVIDER` – `TensorRT` (default, in-process on the GPU), `Azure`, `Google`, `OpenAI`, `Ollama` or `gateway`
-- `EMBEDDING_MODEL` – For `TensorRT`, the Hugging Face repository of the ONNX model (default: `BAAI/bge-small-en-v1.5`)
-- `EMBEDDING_DIMENSIONS` – Vector width (default: `384`); checked against the model at startup (`TensorRT`) and against every reply of a remote provider
+- `EMBEDDING_MODEL` – For `TensorRT`, the Hugging Face repository of the ONNX model: the default `BAAI/bge-small-en-v1.5` or any other embedder of the [supported models](docs/gpu-models.md#supported-models); switching needs a re-embed
+- `EMBEDDING_DIMENSIONS` – Vector width (default: `384`); checked against the model at startup (`TensorRT`; a model that can be cut also accepts its narrower widths) and against every reply of a remote provider
+- `EMBEDDING_POOLING`, `EMBEDDING_QUERY_PREFIX`, `EMBEDDING_DOCUMENT_PREFIX`, `MODEL_WINDOW_CAP` – How the local embedder pools its vectors, the text written before a search query and before a stored text (every embeddings provider), and the most tokens a local model reads; blank leaves the first three to the model's own files (default: blank, and `512`)
 - `RERANKING_ENABLED` – Rerank search results (default: `true`; needs an NVIDIA GPU unless `RERANKING_PROVIDER=HTTP`)
 - `RERANKING_PROVIDER` – `TensorRT` (default, local GPU) or `HTTP`
 - `LEXICAL_SEARCH_ENABLED`, `LEXICAL_SEARCH_FIELDS`, `LEXICAL_SEARCH_DENSE_WEIGHT` – The keyword leg of search, the memory fields it searches and how much the dense leg counts against it in the fusion (default: on, `["content"]`, `2.0`; a leg can also search `title`, `context` and `keywords`)
@@ -612,10 +614,13 @@ gate (lint, shell and workflow lint, type, security, package and wheel, snapshot
 mutation gates) described in
 [docs/quality-gates.md](docs/quality-gates.md), which also explains how to run or bypass a single gate.
 
-The `pre-push` hook is the GPU gate: GitHub Actions runs only the static checks (hosted runners have no GPU, and there is
-no self-hosted runner), so the integration, end-to-end and cluster suites, the 100 % coverage gate, the memory budgets and
+The `pre-push` hook is the GPU gate: hosted GitHub Actions runners have no GPU and run only the static checks, so the
+integration, end-to-end and cluster suites, the 100 % coverage gate, the memory budgets and
 Qodana run on the machine that pushes, and a push is refused when one fails or when the machine has no NVIDIA GPU or no
 Docker daemon.
+
+The maintainer's own GPU machine also runs the GPU checks as a self-hosted runner for pull requests from branches of
+this repository ([docs/ci-runner.md](docs/ci-runner.md)).
 
 Before changing code, read the [architecture overview](architecture.md).
 

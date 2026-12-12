@@ -28,6 +28,7 @@ from app.routes.mcp.tool_adapters import (
 )
 from app.routes.mcp.tool_metadata_registry import register_memory_tools_metadata
 from app.routes.mcp.tool_registry import ToolRegistry
+from tests.token_limit_support import DEFAULT_SIZE_LIMIT
 
 # ---------------------------------------------------------------------------
 # coercion helpers
@@ -212,7 +213,7 @@ def test_shared_sort_constants_match_the_rest_route():
 def test_every_documented_memory_tool_parameter_is_accepted_by_its_adapter():
     adapters = create_memory_adapters(MagicMock(), MagicMock())
     registry = ToolRegistry()
-    register_memory_tools_metadata(registry, adapters)
+    register_memory_tools_metadata(registry, adapters, DEFAULT_SIZE_LIMIT)
 
     rejected = {}
     for name in adapters:

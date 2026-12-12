@@ -46,7 +46,7 @@ async def searched(world):
     created = await seed(world, *five())
     await seed(world, a_memory("Deploying a service with Docker"), tenant=uuid4())
     query = "  " + build_embedding_text(five()[0]) + "  "
-    query_vector = await world.real_embedder.generate_embedding(query.strip())
+    query_vector = await world.real_embedder.embed_query(query.strip())
 
     scored = await ask(world, query, k=3)
 
@@ -74,8 +74,10 @@ async def test_a_search_scores_each_memory_by_its_similarity_to_the_query_and_do
     assert world.reranker.calls == []
 
 
-async def test_a_search_embeds_the_stripped_query_once(world, searched):
-    world.embedder.generate_embedding.assert_awaited_once_with(text=searched.query.strip())
+async def test_a_search_embeds_the_stripped_query_once_on_the_query_side(world, searched):
+    world.embedder.embed_query.assert_awaited_once_with(text=searched.query.strip())
+    world.embedder.generate_embedding.assert_not_awaited()
+    world.embedder.generate_embeddings.assert_not_awaited()
 
 
 async def test_a_search_asks_the_node_for_the_k_nearest_active_memories_of_the_tenant(world, searched):
@@ -108,6 +110,7 @@ async def test_a_blank_query_finds_nothing_and_embeds_and_searches_nothing(world
 
     assert await ask(world, query) == []
 
+    world.embedder.embed_query.assert_not_awaited()
     world.embedder.generate_embedding.assert_not_awaited()
     assert world.store.made("search") == []
     assert world.reranker.calls == []

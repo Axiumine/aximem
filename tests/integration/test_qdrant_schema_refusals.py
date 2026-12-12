@@ -20,6 +20,7 @@ from app.repositories.qdrant.schema import (
     _describe_identity,
     embedder_identity,
 )
+from tests.qdrant_support import own_layout
 from tests.schema_support import OTHER_MODEL, Calls, FailsOnce, Unreachable, changes
 
 
@@ -108,7 +109,10 @@ async def test_the_live_alias_that_does_not_exist_yet_is_named_with_what_to_do(s
 
 
 async def test_a_collection_with_the_name_of_the_live_alias_is_named_in_the_refusal(schema, pool):
-    await pool.clients[0].create_collection(schema.names.live, vectors_config=qm.VectorParams(size=2, distance=qm.Distance.DOT))
+    await pool.clients[0].create_collection(
+        schema.names.live, vectors_config=qm.VectorParams(size=2, distance=qm.Distance.DOT),
+        **own_layout(),
+    )
 
     with pytest.raises(QdrantStartupError) as refused:
         await schema.ensure()
@@ -124,6 +128,7 @@ async def test_links_that_wait_in_staging_stop_a_start_and_a_check_but_not_a_re_
     await schema.require_links_whole()
     await pool.clients[0].create_collection(
         schema.names.links_staging, vectors_config=qm.VectorParams(size=1, distance=qm.Distance.DOT),
+        **own_layout(),
     )
     expected = (
         f"Qdrant collection {schema.names.links_staging} holds the links of {schema.names.links}: an `aximem re-embed` that "
@@ -152,8 +157,11 @@ async def test_vectors_made_by_another_embedder_are_named_with_both_embedders_an
         await schema.ensure()
 
     assert str(refused.value) == (
-        f"Qdrant collection {generation} holds vectors made with {recorded}, but the settings describe {wanted} "
-        "(EMBEDDING_PROVIDER, EMBEDDING_MODEL, EMBEDDING_DIMENSIONS, EMBEDDING_TF32, GATEWAY_BACKEND, GATEWAY_MODEL). "
-        "Run `aximem re-embed` to embed the memories again with the configured embedder, or change the settings back"
+        f"Qdrant collection {generation} holds vectors made with {recorded}, but the settings describe {wanted}: "
+        f"re-embed needed (model is 'BAAI/bge-small-en-v1.5' in the collection but '{OTHER_MODEL}' in the settings). "
+        "The settings that describe the embedder are EMBEDDING_PROVIDER, EMBEDDING_MODEL, EMBEDDING_DIMENSIONS, "
+        "EMBEDDING_TF32, GATEWAY_BACKEND, GATEWAY_MODEL, EMBEDDING_POOLING, EMBEDDING_QUERY_PREFIX, "
+        "EMBEDDING_DOCUMENT_PREFIX. Run `aximem re-embed` to embed the memories again with the configured embedder, "
+        "or change the settings back"
     )
     assert "model BAAI/bge-small-en-v1.5" in recorded

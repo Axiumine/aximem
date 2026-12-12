@@ -27,6 +27,7 @@ from app.routes.api import (
     memories,
 )
 from app.routes.mcp import meta_tools
+from app.routes.mcp.instructions import server_instructions
 from app.routes.mcp.scope_resolver import parse_scopes, resolve_permitted_tools
 from app.routes.mcp.tool_metadata_registry import register_all_tools_metadata
 from app.routes.mcp.tool_registry import ToolRegistry
@@ -34,13 +35,20 @@ from app.routes.server_state import AximemMCP
 from app.services.memory_service import MemoryService
 from app.services.re_embedding_service import ReEmbeddingService
 from tests.gpu_preflight import require_gpu
+from tests.hardware_markers import needs_hardware
 from tests.qdrant_support import require_docker
 
 
+@pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
-    """The models run on the NVIDIA GPU and the data lives in Qdrant: without either this run ends, it never skips."""
-    require_gpu()
-    require_docker()
+    """The models run on the NVIDIA GPU and the data lives in Qdrant: without either this run ends, it never skips.
+
+    ``trylast`` puts it after ``-m`` has selected, so a run of the tests that hold neither (``-m "not gpu and not qdrant"``,
+    see ``tests/hardware_markers.py``) is not stopped for a GPU it does not use.
+    """
+    if any(needs_hardware(item) for item in items):
+        require_gpu()
+        require_docker()
 
 
 @pytest.fixture(autouse=True)
@@ -77,6 +85,7 @@ async def build_app(embedding_adapter, reranker_adapter, auth_provider=None):
     stack = QdrantStack.from_settings()
     await stack.schema.ensure()
     memory_repository = stack.memory_repository(embedding_adapter, reranker_adapter)
+    size_limit = memory_repository.size_limit()
 
     @asynccontextmanager
     async def lifespan(app):
@@ -90,12 +99,14 @@ async def build_app(embedding_adapter, reranker_adapter, auth_provider=None):
         # Create and attach registry
         registry = ToolRegistry()
         mcp.registry = registry
+        mcp.instructions = server_instructions(size_limit)  # built once the models are known, as main.lifespan does
 
         # Register tools
         register_all_tools_metadata(
             registry=registry,
             memory_service=memory_service,
             re_embedding_service=ReEmbeddingService(memory_repository, embedding_adapter),
+            size_limit=size_limit,
         )
 
         # Resolve instance-level scope ceiling

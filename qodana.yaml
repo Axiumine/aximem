@@ -46,6 +46,13 @@ exclude:
     paths:
       - main.py
 
+  # tensorrt_model.py pins each supported model to the git commit it was tested at (a 40-digit hexadecimal revision, public on the
+  # Hugging Face page of the model). The default "alibaba-secret-key" rule reads the name of Alibaba-NLP/gte-reranker-modernbert-base
+  # next to such a value as a password. The file holds no credential.
+  - name: HardcodedPasswords
+    paths:
+      - app/repositories/embeddings/tensorrt_model.py
+
 failureConditions:
   severityThresholds:
     critical: 0

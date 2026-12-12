@@ -86,8 +86,10 @@ def test_mutation_is_a_gate_of_the_pre_push_hook_and_of_the_ci_stage_of_no_one()
     assert "mutation" not in stages["ci"]
 
 
-def test_no_workflow_runs_mutation_testing():
-    parsed = [yaml.safe_dump(yaml.safe_load(path.read_text(encoding="utf-8"))) for path in WORKFLOWS]  # comments dropped
+def test_no_hosted_workflow_runs_mutation_testing_and_the_self_hosted_one_does():
+    """Mutation needs the GPU, so it is a job of gpu-ci.yml (the workflow of the self-hosted runner) and of no other workflow."""
+    parsed = {path.name: yaml.safe_dump(yaml.safe_load(path.read_text(encoding="utf-8"))) for path in WORKFLOWS}  # comments dropped
+    mutating = {name for name, text in parsed.items() if re.search(r"mutation|mutmut", text, re.IGNORECASE)}
 
     assert parsed
-    assert not [text for text in parsed if re.search(r"mutation|mutmut", text, re.IGNORECASE)]
+    assert mutating == {"gpu-ci.yml"}

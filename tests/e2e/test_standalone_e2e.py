@@ -33,7 +33,6 @@ import tiktoken
 from fastmcp import Client
 
 from app.config.settings import settings
-from app.routes.mcp.instructions import SERVER_INSTRUCTIONS
 from tests.qdrant_support import drop_prefix, unique_prefix
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -257,6 +256,7 @@ def check_nothing_left_the_machine(log_path, guard_log):
     log = log_path.read_text()
     for line in (
         "embedder ready in", "reranker ready in", "GPU memory with the embedder and reranker loaded", "one CUDA context",
+        "memory size limit: 445 tokens, counted with the reranker's tokenizer",  # one line, once the models have loaded
     ):
         assert line in log
     assert "Traceback" not in log
@@ -268,7 +268,7 @@ async def test_the_whole_memory_workflow_runs_with_only_the_gpu_and_the_model_fi
 
     async with Client(f"{base_url}/mcp", auth=TOKEN) as client:
         # the server tells a client how to use it with its initialize answer
-        assert client.initialize_result.instructions == SERVER_INSTRUCTIONS
+        assert "at most 445 tokens, counted with the reranker's tokenizer" in client.instructions
         # create: the second backup memory is similar enough to be linked to the first automatically
         first = await create(client, "Backup policy v1", BACKUP_V1, ["policy", "backup", "tenant"])
         second = await create(client, "Backup policy v2", BACKUP_V2, ["policy", "backup", "daily"])

@@ -31,6 +31,7 @@ def test_the_value_of_a_cuda_call_is_nothing_one_value_or_a_tuple(result, value)
     assert tensorrt_runtime._unpacked(result, lambda error: pytest.fail("no error to report")) == value
 
 
+@pytest.mark.gpu
 def test_a_cuda_error_is_handed_to_the_failure_that_was_asked_for_and_cleared():
     asked = []
 
@@ -46,6 +47,7 @@ def test_a_cuda_error_is_handed_to_the_failure_that_was_asked_for_and_cleared():
     assert cudart.cudaPeekAtLastError()[0] == SUCCESS
 
 
+@pytest.mark.gpu
 def test_a_failed_cuda_call_is_named_with_the_error_and_its_text():
     with pytest.raises(TensorRTError) as raised:
         cuda_check(cudart.cudaSetDevice(10_000))
@@ -170,5 +172,6 @@ def test_the_driver_version_is_text(monkeypatch):
     assert tensorrt_runtime._driver_version() == "580"
 
 
+@pytest.mark.gpu
 def test_the_context_of_a_thread_is_a_pointer_that_is_not_null():
     assert tensorrt_runtime.cuda_context_handle() > 0

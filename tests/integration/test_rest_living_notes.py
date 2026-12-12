@@ -39,6 +39,7 @@ async def http(memory_repository, tensorrt_embedder, monkeypatch):
     register_all_tools_metadata(
         registry=registry, memory_service=service,
         re_embedding_service=ReEmbeddingService(memory_repository, tensorrt_embedder),
+        size_limit=memory_repository.size_limit(),
     )
     mcp = AximemMCP("rest-living-notes")
     mcp.registry = registry

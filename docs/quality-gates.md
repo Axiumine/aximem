@@ -17,11 +17,13 @@ The checks of a release (tag shape, digests, cosign identity, the release guard)
 they need a release and its signed files, so `scripts/release-pypi.sh` and the release workflows run them,
 with their code covered by the release tests that `tests` runs.
 
-**Where they run.** Hosted CI has no GPU, and the project has no self-hosted runner, so CI runs only the gates that
+**Where they run.** Hosted CI has no GPU, so on hosted runners it runs only the gates that
 need neither a GPU nor Docker (the static gates, trivy, malware, vex, the architecture tests, the package and the wheel), and it
 runs them by their gate names: it adds nothing the hooks do not run. Everything that runs the real TensorRT embedder
-and reranker or a real Qdrant (tests, the Qdrant cluster suite, coverage, memory budgets, Qodana, mutation) runs on the
-developer machine, in the `pre-push` Git hook. See [Where the gates run](#where-the-gates-run).
+and reranker or a real Qdrant (tests, the Qdrant cluster suite, coverage, memory budgets, the model matrix, Qodana, mutation) runs on the
+developer machine, in the `pre-push` Git hook; and `tests`, `coverage`, `memray` and `mutation` also run in
+`gpu-ci.yml`, on the one self-hosted runner of the owner's GPU machine ([docs/ci-runner.md](ci-runner.md)). See
+[Where the gates run](#where-the-gates-run).
 
 ```bash
 uv sync --locked --all-extras --dev          # install the toolchain
@@ -90,29 +92,58 @@ nor Docker, semgrep with neither `semgrep`, `uvx` nor Docker, shellcheck, action
 absent from the environment, no `uv` for the wheel gate, the cluster suite without Docker, Qodana without
 its CLI) **fails** with the cause, so a push that these gates guard cannot pass because the machine cannot run one.
 A gate reports `SKIP` only when it has nothing to look at: no staged file of its kind (no staged shell script for
-`shellcheck`, no staged workflow for `actionlint`, none that the architecture rules read for `architecture`), mutation when the push changes no `app/` module and `MUTATION_TARGETS` is not set. A gate that raises instead of returning fails, with the traceback, and the other gates of its
+`shellcheck`, no staged workflow for `actionlint`, none that the architecture rules read for `architecture`), mutation when the push changes no `app/` module, or no function in one, and `MUTATION_TARGETS` is not set. A gate that raises instead of returning fails, with the traceback, and the other gates of its
 group still report. `SKIP=<gate>` leaves a gate out on purpose: the stage prints a `SKIP` line for every gate that `SKIP` or `ONLY`
 left out and ends `OK (N gates left out)`, so a pipeline that was emptied does not look like a passed one.
 A name in `SKIP` or `ONLY` that is no gate, and an `ONLY` that selects no gate of the stage, end the run with exit code 2.
 
-**GPU requirement.** Every gate that runs `tests/integration`, `tests/e2e` or `tests/cluster` (`snapshots`,
-`tests-fast`, `tests`, `e2e-qdrant`, `memray`, `mutation`) needs an NVIDIA GPU with driver R580 or newer
+**GPU requirement.** Every gate that runs `tests/integration`, `tests/e2e`, `tests/cluster` or `tests/models` (`snapshots`,
+`tests-fast`, `tests`, `e2e-qdrant`, `memray`, `model-matrix`, `mutation`) needs an NVIDIA GPU with driver R580 or newer
 and about 1.3 GiB of free GPU memory per pytest process with the default largest batches (embedder and reranker, plus the
 same again for the standalone test's server process; 4.1 GiB before the largest batch of each engine was a setting, see
 [GPU models](gpu-models.md#gpu-memory)); a process that also runs the tests of the XLM-RoBERTa reranker (`BAAI/bge-reranker-base`, built by the `xlmr_reranker` fixture the first time a test asks for it) holds about 1.8 GiB more, 3 GiB in all, which is inside the budget of the preflight (the first such run also fetches the 1.1 GB model into the model cache, as the default models are fetched). The embedder and reranker tests run the real TensorRT engines;
 there is no CPU path, no stub and no skip. Each of these suites starts with a preflight that ends the pytest
-run with exit code 2 and the cause when no GPU is visible, TensorRT cannot be imported, or `-n` (pytest-xdist, if
-installed) asks for more pytest workers than the GPU memory holds.
+run with exit code 2 and the cause when no GPU is visible, TensorRT cannot be imported, or `-n` (pytest-xdist) asks
+for more pytest workers than the GPU memory holds.
 
-**Qdrant requirement.** The integration and end-to-end suites run on a real Qdrant node and the cluster suite on three
-nodes, all started through Docker from `qdrant/qdrant:v1.20.3` (`tests/qdrant_support.py` does the starting and removes
-the containers). The preflight pulls the image when it is not local, so a clean or pruned runner needs no manual step
-but needs the registry (a pull may take up to half an hour). A run that cannot start Qdrant, because Docker is missing or
-unreachable or the pull fails, ends with exit code 2 and the cause, it never skips.
-Setting `AXIMEM_TEST_QDRANT_URL` (and `AXIMEM_TEST_QDRANT_API_KEY`) points the integration and end-to-end suites at a server that
-already runs, for example a Qdrant you started yourself; the tests then keep to collections of their own under a
-unique prefix and delete them afterwards. The single node keeps its data in memory (`--tmpfs`), because payload-index creation fsyncs and a slow Docker storage driver turned
+**Qdrant requirement.** The integration and end-to-end suites run on a real Qdrant server, and the cluster suite on clusters of
+its own. Which server the first two use:
+
+* **A throwaway node through Docker (the default).** `tests/qdrant_support.py` starts `qdrant/qdrant:v1.20.3` on a random
+  loopback port with an API key, once per pytest process, and removes it at the end. The preflight pulls the image when it is
+  not local; a run that cannot start it (no Docker, an unreachable registry) ends with exit code 2 and the cause, it never skips.
+* **A server that already runs (opt-in).** `AXIMEM_TEST_QDRANT_URL` and `AXIMEM_TEST_QDRANT_API_KEY` name it, both or neither. A
+  gate that runs the models (`snapshots`, `tests-fast`, `tests`, `memray`, `model-matrix`, `mutation`) reads them from the process environment first
+  and then from the git-ignored `.env` of the checkout (a worktree needs its own), hands them to its pytest runs through their
+  environment (never on a command line) and never prints them; one without the other fails the gate and names the missing one. An
+  `https` server is given the certificate bundle of the machine (`SSL_CERT_FILE`, unless you set it): httpx trusts the bundle of
+  certifi, not the store of the system, and a server on a private network has a certificate from its owner's own authority;
+  verification stays on. Use a single node: a cluster behind one address is slow (the GPU/Qdrant selection took 29.6 minutes
+  against about 5 on a local node, because every collection a test makes goes through the consensus of three nodes) and 11 tests
+  of 5 files cannot pass there (a snapshot is made on one node and the request that downloads, lists or deletes it can reach
+  another one, HTTP 404: `test_cli_operator_commands.py` 2, `test_qdrant_pool.py` 1, `tests/e2e/test_backup_restore_e2e.py` 4,
+  `tests/e2e/test_storage_backup_and_permissions_e2e.py` 3; and the standalone test, `tests/e2e/test_standalone_e2e.py`, lets its
+  server connect to loopback only, by design, so its Qdrant must be on this host).
+
+**A server that already runs may hold other collections** (a shared one does), so a run on it keeps to its own. Every prefix of a
+run comes from `unique_prefix()` (`axt` + the start time in hex + 6 random digits, so a leftover says when its run began), and
+`tests/qdrant_guard.py` does three things: it refuses, before it is sent, every HTTP request of the process to that server
+that names a collection, an alias or a snapshot outside the prefixes the process made, or that changes the cluster
+(`tests/integration/test_qdrant_guard.py` proves it, and that no live name is taken for a prefix); it removes at the start of
+the run the collections of killed runs whose prefix is older than 12 hours, and nothing else; and it removes the collections of
+every prefix of the run at the end. A subprocess that a test starts is not behind that guard; it gets the prefix of its test through
+its settings, as before. The cluster suite never uses such a server: it stops, kills and starts nodes, so the `e2e-qdrant` gate clears
+the two settings for it and starts its own nodes through Docker (see below). The single node keeps its data in memory (`--tmpfs`), because payload-index creation fsyncs and a slow Docker storage driver turned
 each test's setup into seconds; the nodes of the shared cluster use the container disk, since their tests stop and start nodes with their data (the four-node and the second cluster of the restore tests keep theirs in memory, since no test there stops a node).
+In a push, `e2e-qdrant` runs only when the push touches the Qdrant layer or the cluster suite (`CLUSTER_INPUTS` in
+`scripts/quality/testing.py`: `app/repositories/qdrant/`, `tests/cluster/`, `tests/qdrant_support.py`, `tests/qdrant_guard.py`,
+`pyproject.toml`, `uv.lock` and the gate itself); otherwise it reports `SKIP` with that reason (`ONLY=e2e-qdrant` or
+`gate e2e-qdrant` runs it anyway). This costs no coverage: measured on 2026-12-09, `tests` and `tests-light` alone cover every line and
+branch of `app/` and `main.py` (6,849 statements, 1,536 branches, 100%), so the cluster suite is a second proof of the Qdrant paths and
+not the only one. Its 36 test ids split by what they do to the server: 15 stop, kill or start nodes or build clusters of their own
+(`test_cluster_failover.py`, 6; `test_cluster_backup_restore_other_clusters.py`, 9) and need Docker; the other 21 only use collections
+of their own, but loop over one address per node (per-node equality, writers through every node), which only the Docker cluster of
+the gate gives, so all 36 run there.
 The cluster suite always starts its own nodes: three for the shared cluster, and a four-node cluster and a second three-node cluster for the restore tests of `tests/cluster/test_cluster_backup_restore_other_clusters.py`. These gates do not report `SKIP` without a GPU or without Docker: The `e2e-qdrant` gate gets 3 hours instead of the 30 every other gate gets (`E2E_QDRANT_TIMEOUT_SECONDS` in `scripts/quality/testing.py`), because the suite starts three clusters and waits for their replicas. The `tests-fast` and `tests` gates get 3 hours as well (`TESTS_TIMEOUT_SECONDS`), because the integration and end-to-end suites take 22 to 29 minutes on the maintainer's machine and a busy machine pushed them past the half hour.
 they fail. See
 [GPU models](gpu-models.md) for the host requirements. The static gates (ruff, imports, bandit, semgrep,
@@ -121,12 +152,20 @@ vulture, radon, shellcheck, actionlint, reuse, mypy, pylint), `tests/architectur
 | Stage | Pipeline |
 |---|---|
 | `pre-commit` (staged files) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse → mypy, pylint, architecture, package, malware, vex → snapshots, tests-fast |
-| `pre-push` (whole project) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel → sbom → tests → e2e-qdrant → coverage → memray → qodana → mutation |
+| `pre-push` (whole project) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel → sbom → tests, e2e-qdrant, qodana → coverage, memray → model-matrix → mutation |
 | `ci` (the gates hosted CI runs) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel |
 
 `pre-push` puts the cheap gates first (trivy needs a few seconds and the network, the suites need minutes), so a
-finding there refuses the push before the GPU suites start. `coverage` comes after `tests` and `e2e-qdrant`, whose
-data it reads.
+finding there refuses the push before the GPU suites start. Gates in one group (the names between commas above) run at the
+same time and the stage waits for all of them: `tests`, `e2e-qdrant` and `qodana` need nothing of each other (each pytest
+process starts a Qdrant node or cluster of its own, named with a random tag and published on random ports, and holds one
+embedder and reranker pair on the GPU; Qodana needs Docker and the CPU only), so they overlap, and the push takes as long as
+the slowest of them. `coverage` comes after `tests` and `e2e-qdrant`, whose data it reads, and shares its group with
+`memray`; `model-matrix` comes next and alone, because it loads one pair of engines at a time and a push that touches no model
+leaves it out (see [The model matrix gate](#the-model-matrix-gate)); `mutation` is last, so the one gate that can run for hours
+never starts after a failure that a shorter gate would have found. A group's pytest processes together stay inside the GPU memory budget of the preflight
+(`registry.GPU_PROCESSES`, checked by a test for the 24 GiB card): a card with less memory than the one in
+[GPU models](gpu-models.md) may need `SKIP` for one gate of the group, run on its own.
 
 `malware` and `vex` are in `pre-commit` and report `SKIP` unless a file they read is staged: `uv.lock`, the lock file and
 `package.json` of the test harness image, `pyproject.toml` or `.trivyignore` for `malware`, the VEX document or `.trivyignore`
@@ -146,7 +185,12 @@ the `reuse` gate, which always runs, catches a file without a notice at the comm
 checked in the push).
 `tests-fast` also runs when a staged file is one that the integration tests read besides code (`docs/`, `README.md`,
 `CHANGELOG.md`, `.env.example`, `release-superseded.json`, `.github/`), so a docs-only commit meets the reference-document
-tests at the commit and not first at the push. A commit that only deletes files is not an empty one: the removed paths count
+tests at the commit and not first at the push. For such a commit alone (no Python file and no test staged) it runs only the
+test files that read what is staged, not the whole of `tests/integration`: `scripts/quality/test_inputs.py` finds them from the
+source of the tests (a string that names the input, a support module or a `conftest.py` that does, or a read of the whole tree),
+so a documents-only commit runs a few dozen files and no GPU test to speak of. `tests/integration/test_test_inputs.py` plants each
+kind of reader, so a new reader is found without anyone listing it, and fails when an entry of `TEST_INPUTS` has no reader. The
+push runs the whole suite, with coverage. A commit that only deletes files is not an empty one: the removed paths count
 for the gates over the whole project (mypy, vulture, import-linter, the tests, shellcheck, actionlint), and nothing is linted
 in a file that is gone.
 
@@ -164,8 +208,9 @@ packs in every other run.
 
 ## Where the gates run
 
-Hosted CI runs on GitHub's Ubuntu runners and has neither an NVIDIA GPU nor a self-hosted runner. It runs the gates by
-name, split across jobs (`stage ci` runs the same set in one go on a developer machine):
+Hosted CI runs on GitHub's Ubuntu runners and has no NVIDIA GPU. It runs the gates by
+name, split across jobs (`stage ci` runs the same set in one go on a developer machine); the one self-hosted workflow is
+described [below](#the-self-hosted-gpu-runner):
 
 | Workflow and job | What runs |
 |---|---|
@@ -191,8 +236,8 @@ Every `uv sync` of these workflows uses `--locked` and leaves out `tensorrt-cu13
 (small) are installed, and mypy and pylint pass with them. These jobs were run in a clean container with no GPU and no
 Docker, from the workflow steps themselves.
 
-`tests/architecture/test_workflows.py` fails when a workflow breaks the rules: every job on a hosted `ubuntu-*`
-runner, no container or service, no schedule, no `pull_request_target`; in `ci.yml`, `quality.yml`, `scorecard.yml` and
+`tests/architecture/test_workflows.py` fails when a workflow breaks the rules: every job (except those of `gpu-ci.yml`, the one
+self-hosted workflow) on a hosted `ubuntu-*` runner, no container or service, no schedule, no `pull_request_target`; in `ci.yml`, `quality.yml`, `scorecard.yml` and
 `codeql.yml` (the workflows that run on a push to a branch or on a pull request) no secret, a
 read-only token at the top and `persist-credentials: false` on every checkout; in `ci.yml` and `quality.yml` only the gates above by name (never `tests`, `e2e-qdrant`,
 `coverage`, `memray`, `qodana`, `mutation`), the environment installed without the TensorRT libraries, a concurrency
@@ -202,8 +247,26 @@ group of `${{ github.workflow }}-${{ github.ref }}` that cancels the older run o
 runner with a read-only token and no secret, a pull request from a fork needs no special handling. Set the repository to
 require approval for all outside contributors (Settings, Actions, General): that setting is not in the repository.
 
-CI does not run the tests, so a green CI proves the static gates only. The tests are proven by the pre-push hook of
-the machine that pushed, and a push made with `git push --no-verify` or with `SKIP=` skipped that proof.
+Hosted CI does not run the tests, so a green hosted CI proves the static gates only. The tests are proven by the pre-push hook of
+the machine that pushed, and a push made with `git push --no-verify` or with `SKIP=` skipped that proof, and by the self-hosted
+runner below once it is installed.
+
+### The self-hosted GPU runner
+
+`gpu-ci.yml` runs on one self-hosted runner, on the owner's GPU machine, which has the GPU that hosted runners do not. It runs `tests`, `coverage` and `memray` in the job `gpu gates (tests, coverage, memory)` and
+`mutation` (on the functions of `app/` that the change touches) in `gpu mutation (changed modules)`, each by its gate name, after a preflight
+that waits for free GPU memory, with a throwaway Qdrant node that the job starts on loopback. Its checks are required on `staging` and `main` and informational
+on `dev`, so that a promotion pull request cannot merge before the full pass. The node-control cluster tests and Qodana stay in the
+manual `stage promotion` and in `pre-push` (they need Docker).
+
+The runner runs code on the owner's machine, so the workflow is the narrowest one in the repository:
+`tests/architecture/test_gpu_ci_workflow.py` holds the labels, the events (a push to `dev`, `staging` and `main`; a pull request
+whose head is a branch of this repository; a Dependabot one only with the label `run-gpu`), the guard in the `if` of every job, the
+read-only token with no secret, the pinned actions, the concurrency group (per ref, never cancelling), the absence of Docker, a
+schedule, `pull_request_target` and `workflow_run`, and the gates it may call (`tests`, `coverage`, `memray`, `mutation`, never
+the hosted ones). The runner is a locked-down user in a network namespace that reaches GitHub, the package indexes and the resolver
+(and the Qdrant address, which the jobs do not use) and nothing else of the LAN or of the PC. How it is installed, what it can reach, how it is proved, the required checks and
+the runbook are in [docs/ci-runner.md](ci-runner.md).
 
 ### The pre-push hook is the GPU gate
 
@@ -211,9 +274,9 @@ the machine that pushed, and a push made with `git push --no-verify` or with `SK
 is refused (the hook exits non-zero, git sends nothing) when:
 
 * any gate of the pipeline fails, and the gates after it do not run;
-* the machine has no usable NVIDIA GPU, or no Docker daemon that can start Qdrant: `tests`, `e2e-qdrant` and
-  `memray` run suites whose `conftest.py` ends the pytest run with exit code 2 and the cause, and `e2e-qdrant` checks
-  the daemon itself; none of them skips;
+* the machine has no usable NVIDIA GPU, or no Docker daemon that can start Qdrant: `tests`, `e2e-qdrant`, `memray` and
+  `model-matrix` run suites whose `conftest.py` ends the pytest run with exit code 2 and the cause, and `e2e-qdrant` and
+  `model-matrix` check the daemon themselves; none of them skips;
 * trivy, Qodana or semgrep cannot run because their tool is missing;
 * `uv` is missing;
 * the pushed commit is not the checked-out `HEAD`: the gates check the working tree, so they cannot vouch for another
@@ -332,16 +395,17 @@ wheel or the sdist.
 | `wheel` | the built wheel installs on the locked dependencies, starts and resolves, see [The wheel gate](#the-wheel-gate) | `scripts/quality/wheel.py` |
 | `sbom` | the SBOM that `release.yml` signs can be made from `uv.lock` and is valid: `scripts/release/sbom.py` makes it with the `uv` of the machine (`uv export --frozen --format cyclonedx1.5`, offline) and checks CycloneDX 1.5, one component with a name, a version and a purl for each package the lock reaches from the wheel's dependencies and none for the `dev` group, the root component Aximem with the version, and a graph whose every reference exists; two runs must give the same bytes. The version is the static one of `pyproject.toml`, else the rehearsal version `0.0.0`. Fails (never skips) without `uv`. In `pre-push` only: it needs no GPU and no Docker, but guards the release, which no push reaches, so it is not in the `ci` stage that hosted CI runs by name. See [Releasing Aximem](release.md#the-sbom) | `scripts/quality/sbom.py`, `scripts/release/sbom.py` |
 | `snapshots` | syrupy snapshot tests (`-m snapshot`): CLI argument tree, settings defaults, Qdrant collection layout and payload types, MCP meta-tool signatures and tool catalogue, HTTP route table | `tests/integration/test_snapshots.py`, `tests/e2e/test_snapshots_e2e.py` |
-| `tests-fast` | `tests/integration`, stopping at the first failure (the architecture tests are the `architecture` gate); every warning is an error (`filterwarnings = error`, see [Warnings](#warnings)) | `pytest.ini` |
-| `tests` | architecture + integration + end-to-end on one Qdrant node with branch coverage (erases previous coverage data first); every warning is an error, as in `tests-fast` | `[tool.coverage.*]`, `pytest.ini` |
-| `e2e-qdrant` | `tests/cluster` (`-m cluster`) against a real three-node Qdrant cluster (replication factor 3, write consistency 2, strong ordering, API key and internal authentication; the restore tests also start a four-node and a second three-node cluster), appending to the coverage data (fails without a GPU or without Docker) | `tests/cluster/conftest.py`, `tests/qdrant_support.py` |
-| `coverage` | combined **100 %** line and branch coverage of `app` and `main.py`, from the single-node and cluster runs together | `[tool.coverage.report]` |
+| `tests-fast` | `tests/integration` in [two pytest processes at the same time](#two-pytest-processes), stopping at the first failure (the architecture tests are the `architecture` gate); every warning is an error (`filterwarnings = error`, see [Warnings](#warnings)) | `pytest.ini`, `tests/hardware_markers.py` |
+| `tests` | architecture + integration + end-to-end on one Qdrant node, in [two pytest processes](#two-pytest-processes), with branch coverage written to `.coverage-data/tests/.coverage` and `.coverage-data/tests-light/.coverage` (erases those files' earlier data first); every warning is an error, as in `tests-fast` | `[tool.coverage.*]`, `pytest.ini` |
+| `e2e-qdrant` | `tests/cluster` (`-m cluster`) against a real three-node Qdrant cluster (replication factor 3, write consistency 2, strong ordering, API key and internal authentication; the restore tests also start a four-node and a second three-node cluster), with its coverage written to `.coverage-data/e2e-qdrant/.coverage` (fails without a GPU or without Docker) | `tests/cluster/conftest.py`, `tests/qdrant_support.py` |
+| `coverage` | combined **100 %** line and branch coverage of `app` and `main.py`, from the single-node and cluster runs together (`coverage combine --keep` of the two data files written since the stage began, then `coverage report --fail-under=100`) | `[tool.coverage.report]` |
 | `memray` | memory budgets (`@pytest.mark.limit_memory`) via pytest-memray, run as `pytest tests/e2e -m memory --memray` (Linux/macOS only) | `tests/e2e/test_memory_budget_e2e.py` |
+| `model-matrix` | `tests/models` against `tests/fixtures/models`: the engine of every embedder and reranker of `SUPPORTED_MODELS` on the real GPU, held to its CPU fp32 reference, and each embedder and reranker pair from a save to a reranked search on a real Qdrant node; in a push, only when the push touches `MATRIX_INPUTS`; see [The model matrix gate](#the-model-matrix-gate) | `tests/models/support.py`, `scripts/quality/model_matrix.py` |
 | `trivy` | HIGH/CRITICAL vulnerabilities (fixed ones), secrets and misconfigurations (`fs` scan); the binary named by `TRIVY_BIN` or on `PATH`, else the pinned Docker image; fails when neither is available; it skips `mutants/` (mutmut's untracked copy of the project, whose own `uv.lock` holds the old pins until the next mutation run) like `.venv` and `test_harness/runs`; what is done with a finding, and with the ones it does not report, is in [Dependency findings](#dependency-findings) | `trivy.yaml`, `.trivyignore` |
 | `malware` | no locked dependency is a malicious package: `uv.lock` (read with `tomllib`) and the `package-lock.json` of the test harness image are read, and OSV (`POST https://api.osv.dev/v1/querybatch`, ecosystem `PyPI` and `npm`) is asked about every package at its locked version; an id that starts with `MAL-` fails the gate. An unreachable API, a malformed answer and a package from a git, path or URL source (it cannot be asked about) fail it too; nothing passes by not looking. Standard library only. Accepted findings are the entries of `.trivyignore`. See [Malicious dependencies](#malicious-dependencies) | `scripts/quality/malware.py`, `.trivyignore` |
 | `vex` | `security/aximem.openvex.json` is an OpenVEX v0.2.0 document in the shape the specification gives, and every entry of `.trivyignore` still in force has a `not_affected` statement with a justification and an impact statement. Standard library only; reads two local files. See [Vulnerabilities that do not affect Aximem](#vulnerabilities-that-do-not-affect-aximem-vex) | `scripts/quality/vex.py`, `security/aximem.openvex.json`, `.trivyignore` |
-| `qodana` | Qodana Ultimate Plus (`jetbrains/qodana-python`), token from `QODANA_TOKEN`; analyses a `git archive` export of `HEAD` (uncommitted changes are not seen) with `--image`; its `bootstrap` installs the locked environment without `actionlint-py` (an sdist that downloads its binary from GitHub when built; no module imports it, trivy scans it in `uv.lock`), so the bootstrap does not need GitHub; fails when the `qodana` CLI or the token is missing | `qodana.yaml` |
-| `mutation` | mutmut on changed `app/` modules; survivors above `MUTATION_MAX_SURVIVORS` fail, and so does any targeted mutant that was never tested (whatever the tolerance) and a results listing that cannot be read or holds no mutant; the run gets a data directory of its own (a mirror of the model cache), so no mutant writes in `~/.local/share/aximem`; one run may take 24 h (`MUTATION_TIMEOUT_S`). Runs in every `pre-push`, see below | `[tool.mutmut]` |
+| `qodana` | Qodana Ultimate Plus (`jetbrains/qodana-python`), token from Infisical when this machine has the `INFISICAL_*` connection, else from `QODANA_TOKEN` in the environment or the `.env` (see [Secrets](#secrets)); analyses a `git archive` export of `HEAD` (uncommitted changes are not seen) with `--image`; its `bootstrap` installs the locked environment without `actionlint-py` (an sdist that downloads its binary from GitHub when built; no module imports it, trivy scans it in `uv.lock`), so the bootstrap does not need GitHub; fails when the `qodana` CLI or the token is missing | `qodana.yaml` |
+| `mutation` | mutmut on the functions of `app/` that the push changes, not on whole modules (`MUTATION_SCOPE=modules` restores them; see Mutation testing: an old survivor in a function that the push leaves alone no longer fails it) (a mutant whose worker failed outside the tests, "suspicious", is run once more alone, and checked with pytest itself when it breaks the collection of the tests, before the verdict); survivors above `MUTATION_MAX_SURVIVORS` fail, and so does any targeted mutant that was never tested (whatever the tolerance) and a results listing that cannot be read or holds no mutant; the run gets a data directory of its own (a mirror of the model cache), so no mutant writes in `~/.local/share/aximem`; one run may take 24 h (`MUTATION_TIMEOUT_S`). Runs in every `pre-push`, see below | `[tool.mutmut]` |
 
 `radon cc . -a -nc` and `radon mi . -s` work from the repository root and report the same files the
 gates check (`radon.cfg` excludes virtualenvs and generated paths).
@@ -401,10 +465,116 @@ A suppression is as narrow as it can be and carries its reason on the same line 
 file, a `type: ignore[<code>]`, or a warning filter that names the message, the category and the module. Recount the
 findings of a group that is off with `uv run ruff check --no-cache --extend-select <GROUP> --statistics`.
 
+### Two pytest processes
+
+`tests-fast` and `tests` run their suites as two pytest processes at the same time, which together select every test once.
+A test that asks for one of the session fixtures that build the TensorRT engines (`tensorrt_embedder`, `tensorrt_reranker`,
+`xlmr_reranker`), or for one that starts or uses a Qdrant node (`qdrant_server`, `qdrant_env`, `isolated_qdrant`,
+`qdrant_stack`, `isolated_stack`, `raw_qdrant`), directly or through another fixture, is marked `gpu` or `qdrant` when pytest
+collects it (`tests/hardware_markers.py`; a test that starts the models or Docker without a fixture carries
+`@pytest.mark.gpu` or `@pytest.mark.qdrant` itself). Then:
+
+* `-m "(gpu or qdrant) and not cluster"` runs in one process on the real GPU and Qdrant node, one test after the other, as
+  the whole suite did before. The suite's preflight (`require_gpu`, `require_docker`) ends this run with exit code 2 and the
+  cause when the GPU or Docker is unusable, as before; a run that selects no test of these kinds is not stopped for a GPU it
+  does not use.
+* `-m "not gpu and not qdrant and not cluster"` runs on `pytest-xdist` workers (`-n` the number of cores up to 8,
+  `--dist worksteal`), in a process that cannot see the GPU or Docker (`CUDA_VISIBLE_DEVICES=-1`, `DOCKER_HOST` set to a
+  socket that is not there). These are the release and script tests that wait on bash, git and a fake `gh`, the settings,
+  document and gate tests: about four in five of `tests/integration`. A test that is not marked and takes the GPU or Docker
+  anyway fails in this process, instead of loading a fourth engine pair beside the first.
+
+Each process writes its own coverage data file (see [Coverage](#coverage)). The tests that wait on a clock or a poll start
+their own temporary directories and ports (`tmp_path`, port 0), so they run side by side; a new test that cannot (a fixed
+port, a path outside `tmp_path`) belongs in the serial process: mark it `qdrant` or `gpu` if it truly needs one, or ask in the
+pull request for a marker of its own. `pytest -n N` run by hand on the whole suite is still bounded by the GPU preflight
+(about 4.5 GiB per worker that holds engines).
+
+### The GPU lock
+
+A gate group that loads the TensorRT models (`snapshots`, `tests-fast`, `tests`, `e2e-qdrant`, `memray`, `model-matrix`, `mutation`: the keys of
+`GPU_PROCESSES`) takes a machine-wide lock first, and a second one waits for it, whichever worktree, session or runner job it
+comes from. The test preflight waits for free GPU memory, but two processes that start at the same moment both find it free and
+both load their engines: the second runs out of memory (`TensorRTStartupError ... OutOfMemory`) and a gate fails for a reason that
+is not in the code, as did the local `pre-commit` that started while the runner's push run was loading its models.
+
+* The lock is an `flock` on `/dev/shm/aximem-gpu.lock` (`AXIMEM_GPU_LOCK` names another file) that every local user can open, so it
+  is released when the process that holds it ends, however it ends. The file holds the pid, the time and the gate group of the
+  holder, and a waiting gate prints them ("waiting for the GPU lock (held by pid 4242 10:00:00 pre-push tests)") and again every ten minutes.
+* A group of static gates, `coverage` and `qodana` takes no lock. A command that a gate starts does not ask for it again
+  (`AXIMEM_GPU_LOCK_HELD`), and `tests/__init__.py` sets that variable so a test that runs a group with a fake gate never waits for a real one.
+* A lock that cannot be opened (a read-only directory, a service that hides `/dev/shm`) is reported and the gate runs without it:
+  the lock keeps gates from colliding, and a refused gate would be worse than the collision.
+* One gate group holds the lock for as long as it runs: a `mutation` group takes over an hour, and a `pre-commit` of another worktree waits for it. A
+  command that is not a gate (`pytest` by hand, an engine build) does not take it; run it as `flock /dev/shm/aximem-gpu.lock <command>`.
+
+### The model matrix gate
+
+The server runs the models of the list of [supported models](gpu-models.md#supported-models), and the `model-matrix` gate is
+what makes the list true: a model is on `SUPPORTED_MODELS` only when the gate runs it, and `scripts.gen_model_table` refuses to
+print the tables of the page while one is missing a fixture. `tests/models` builds the TensorRT engine of each model of
+`tests/fixtures/models` on the real GPU, once per fixture, and compares it with the reference recorded in the fixture, which
+ONNX Runtime computed on the CPU in fp32 from the same file:
+
+* an embedder: the start-up line and the resolved profile (pooling, normalisation, prefixes, window, inputs, width), the
+  vectors of the stored texts and of the queries against the reference (cosine at least 0.9999), the prefixes (the
+  query side and the stored side give another vector exactly where the reference does, so a model without a prefix gives the
+  same vector for both), each width a
+  Matryoshka model can be cut to and the refusal of any other, a query that ranks its own passage first, the pad token and
+  the special tokens of the tokenizer, and the GPU memory of the table;
+* a reranker: the start-up line and the profile, the scores against the reference (within 1e-3, a pair beyond the window
+  included), the relevant passage above the irrelevant one, the pad token and the special tokens of a pair, and the GPU memory;
+* each embedder and reranker pair, end to end on a real Qdrant node: a memory is saved, found by its query and reranked with
+  the score of the reranker, and the size limit that the server tells is accepted while one token more is refused. A pair is the
+  default embedder with each reranker, and each embedder with the default reranker, so every model runs end to end at least once.
+
+The gate is slow (an engine is built for every model the first time, and again after a TensorRT or model change; it is stopped after
+3 hours, `MODEL_MATRIX_TIMEOUT_SECONDS`), so a push runs it only when it touches what the models
+depend on, `MATRIX_INPUTS` in `scripts/quality/model_matrix.py`: the embeddings adapters and the table of supported models
+(`app/repositories/embeddings/`), `app/config/settings.py`, `app/utils/token_window.py`, the matrix itself (`tests/models/`,
+`tests/fixtures/models/`, the recorder and the reference scripts, the gate) and the lock (`pyproject.toml`, `uv.lock`: a
+new TensorRT release can change the numbers of every engine). `ONLY=model-matrix git push` or `uv run python -m
+scripts.quality gate model-matrix` runs it whatever the push touches. It needs the GPU and Docker and never skips: a machine without
+either fails it, and `SKIP=model-matrix` leaves it out on purpose (say so in the pull request). It writes no coverage data,
+and the runner of `gpu-ci.yml` does not run it.
+
+### Adding a model
+
+A model is added in one change, which the gate then holds to its reference:
+
+1. **A line in `SUPPORTED_MODELS`** (`app/repositories/embeddings/supported_models.py`), keyed by the id that a user types in
+   `EMBEDDING_MODEL` or `RERANKING_MODEL`, with what the model's own files do not say: the prefixes (they are on the card of
+   the model, not in its files), the window, the widths a Matryoshka model may be cut to, `logits` of a reranker, `external_data`
+   when the weights are in a second file. A model of the default profile (CLS pooling, normalised, no prefix, 512 tokens) needs
+   only the repository and the width.
+2. **The pins** in `app/repositories/embeddings/tensorrt_model.py`: its revision in `PINNED_REVISIONS` and the SHA-256 of each
+   of its files in `PINNED_SHA256`; an entry of `ONNX_SOURCES` (and `PINNED_METADATA_REVISIONS`) when the ONNX export is in
+   another repository.
+3. **A fixture**: `scripts/record_model_fixture.py` fetches the model, runs the CPU reference over the texts of the matrix
+   (`scripts/model_matrix_texts.py`) and writes `tests/fixtures/models/<slug>.json`, with the GPU memory measured on the
+   engine. Run it under the lock of the gates (it builds an engine), and give the licence of the model card with `--licence`
+   (otherwise the recorder asks the Hugging Face API for it):
+
+   ```bash
+   flock /dev/shm/aximem-gpu.lock uv run python -m scripts.record_model_fixture \
+       intfloat/e5-small-v2 --kind embedder --licence mit
+   ```
+
+   Read what it wrote: a wrong prefix or pooling in the line is recorded as it is, and only the retrieval pairs of the matrix
+   catch it.
+4. **Run the gate** (`ONLY=model-matrix` or `gate model-matrix`), and the tables of
+   [Supported models](gpu-models.md#supported-models) with `uv run python -m scripts.gen_model_table`, which refuses to print
+   while an entry has no fixture (`--preview` prints the models that have one, to look at). Paste the tables into the page.
+5. Update [CHANGELOG.md](../CHANGELOG.md) and [changes-from-forgetful.md](changes-from-forgetful.md): a new model is behaviour
+   that an operator can see.
+
 ### Coverage
 
-`tests` collects branch coverage from `tests/architecture`, `tests/integration` and `tests/e2e`;
-`e2e-qdrant` appends the cluster run; `coverage` then fails below 100 % for the two together.
+`tests` collects branch coverage from `tests/architecture`, `tests/integration` and `tests/e2e`, one data file for the
+tests that hold the GPU or Qdrant and one for the others (the xdist workers write fragments that `pytest --cov` combines);
+`e2e-qdrant` collects the cluster run into a data file of its own (the two gates run at the same time, so they cannot
+append to one file); `coverage` combines the three files and then fails below 100 % for all of them together. In a stage it takes
+only files written since the stage began, so a gate left out with `SKIP` does not leave old data that would cover new code.
 Every Qdrant path the cluster suite alone reaches (failover between nodes, the per-node check) is meant to be covered
 by single-node tests with injected faults too, so the cluster suite is a second proof of them; whatever only
 the cluster run covers is left untested without it, so `coverage` fails too, because untested code cannot be called covered.
@@ -415,7 +585,9 @@ In parallel mode every measured process writes its own `.coverage.<host>.pid<N>.
 `coverage combine` merges the fragments into one data file. `[tool.coverage.run] data_file` puts that data file
 and its fragments in `.coverage-data/` (ignored by Git, semgrep, trivy, Qodana and radon), so nothing
 named `.coverage*` is written to the repository root, not even by an interrupted run. `pytest --cov` combines
-when it finishes; `tests` starts with `coverage erase`, which removes the data file and any leftover fragments.
+when it finishes; `tests` and `e2e-qdrant` start with `coverage erase` on their own data file
+(`COVERAGE_FILE=.coverage-data/<gate>/.coverage`), which removes it and any leftover fragments next to it, and
+`coverage` writes the combined file the configuration names, `.coverage-data/.coverage`.
 To merge fragments by hand, run `coverage combine --append`; to start over, delete `.coverage-data/`.
 
 ### Package contents
@@ -518,19 +690,52 @@ row in the table of `fuzzing.md`.
 
 ### Mutation testing
 
-`mutation` runs `mutmut` over the modules a change touched, in every `pre-push`. A run over the whole of `app/`
-produces roughly 33,000 mutants and is not practical, so the gate always needs a scope:
+`mutation` runs `mutmut` over the functions that a change touched, in every `pre-push`. A run over the whole of `app/`
+produces roughly 33,000 mutants and is not practical, and neither is one over every module of a large change (a change of
+25 modules and 7,800 lines is about 8,000 mutants, 15 to 18 hours of the GPU), so the gate always needs a scope. By default
+it is `MUTATION_SCOPE=functions`: the functions of the `app/` files that the branch adds to the remote `dev`, and no other
+function of those files.
 
-* the `app/` files that the push adds to the upstream of the branch (the default for `pre-push` and a plain
-  `gate mutation`; without an upstream the base is `main` of the remote being pushed to (the hook names it in
-  `QUALITY_PUSH_REMOTE`, so the first `git push -u <remote> <branch>` is compared with that remote), then `origin/main`,
-  and without that, `HEAD~1`), or the `app/` files named with `--staged` or `--files`, or
-* an explicit `MUTATION_TARGETS`, a space-separated list of mutmut name patterns such as
-  `MUTATION_TARGETS='app.utils.*'`, which wins over both.
+* The files are the `app/` files that the branch adds to the remote `dev` (the default for `pre-push` and a plain
+  `gate mutation`). The base is the commit where the branch left `dev` of its upstream's remote, else of the remote being
+  pushed to (the hook names it in `QUALITY_PUSH_REMOTE`), else of `origin`, so the files are the ones the pull request into
+  `dev` changes, however often the branch was pushed and even when it merged `dev` in; fetch first, or an old `dev` makes the
+  list longer. For `dev`, `staging` and `main` themselves, and when no remote `dev` is known: the upstream of the branch, else
+  `main` of the remote being pushed to, then `origin/main`, and without that, `HEAD~1`. `MUTATION_BASE` names the base
+  outright (a commit or a ref; the runner sets it to the base of its event). Or the `app/` files named with `--staged` or
+  `--files`.
+* A function is changed when a line of it, from its first decorator to its last line (its docstring and a function inside it
+  included), is one that the working tree adds or edits since that base (`git diff -U0`, renames followed), or when the
+  push removes a line from inside it. A function that the push deletes, a blank line or a comment between two functions and a
+  file that was only moved select nothing. mutmut mutates the functions of a module and the methods of its classes and nothing
+  else (a function that is defined inside another is part of it, and so is a method of a class inside a class: neither is
+  named alone), so a change to a module-level constant, an import or a class attribute selects no function: mutmut would not
+  mutate it either. mutmut also leaves a decorated function alone (a `@staticmethod` or `@classmethod` excepted), so a
+  change to one of those selects a pattern that matches no mutant.
+* Each changed function is one mutmut pattern: `app.utils.token_window.x_memory_token_limit__mutmut_*`, and
+  `app.mod.xǁClassǁmethod__mutmut_*` for a method (`__init__.py` is the package). The gate says the scope and how many
+  patterns it has (`mutation: 37 function patterns (scope: functions)`), in its output and in each of its failures.
+* The `app/` files named with `--staged` or `--files` use the lines that changed in them since the base, committed or not;
+  one that has no changed line (named on purpose) is taken whole: every function.
+* A file that the change touches and that no longer parses (or cannot be read) fails the gate and names the file, instead of
+  being left out.
+* `MUTATION_SCOPE=modules` mutates the whole of each changed module, as the gate did before: every function of it, so it also
+  fails on a survivor that an earlier change left in a function the push does not touch. Any other value of `MUTATION_SCOPE`
+  fails the gate and names the variable.
+* An explicit `MUTATION_TARGETS`, a space-separated list of mutmut name patterns such as
+  `MUTATION_TARGETS='app.utils.*'`, which wins over both scopes (and over `MUTATION_BASE`).
 
-With no `app/` module in the diff and no `MUTATION_TARGETS` it reports `SKIP`, and the stage says so; a diff that git
+The scope is narrower than a module on purpose, and it loosens the gate in one way: a surviving mutant in a function that the
+push leaves alone, in a module that it changes, no longer fails the push (it did when the whole module was mutated). The first
+push that changes that function mutates it again and must leave no survivor in it. Everything else holds: the tool is mutmut,
+no survivor is tolerated by default (`MUTATION_MAX_SURVIVORS`), and the cap of one run is the same.
+
+With no `app/` module in the diff and no `MUTATION_TARGETS` it reports `SKIP`, and the stage says so; so it does when the diff
+changes `app/` modules but no function of them (the message says so and names `MUTATION_SCOPE=modules`), and when mutmut makes no
+mutant at all of the changed functions (decorated, abstract or empty ones; the same mistake in `MUTATION_TARGETS` or in the
+scope `modules` still fails); a diff that git
 cannot make (a root commit has no `HEAD~1`) fails the gate with git's message instead of reading as no change. The gate allows one `mutmut run` 24 hours (`MUTATION_TIMEOUT_S`, see below); surviving mutants in the
-targets above `MUTATION_MAX_SURVIVORS` (default 0) fail it. The gate asks `mutmut results --all true` for every status and counts as a survivor each targeted mutant that is not "killed" (survived, timeout, no tests, suspicious, skipped, caught by type check, segfault, interrupted); a targeted mutant that is "not checked" (mutmut never tested it) fails the gate whatever `MUTATION_MAX_SURVIVORS` says, and so do a `mutmut results` that exits with an error and a listing without a single mutant, which would otherwise read as "nothing survived". Mutants of modules outside the targets are ignored whatever their status. `[tool.mutmut]` selects `tests/architecture` and `tests/integration` (which need Docker for their Qdrant node, like the
+targets above `MUTATION_MAX_SURVIVORS` (default 0) fail it. The gate asks `mutmut results --all true` for every status and counts as a survivor each targeted mutant that is not "killed" (survived, timeout, no tests, suspicious, skipped, caught by type check, segfault, interrupted); a targeted mutant that is "not checked" (mutmut never tested it) fails the gate whatever `MUTATION_MAX_SURVIVORS` says, and so do a `mutmut results` that exits with an error and a listing without a single mutant, which would otherwise read as "nothing survived". Mutants outside the targets (another function of a changed module too) are ignored whatever their status. `[tool.mutmut]` selects `tests/architecture` and `tests/integration` (which need Docker for their Qdrant node, like the
 other suites) as the tests that must kill a mutant
 and leaves `app/_version.py` unmutated. The tests run in a sandbox (`mutants/`) that holds only `app/`, `tests/` and the
 `also_copy` paths; a selected test that reads another path from the repository root fails there and takes mutmut's baseline
@@ -959,10 +1164,23 @@ that the gate accepts, with an empty comment line between the two tags; put the 
 
 ## Secrets
 
-`QODANA_TOKEN` goes into the git-ignored dotenv file in the repository root (`.env.example` lists the
-key name, commented out, because an empty value counts as set) or the environment. The runner reads only the keys a gate declares, takes the process
-environment first, and never prints them. Qodana runs only on the developer machine and no workflow reads a
-secret. Do not put the token in `qodana.yaml`.
+`QODANA_TOKEN` is the one secret that a gate needs, and it comes from the first of these that has it:
+
+1. **Infisical**, when the machine has the connection of a machine identity: the `INFISICAL_URL`, `INFISICAL_CLIENT_ID`,
+   `INFISICAL_CLIENT_SECRET`, `INFISICAL_PROJECT_ID` and `INFISICAL_ENVIRONMENT` settings that the server reads too (and
+   `INFISICAL_SECRET_PATH`, default `/`). The gate asks the folder for `QODANA_TOKEN` and for nothing else: Infisical is used for
+   this one secret of the gates. The connection is looked up in the process environment, then in the `.env` of the tree, then in
+   the `.env` of the main working tree, so a worktree needs no `.env` and no copy of the token. The identity needs read access to
+   the secret's folder and to secret values.
+2. **The process environment**, then **the git-ignored `.env`** in the repository root (`.env.example` lists the key name,
+   commented out, because an empty value counts as set).
+
+Without any `INFISICAL_*` setting, or when the folder answers and holds no `QODANA_TOKEN`, the gate goes on to the second place.
+When the connection is set but cannot be used (only part of it, the server unreachable, the identity refused) the gate **fails
+with the cause** and does not use the second place: a refused identity has to be seen and mended, not hidden by an old token in
+the `.env`. Nothing the gate prints holds the token, the client secret or what Infisical answered; the token reaches the `qodana` command through its
+environment, never a command-line argument. Qodana runs only on the developer machine and no workflow reads a secret. Do not put
+the token in `qodana.yaml`.
 
 ## Bypassing, deliberately
 
@@ -971,6 +1189,7 @@ SKIP=qodana,trivy git push            # skip named gates once
 ONLY=mypy uv run python -m scripts.quality stage pre-commit
 QUALITY_FULL=1 git commit             # pre-commit over the whole project, not just staged files
 MUTATION_TARGETS='app.utils.*' git push   # mutation testing of these modules instead of the push's diff
+MUTATION_SCOPE=modules git push           # mutation testing of the whole modules that the push changes
 MUTATION_TARGETS='app.utils.*' uv run python -m scripts.quality gate mutation   # one scoped gate
 ```
 
@@ -978,7 +1197,7 @@ MUTATION_TARGETS='app.utils.*' uv run python -m scripts.quality gate mutation   
 stage. `gate mutation` runs the mutation gate on its own. Other knobs: `SEMGREP_PACKS` (the registry packs of semgrep, default `p/python p/security-audit`, needs
 network; empty leaves them out), `TRIVY_BIN` (explicit trivy binary; otherwise `PATH`, then the Docker image `aquasec/trivy:<TRIVY_VERSION>`,
 pinned in `scripts/quality/security.py` like semgrep and Qodana),
-`MUTATION_TARGETS`, `MUTATION_MAX_SURVIVORS` and `MUTATION_TIMEOUT_S` (see Mutation testing), and `QUALITY_PUSH_REMOTE` (the remote of the push,
+`MUTATION_TARGETS`, `MUTATION_SCOPE`, `MUTATION_BASE`, `MUTATION_MAX_SURVIVORS` and `MUTATION_TIMEOUT_S` (see Mutation testing), and `QUALITY_PUSH_REMOTE` (the remote of the push,
 which the `pre-push` hook sets; the base of a branch without an upstream).
 
 A gate left out with `SKIP` is a decision to record in the PR description, not a default, and `git push

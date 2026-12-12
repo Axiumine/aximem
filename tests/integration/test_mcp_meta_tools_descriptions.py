@@ -181,12 +181,12 @@ async def test_a_client_is_shown_the_three_tools_with_their_descriptions(monkeyp
     assert tools["how_to_use_aximem_tool"].description == HOW_TO_USE_DESCRIPTION
     assert tools["execute_aximem_tool"].description == inspect.cleandoc(execute)
     # FastMCP 3.4 copies the text of each argument from the docstring into the input schema
-    assert tools["discover_aximem_tools"].inputSchema["properties"] == {
+    assert tools["discover_aximem_tools"].input_schema["properties"] == {
         "category": {
             "anyOf": [{"type": "string"}, {"type": "null"}],
             "default": None,
             "description": "Optional category filter (memory, linking)",
         },
     }
-    assert tools["how_to_use_aximem_tool"].inputSchema["required"] == ["tool_name"]
-    assert tools["execute_aximem_tool"].inputSchema["required"] == ["tool_name", "arguments"]
+    assert tools["how_to_use_aximem_tool"].input_schema["required"] == ["tool_name"]
+    assert tools["execute_aximem_tool"].input_schema["required"] == ["tool_name", "arguments"]

@@ -10,13 +10,18 @@ how to ask (a short query, the reason apart), how much one memory may hold (what
 read) and how to save. The tool descriptions stay the place for argument-level detail, and the two
 must agree: ``tests/integration/test_server_instructions.py`` ties them together.
 """
-from app.config.settings import settings
-from app.utils.token_window import memory_token_limit
+from app.routes.mcp.size_limit_text import size_advice
+from app.utils.token_window import MemorySizeLimit
 
-# The most tokens of a memory that the search models read, which the server enforces on every save
-TOKEN_LIMIT = memory_token_limit(settings.MEMORY_QUERY_RESERVED_TOKENS)
 
-SERVER_INSTRUCTIONS = f"""\
+def server_instructions(size_limit: MemorySizeLimit) -> str:
+    """The text the server sends with its ``initialize`` answer.
+
+    ``size_limit`` is the limit the memory repository enforces on every save. It depends on the
+    tokenizers the server holds, which are known only once the models have loaded, so the text
+    is built then and not when this module is imported.
+    """
+    return f"""\
 Aximem is a memory server. All of its operations go through three meta-tools: \
 discover_aximem_tools lists them, how_to_use_aximem_tool gives the arguments of one, and \
 execute_aximem_tool(tool_name, arguments) runs one.
@@ -30,9 +35,7 @@ shorter query. Read what it returns before you plan.
 
 How to save: run create_memory, one concept per memory, always with a project. Give a short \
 title, the content, a context that says why it matters, keywords, tags and an importance from 1 \
-to 10. The search models read at most {TOKEN_LIMIT} tokens of a memory, about 1,200 characters of \
-technical text, so a longer memory is refused, never cut: split it into several memories, one \
-concept each, and tie them together with link_memories.
+to 10. {size_advice(size_limit)}
 
 To change what you saved: update_memory edits a memory by its id; mark_memory_obsolete retires \
 one, and superseded_by names the memory that replaces it. query_memory never returns an obsolete \

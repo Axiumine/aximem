@@ -68,6 +68,7 @@ def registry(memory_repository, tensorrt_embedder):
         registry=tools,
         memory_service=MemoryService(memory_repository),
         re_embedding_service=ReEmbeddingService(memory_repository, tensorrt_embedder),
+        size_limit=memory_repository.size_limit(),
     )
     return tools
 

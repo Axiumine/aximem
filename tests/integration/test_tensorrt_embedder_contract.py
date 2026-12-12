@@ -10,6 +10,7 @@ NaN, a hidden state of zeros, a hidden state it knows), it replaces the ``infer`
 everything around it is the production code.
 """
 import asyncio
+import dataclasses
 import json
 import logging
 import shutil
@@ -47,11 +48,15 @@ def recorded_digest(model_root: Path) -> str:
 
 
 def expect_engine(monkeypatch, gpu, *, model_dir, cache_dir, tf32=False, max_batch=MAX_BATCH):
-    """Wrap ``open_engine``: a start-up that hands it other arguments fails before an engine is built."""
+    """Wrap ``open_engine``: a start-up that hands it other arguments fails before an engine is built.
+
+    The model has no data file (its weights are in the graph), so the cache is told of no digest for one.
+    """
     real, model_root = embedder_module.open_engine, Path(model_dir) / SLUG
     expected = {
         "onnx_path": model_root / tensorrt_model.ONNX_FILE,
         "model_sha256": recorded_digest(model_root),
+        "data_sha256": None,
         "group_name": SLUG,
         "cache_dir": Path(cache_dir),
         "gpu": gpu,
@@ -95,6 +100,16 @@ def batch_sizes(adapter, monkeypatch) -> list[int]:
 # --------------------------------------------------------------------------
 # What the start-up reports
 # --------------------------------------------------------------------------
+def assert_the_profile_line(lines):
+    """The one line that follows the engine report: the whole profile of the bge model, its sources and the width stored."""
+    assert len(lines) == 1
+    assert lines[0].startswith(
+        f"embedder profile of {settings.EMBEDDING_MODEL}: pooling cls, normalised, query prefix '', document prefix '', inputs ",
+    )
+    assert f", window 512 tokens, native width {WIDTH}, cut to none (" in lines[0]
+    assert lines[0].endswith(f"; inputs from the engine; native width from the engine); vectors of {WIDTH}")
+
+
 def test_a_start_reports_what_it_did_and_logs_the_same_line(tensorrt_embedder, monkeypatch, caplog):
     monkeypatch.setattr(embedder_module.logger, "disabled", False)  # the logging set-up of an app that started earlier disables it
     caplog.set_level(logging.INFO, logger=embedder_module.logger.name)
@@ -120,7 +135,9 @@ def test_a_start_reports_what_it_did_and_logs_the_same_line(tensorrt_embedder, m
         assert (adapter.model, adapter.dimensions, adapter.tf32, adapter.workers, adapter.max_batch) == (
             settings.EMBEDDING_MODEL, WIDTH, False, 1, MAX_BATCH,
         )
-        assert [r.getMessage() for r in caplog.records if r.name == embedder_module.logger.name] == [report.summary()]
+        lines = [r.getMessage() for r in caplog.records if r.name == embedder_module.logger.name]
+        assert lines[:1] == [report.summary()]
+        assert_the_profile_line(lines[1:])
     finally:
         adapter.close()
 
@@ -159,9 +176,69 @@ def test_the_arguments_win_over_the_settings(tensorrt_embedder, tmp_path, monkey
         adapter.close()
 
 
+@pytest.mark.gpu
+def test_the_digest_of_the_data_file_of_a_model_is_handed_to_the_engine_cache(monkeypatch):
+    """A model whose weights are in a second file has an engine of its own: the cache key counts that file's digest."""
+    digest = "ab" * 32
+    real_fetch, real_open, handed = embedder_module.fetch_model, embedder_module.open_engine, []
+
+    def with_a_data_file(*args, **kwargs):
+        return dataclasses.replace(real_fetch(*args, **kwargs), onnx_data_sha256=digest)
+
+    def recording(**kwargs):
+        handed.append(kwargs["data_sha256"])
+        return real_open(**{**kwargs, "data_sha256": None})  # the engine of the session's model is found, not built again
+
+    monkeypatch.setattr(embedder_module, "fetch_model", with_a_data_file)
+    monkeypatch.setattr(embedder_module, "open_engine", recording)
+
+    TensorRTEmbeddingsAdapter().close()
+
+    assert handed == [digest]
+
+
+@pytest.mark.gpu
+def test_the_start_up_warms_the_engine_up_with_one_text_on_the_whole_path(monkeypatch):
+    real, texts = TensorRTEmbeddingsAdapter.embed, []
+
+    def recording(self, batch):
+        texts.append(batch)
+        return real(self, batch)
+
+    monkeypatch.setattr(TensorRTEmbeddingsAdapter, "embed", recording)
+
+    TensorRTEmbeddingsAdapter().close()
+
+    assert texts == [[embedder_module.WARM_UP_TEXT]] == [["warm-up"]]
+
+
+@pytest.mark.gpu
+def test_a_model_whose_warm_up_answer_is_not_a_vector_is_refused_at_the_start_and_the_engine_released(monkeypatch):
+    real_open, opened = embedder_module.open_engine, []
+
+    def not_a_number(arrays):
+        batch, length = arrays["input_ids"].shape
+        return np.full((batch, length, WIDTH), np.nan, dtype=np.float32)
+
+    def answering_nan(**kwargs):
+        opened.append(real_open(**kwargs))
+        monkeypatch.setattr(opened[0].engine, "infer", not_a_number)
+        return opened[0]
+
+    monkeypatch.setattr(embedder_module, "open_engine", answering_nan)
+
+    with pytest.raises(TensorRTError) as refused:
+        TensorRTEmbeddingsAdapter()
+
+    assert str(refused.value) == "the TensorRT embedder produced non-finite embeddings"
+    assert len(opened) == 1
+    assert opened[0].engine._closed  # the refused start closed the engine it had opened
+
+
 # --------------------------------------------------------------------------
 # What a refusal says
 # --------------------------------------------------------------------------
+@pytest.mark.gpu
 def test_a_model_that_is_no_repository_id_is_refused_naming_the_setting(tmp_path):
     with pytest.raises(TensorRTStartupError) as refused:
         TensorRTEmbeddingsAdapter(model="not a repository", model_dir=str(tmp_path), cache_dir=str(tmp_path))
@@ -177,7 +254,7 @@ def test_a_width_other_than_the_configured_one_is_refused_with_the_whole_instruc
     monkeypatch.setattr(tensorrt_embedder, "dimensions", 768)
 
     with pytest.raises(TensorRTStartupError) as refused:
-        tensorrt_embedder._check_width([0.0] * WIDTH)
+        tensorrt_embedder._check_width(WIDTH)
 
     assert refused.value.cause == "dimensions"
     assert str(refused.value) == (
@@ -188,7 +265,48 @@ def test_a_width_other_than_the_configured_one_is_refused_with_the_whole_instruc
 
 
 def test_a_vector_of_the_configured_width_is_accepted(tensorrt_embedder):
-    assert tensorrt_embedder._check_width([0.0] * WIDTH) is None
+    assert tensorrt_embedder._check_width(WIDTH) is None
+
+
+CUT_REFUSAL = (
+    "BAAI/bge-small-en-v1.5 produces 768-dimensional embeddings and can be cut to 256, 512 only, but EMBEDDING_DIMENSIONS is {wanted}. "
+    "Set EMBEDDING_DIMENSIONS to 768 or one of those; memories already stored need `--re-embed` after a change "
+    "(see docs/embedding_migration.md)."
+)
+WHOLE_REFUSAL = (
+    "BAAI/bge-small-en-v1.5 produces 768-dimensional embeddings but EMBEDDING_DIMENSIONS is {wanted}. "
+    "Set EMBEDDING_DIMENSIONS=768, or choose a model that produces {wanted}; memories already stored need `--re-embed` "
+    "after a change (see docs/embedding_migration.md)."
+)
+
+
+@pytest.mark.parametrize(("cuts", "wanted", "refusal"), [
+    ((256, 512, 768), 768, None),  # its own width, though cuts are listed (a list may hold the width itself)
+    ((256, 512), 768, None),
+    ((256, 512, 768), 256, None),
+    ((256, 512, 768), 512, None),
+    ((256, 512), 300, CUT_REFUSAL),  # narrower than the model but not listed: the listed ones are named
+    ((256, 512, 768), 100, CUT_REFUSAL),
+    ((256, 512), 769, WHOLE_REFUSAL),  # a list of narrower widths does not make a wider vector
+    ((256, 512, 768), 1024, WHOLE_REFUSAL),
+    ((), 256, WHOLE_REFUSAL),  # nothing listed: only its own width
+    ((), 768, None),
+    ((900,), 900, WHOLE_REFUSAL),  # a listed width above the model's own is no cut of it
+], ids=lambda value: str(value)[:20])
+def test_a_width_is_accepted_when_it_is_the_models_own_or_a_listed_cut_of_it_and_refused_otherwise(
+    tensorrt_embedder, monkeypatch, cuts, wanted, refusal,
+):
+    monkeypatch.setattr(tensorrt_embedder, "dimensions", wanted)
+    monkeypatch.setattr(tensorrt_embedder, "profile", dataclasses.replace(tensorrt_embedder.profile, matryoshka_dims=cuts))
+
+    if refusal is None:
+        assert tensorrt_embedder._check_width(768) is None
+        return
+    with pytest.raises(TensorRTStartupError) as refused:
+        tensorrt_embedder._check_width(768)
+
+    assert refused.value.cause == "dimensions"
+    assert str(refused.value) == refusal.format(wanted=wanted)
 
 
 @pytest.mark.parametrize(("texts", "error", "message"), [

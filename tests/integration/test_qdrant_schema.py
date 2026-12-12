@@ -28,7 +28,7 @@ from app.repositories.qdrant.schema import (
     embedder_identity,
     memory_indexes,
 )
-from tests.qdrant_support import drop_prefix
+from tests.qdrant_support import drop_prefix, own_layout
 from tests.schema_support import OTHER_MODEL, live_with_metadata
 
 
@@ -180,6 +180,7 @@ async def test_a_collection_that_is_being_replaced_is_still_checked_for_what_re_
 async def test_a_collection_that_has_the_name_of_the_live_alias_stops_the_start(schema, pool):
     await pool.clients[0].create_collection(
         schema.names.live, vectors_config=qm.VectorParams(size=2, distance=qm.Distance.DOT),
+        **own_layout(),
     )
 
     with pytest.raises(QdrantStartupError, match="which is the name of the live alias"):
@@ -190,6 +191,7 @@ async def test_an_index_of_the_wrong_type_stops_the_start(schema, pool):
     client = pool.clients[0]
     await client.create_collection(
         schema.names.links, vectors_config=qm.VectorParams(size=len(LINK_VECTOR), distance=qm.Distance.DOT),
+        **own_layout(),
     )
     await client.create_payload_index(schema.names.links, "a", field_schema=qm.PayloadSchemaType.INTEGER, wait=True)
 
@@ -236,6 +238,7 @@ async def test_the_width_of_a_collection_with_named_vectors_is_unknown(schema, p
     probe = f"{schema.names.prefix}_named_vectors_probe"  # under the prefix, so the fixture teardown deletes it
     await pool.clients[0].create_collection(
         probe, vectors_config={"dense": qm.VectorParams(size=3, distance=qm.Distance.DOT)},
+        **own_layout(),
     )
 
     assert await schema.vector_width(probe) is None
@@ -247,7 +250,7 @@ async def test_the_width_of_a_collection_with_named_vectors_is_unknown(schema, p
 async def test_creating_a_collection_that_a_concurrent_start_created_first_is_not_an_error(schema, pool):
     client = pool.clients[0]
     vectors = qm.VectorParams(size=3, distance=qm.Distance.DOT)
-    await client.create_collection(schema.names.links, vectors_config=vectors)
+    await client.create_collection(schema.names.links, vectors_config=vectors, **own_layout())
 
     await schema._create(client, schema.names.links, vectors, hnsw=None)
 
@@ -319,19 +322,31 @@ async def recorded_embedder(pool, collection):
     [
         (
             {"EMBEDDING_PROVIDER": "TensorRT", "EMBEDDING_TF32": False},
-            {"provider": "TensorRT", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384, "precision": "fp32"},
+            {
+                "provider": "TensorRT", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384, "precision": "fp32",
+                "pooling": "cls", "query_prefix": "", "document_prefix": "",
+            },
         ),
         (
             {"EMBEDDING_PROVIDER": "TensorRT", "EMBEDDING_TF32": True},
-            {"provider": "TensorRT", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384, "precision": "tf32"},
+            {
+                "provider": "TensorRT", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384, "precision": "tf32",
+                "pooling": "cls", "query_prefix": "", "document_prefix": "",
+            },
         ),
         (
             {"EMBEDDING_PROVIDER": "gateway", "GATEWAY_BACKEND": "infinity", "GATEWAY_MODEL": "bge"},
-            {"provider": "gateway", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384, "gateway": "infinity/bge"},
+            {
+                "provider": "gateway", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384, "gateway": "infinity/bge",
+                "query_prefix": "", "document_prefix": "",
+            },
         ),
         (
             {"EMBEDDING_PROVIDER": "ollama"},
-            {"provider": "Ollama", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384},
+            {
+                "provider": "Ollama", "model": "BAAI/bge-small-en-v1.5", "dimensions": 384,
+                "query_prefix": "", "document_prefix": "",
+            },
         ),
     ],
 )
@@ -386,7 +401,10 @@ async def test_a_collection_that_is_being_replaced_may_hold_the_vectors_of_anoth
 async def test_a_memory_collection_that_recorded_no_embedder_takes_the_configured_one_and_says_so(schema, pool, caplog):
     client = pool.clients[0]
     legacy = schema.names.new_generation()
-    await client.create_collection(legacy, vectors_config=qm.VectorParams(size=settings.EMBEDDING_DIMENSIONS, distance=qm.Distance.COSINE))
+    await client.create_collection(
+        legacy, vectors_config=qm.VectorParams(size=settings.EMBEDDING_DIMENSIONS, distance=qm.Distance.COSINE),
+        **own_layout(),
+    )
     await schema.make_live(legacy)
     caplog.set_level(logging.WARNING, logger=schema_module.logger.name)
 

@@ -28,6 +28,7 @@ from app.repositories.qdrant.schema import (
 )
 from app.repositories.qdrant.store import Scope
 from app.routes.mcp.tool_errors import client_error_detail
+from tests.qdrant_support import own_layout
 
 
 def a_memory(title: str = "Original title") -> MemoryCreate:
@@ -55,7 +56,10 @@ async def switch_to_a_generation_that_records_nothing(stack, repo) -> str:
     """An empty generation made the way collections were before the embedder was recorded, made live."""
     client = stack.pool.clients[0]
     generation = stack.schema.names.new_generation()
-    await client.create_collection(generation, vectors_config=qm.VectorParams(size=stack.schema.dimensions, distance=qm.Distance.COSINE))
+    await client.create_collection(
+        generation, vectors_config=qm.VectorParams(size=stack.schema.dimensions, distance=qm.Distance.COSINE),
+        **own_layout(),
+    )
     await QdrantSchema._ensure_indexes(client, generation, memory_indexes())
     await repo.activate_generation(generation)
     return generation

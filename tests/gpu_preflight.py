@@ -48,6 +48,16 @@ def exit_code() -> int:
     return 1 if "MUTANT_UNDER_TEST" in os.environ else 2
 
 
+def environment_outside_mutmut() -> dict[str, str]:
+    """The environment of this process for a pytest run that a test starts, without the variable of a mutmut worker.
+
+    A test that starts a pytest run to read the documented exit code 2 of a failed preflight must not hand it
+    ``MUTANT_UNDER_TEST``: under mutmut that run would end with 1 (see ``exit_code``) and the test would fail in the
+    unmutated baseline run, which stops the whole mutation gate.
+    """
+    return {name: value for name, value in os.environ.items() if name != "MUTANT_UNDER_TEST"}
+
+
 def require_gpu() -> None:
     """End the pytest run (never skip) when this process cannot run the TensorRT embedder and reranker."""
     try:

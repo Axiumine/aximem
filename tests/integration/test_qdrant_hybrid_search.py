@@ -87,7 +87,7 @@ async def test_an_exact_identifier_that_vector_search_misses_is_found_by_the_hyb
 
 async def test_a_search_asks_the_store_for_one_fused_search_of_the_tenant_with_the_whole_stripped_query(world, needle):
     query = "  " + "#2335 " * 3 + "  "
-    vector = await world.real_embedder.generate_embedding(query.strip())
+    vector = await world.real_embedder.embed_query(query.strip())
 
     await ask(world, query, k=5, importance_threshold=3, project=None, exclude_ids=[needle.id])
 
@@ -143,7 +143,7 @@ async def test_with_the_keyword_leg_off_a_search_is_the_vector_search_of_before(
 
 
 async def test_each_hit_is_scored_by_its_cosine_similarity_to_the_query_and_the_order_is_the_fused_one(world, needle):
-    query_vector = await world.real_embedder.generate_embedding("#2335")
+    query_vector = await world.real_embedder.embed_query("#2335")
 
     hits = await ask(world, "#2335", k=5)
 

@@ -150,6 +150,7 @@ def test_an_engine_has_one_slot_unless_it_is_asked_for_more(plan_bytes):
         engine.close()
 
 
+@pytest.mark.gpu
 def test_a_plan_that_tensorrt_cannot_deserialize_is_refused_with_its_message():
     with pytest.raises(PlanRejectedError) as raised:
         TensorRTEngine(b"not a plan", PROFILE)

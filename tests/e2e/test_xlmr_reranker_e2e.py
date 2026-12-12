@@ -41,7 +41,7 @@ async def test_a_memory_over_the_limit_of_the_reranker_is_refused_over_rest_with
 
     assert stored.status_code == 201, stored.text
     assert refused.status_code == 400
-    assert f"This memory is {LIMIT + 1} tokens, the limit is {LIMIT}:" in refused.text
+    assert f"This memory is {LIMIT + 1} tokens counted with the reranker's tokenizer, the limit is {LIMIT}:" in refused.text
 
 
 async def test_the_same_refusal_reaches_an_mcp_client(mcp_client, xlmr_reranker):
@@ -52,7 +52,7 @@ async def test_the_same_refusal_reaches_an_mcp_client(mcp_client, xlmr_reranker)
     )
 
     assert result.is_error
-    assert f"This memory is {LIMIT + 1} tokens, the limit is {LIMIT}:" in result.content[0].text
+    assert f"This memory is {LIMIT + 1} tokens counted with the reranker's tokenizer, the limit is {LIMIT}:" in result.content[0].text
 
 
 async def test_a_memory_at_the_limit_is_found_and_a_long_query_reports_what_the_reranker_read(http_client, xlmr_reranker):
@@ -72,3 +72,12 @@ async def test_a_memory_at_the_limit_is_found_and_a_long_query_reports_what_the_
     assert (body["query_cut"]["query_tokens"], body["query_cut"]["embedder_read"], body["query_cut"]["reranker_read"]) == (
         700, 510, 61,  # the 64 tokens of room, less "query:", which this tokenizer makes three tokens
     )
+
+
+async def test_a_client_is_told_the_limit_of_this_reranker_and_not_the_default_one(mcp_client):
+    told = mcp_client.instructions
+    documented = (await mcp_client.call_tool("how_to_use_aximem_tool", {"tool_name": "create_memory"})).data["description"]
+
+    assert f"at most {LIMIT} tokens, counted with the reranker's tokenizer" in told
+    assert f"a memory over {LIMIT} tokens, counted with the reranker's tokenizer, is refused" in documented
+    assert "445" not in told + documented
