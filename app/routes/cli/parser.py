@@ -78,27 +78,34 @@ def positive_int(value: str) -> int:
     return parsed
 
 
-def _output_flags(*, remote: bool) -> argparse.ArgumentParser:
-    """Flags shared by every tool command; only the client chooses a server."""
+def _json_flags() -> argparse.ArgumentParser:
+    """The ``--json`` flag that every tool command takes, in the client and in the operator line."""
     flags = _flags_parent_parser()
     flags.add_argument(
         "--json",
         action="store_true",
         help='Emit machine-readable JSON (errors become {"error": ...} on stderr)',
     )
-    if remote:
-        flags.add_argument(
-            "--server",
-            metavar="URL",
-            help="Execute against a remote Aximem deployment (beats AXIMEM_SERVER)",
-        )
     return flags
 
 
-def _add_tool_commands(subparsers: Any, *, remote: bool) -> None:
-    """The ``tools``, ``call`` and ``memory`` commands, which both command lines carry."""
-    output_flags = _output_flags(remote=remote)
+def _client_flags() -> argparse.ArgumentParser:
+    """The flags of a client tool command: ``--json``, and the server to use."""
+    flags = _json_flags()
+    flags.add_argument(
+        "--server",
+        metavar="URL",
+        help="Execute against a remote Aximem deployment (beats AXIMEM_SERVER)",
+    )
+    return flags
 
+
+def _add_tool_commands(subparsers: Any, output_flags: argparse.ArgumentParser) -> None:
+    """The ``tools``, ``call`` and ``memory`` commands, which both command lines carry.
+
+    ``output_flags`` is the parent of each command that prints: the client adds ``--server``
+    to ``--json``, the operator line does not, since it never talks to a server.
+    """
     tools = subparsers.add_parser("tools", help="Inspect the available Aximem tools")
     tools_sub = tools.add_subparsers(dest="tools_command", required=True)
     tools_list = tools_sub.add_parser(
@@ -199,7 +206,7 @@ def build_client_parser() -> argparse.ArgumentParser:
         version=f"%(prog)s {get_version()}",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
-    _add_tool_commands(subparsers, remote=True)
+    _add_tool_commands(subparsers, _client_flags())
 
     auth = subparsers.add_parser("auth", help="Connect to a remote deployment")
     auth_sub = auth.add_subparsers(dest="auth_command", required=True)
@@ -283,7 +290,7 @@ def build_admin_parser() -> argparse.ArgumentParser:
     import_.add_argument("path", help="File to read")
     subparsers.add_parser("qdrant-check", help="Compare the Qdrant nodes of a cluster by reading each one on its own")
 
-    _add_tool_commands(subparsers, remote=False)
+    _add_tool_commands(subparsers, _json_flags())
 
     return parser
 

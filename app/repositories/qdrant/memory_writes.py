@@ -105,7 +105,7 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
         Raises:
             MemoryTooLongError: If the memory has more tokens than the models read (see
                 ``_ensure_fits``); nothing is stored
-            EmbedderChangedError: If ``aximem-admin re-embed`` switched the memories to another embedder while the server ran.
+            EmbedderChangedError: If ``aximem re-embed`` switched the memories to another embedder while the server ran.
                 Raised before the write, nothing was stored; raised after it (the switch came during the write), the
                 memory is in the previous generation and may or may not have been carried over, which the text says
             ConflictError: If the memory was stored but the earlier versions of its key could not
@@ -190,7 +190,7 @@ class QdrantMemoryWriteMixin(QdrantMemoryReadMixin):
                 changed
             ConflictError: If concurrent changes kept the write from being applied
             OutcomeUnknownError: If so many writes landed after this one that it cannot be told whether it applied
-            EmbedderChangedError: If ``aximem-admin re-embed`` switched the memories to another embedder while the server ran
+            EmbedderChangedError: If ``aximem re-embed`` switched the memories to another embedder while the server ran
                 (an edit that had landed in the previous generation says that it may or may not have been carried over)
         """
         scope = Scope.of(user_id)

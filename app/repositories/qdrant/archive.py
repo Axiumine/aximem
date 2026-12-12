@@ -167,7 +167,7 @@ class QdrantArchiveAdapter:
 
         Raises:
             ValueError: If the file is not an export of this format
-            EmbedderChangedError: If ``aximem-admin re-embed`` switched the memories to another embedder while the server ran.
+            EmbedderChangedError: If ``aximem re-embed`` switched the memories to another embedder while the server ran.
                 Raised before the first batch is written, nothing was stored; raised after a batch was written (the
                 first included), the batches written so far are in the previous generation and may or may not have been
                 carried over, which the text says, and the import is to be repeated after the restart (what exists is
