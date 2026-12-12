@@ -27,7 +27,8 @@ from app import bootstrap
 from app.bootstrap import build_runtime, load_token_counter
 from app.config.settings import settings
 from app.exceptions import TokenizerUnavailableError
-from app.routes.cli.parser import _run_tool_command, build_parser
+from app.routes.cli.admin import open_local_executor
+from app.routes.cli.parser import build_admin_parser, run_tool_command
 from app.utils import token_counter as token_counter_module
 from app.utils.token_counter import TokenCounter, preload_token_counter
 
@@ -197,12 +198,12 @@ def test_serve_refuses_one_line_before_it_builds_any_model(empty_cache, hanging_
 async def test_a_command_that_runs_in_process_prints_the_cause_without_the_prefix_of_serve(
     empty_cache, hanging_download, monkeypatch, capsys,
 ):
-    """``aximem memory``, ``aximem call`` and ``aximem tools`` build the runtime themselves and print the cause as it is."""
+    """``aximem-admin memory``, ``call`` and ``tools`` build the runtime themselves and print the cause as it is."""
     monkeypatch.setattr(settings, "TIKTOKEN_LOAD_TIMEOUT_SECONDS", 0.3)
     monkeypatch.setattr(bootstrap, "get_embedding_adapter", lambda: pytest.fail("the embedder was built first"))
     monkeypatch.setattr(bootstrap, "get_reranker_adapter", lambda: pytest.fail("the reranker was built first"))
 
-    code = await _run_tool_command(build_parser().parse_args(["tools", "list", "--local"]))
+    code = await run_tool_command(build_admin_parser().parse_args(["tools", "list"]), open_local_executor)
 
     captured = capsys.readouterr()
     refusals = [line for line in captured.err.splitlines() if line.startswith("Error:")]

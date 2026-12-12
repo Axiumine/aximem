@@ -108,7 +108,8 @@ Repository = "https://github.com/Axiumine/aximem"
 Issues = "https://github.com/Axiumine/aximem/issues"
 
 [project.scripts]
-aximem = "main:cli"
+aximem = "app.routes.cli.client:cli"
+aximem-admin = "main:cli"
 
 [build-system]
 # Exact versions: the build of the release commit here and the rebuild of release.yml must produce the same bytes.
@@ -254,6 +255,21 @@ forbidden_modules = ["app.repositories", "app.bootstrap"]
 ignore_imports = [
     "app.routes.cli.local_executor -> app.bootstrap",
     "app.routes.cli.operator_commands -> app.bootstrap",
+]
+
+# `aximem` is the command line an agent may run, so it must hold no path to the data except through a server: the entry
+# module of the client (and everything it imports, directly or not) never reaches the operator entry, the runtime that
+# builds Qdrant and the models, the in-process executor, the operator commands, the repositories or the Qdrant library.
+# The admin side (`main`, `app.routes.cli.admin`) may import all of them. `main` is a module, not a package, so the linter cannot
+# take it as a root: tests/integration/test_cli_client_isolation.py checks it, with the others, on what importing the client loads.
+[[tool.importlinter.contracts]]
+id = "cli-client"
+name = "The aximem client has no path to Qdrant, the models or the operator commands"
+type = "forbidden"
+source_modules = ["app.routes.cli.client"]
+forbidden_modules = [
+    "app.bootstrap", "app.routes.cli.local_executor", "app.routes.cli.operator_commands",
+    "app.routes.cli.admin", "app.repositories", "qdrant_client",
 ]
 
 # ---------------------------------------------------------------------------
@@ -451,6 +467,7 @@ pytest_add_cli_args = [
     "-p", "no:cacheprovider", "-q", "-o", "tmp_path_retention_policy=failed",
     "--ignore=tests/architecture/test_contracts.py",
     "--ignore=tests/architecture/test_licensing_headers.py",  # reads the notice of every source file of the checkout, which the sandbox mutates
+    "--ignore=tests/integration/test_cli_client_isolation.py",  # lists the modules that a client process loads, in a child interpreter per case
     "--ignore=tests/integration/test_cli_env_file_writer.py",
     "--ignore=tests/integration/test_cli_server_origin.py",  # starts the CLI in a subprocess for every case (38 runs), too slow to repeat for each mutant
     "--ignore=tests/integration/test_config_precedence.py",

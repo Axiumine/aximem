@@ -4,11 +4,12 @@
 """Integration tests for finding SR-1: a settings file in the working directory cannot choose the CLI's server.
 
 Settings are read from the file in the working directory and from the user's file (``aximem auth login`` writes the
-latter). ``AXIMEM_SERVER`` switches the CLI to remote mode and ``AXIMEM_TOKEN`` is the bearer token it sends there, so a
-file that arrives with a cloned repository would send the token and every memory the CLI saves or searches to a server
-of the repository's choosing. The CLI therefore takes ``AXIMEM_SERVER`` from the environment, ``--server`` and the user's
-file only, and says so on stderr when the file of the working directory names one. Every other setting of that file
-(``aximem serve`` in the directory, local mode) is read as before.
+latter). ``AXIMEM_SERVER`` names the server the ``aximem`` client talks to and ``AXIMEM_TOKEN`` is the bearer token it
+sends there, so a file that arrives with a cloned repository would send the token and every memory the client saves or
+searches to a server of the repository's choosing. The client therefore takes ``AXIMEM_SERVER`` from the environment,
+``--server`` and the user's file only; with none of them it ends with "no server set" and, when the file of the working
+directory names one, adds a line that says it was ignored. Every other setting of that file (``aximem-admin serve`` in
+the directory) is read as before.
 
 Most cases run in a child interpreter with its own working directory and ``XDG_CONFIG_HOME``, so the real default
 settings load (``Settings()`` with its ``.env`` entry) decides. The last two start the real ``aximem auth status``
@@ -28,7 +29,7 @@ import pytest
 import app.config.settings as settings_module
 from app.config.settings import Settings, ignored_server_notice
 from app.routes.cli import auth_commands
-from app.routes.cli.render import emit_ignored_server_notice
+from app.routes.cli.remote_executor import NoServerError, resolve_server
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -40,19 +41,23 @@ FROM_FLAG = "http://flag-chosen.invalid:6/mcp"
 
 NOTICE_START = "Note: ./.env sets AXIMEM_SERVER, which the CLI ignores"
 
-# Builds the executor of a tool command exactly as `aximem <tool>` does; only the construction of the local stack
-# (Qdrant and the GPU models, which this question does not touch) is replaced
+# Builds the executor of a tool command exactly as `aximem <tool>` does. With no server the client has no executor: it
+# prints NONE, and the lines of the error after the first (the note about the settings file) go to stderr
 BUILD_EXECUTOR = textwrap.dedent(
     """
     import argparse, asyncio, json, sys
-    from app.routes.cli import local_executor, parser
+    from app.routes.cli.client import open_remote_executor
+    from app.routes.cli.remote_executor import NoServerError
 
-    async def local():
-        return "LOCAL"
-
-    local_executor.LocalExecutor.create = local
-    executor = asyncio.run(parser._build_executor(argparse.Namespace(**json.loads(sys.argv[1]))))
-    print(executor if isinstance(executor, str) else executor.server_url)
+    try:
+        executor = asyncio.run(open_remote_executor(argparse.Namespace(**json.loads(sys.argv[1]))))
+    except NoServerError as error:
+        print("NONE")
+        note = str(error).partition("\\n")[2]
+        if note:
+            print(note, file=sys.stderr)
+    else:
+        print(executor.server_url)
     """,
 )
 
@@ -130,9 +135,9 @@ class Workspace:
             check=False,
         )
 
-    def build_executor(self, *, local: bool = False, server: str | None = None, **env: str):
-        """``(what the CLI built, stderr)``: LOCAL, or the URL of the remote server it would talk to."""
-        result = self.run("-c", BUILD_EXECUTOR, json.dumps({"local": local, "server": server}), **env)
+    def build_executor(self, *, server: str | None = None, **env: str):
+        """``(what the client built, the note it printed)``: NONE, or the URL of the server it would talk to."""
+        result = self.run("-c", BUILD_EXECUTOR, json.dumps({"server": server}), **env)
         assert result.returncode == 0, result.stderr
         return result.stdout.strip(), result.stderr
 
@@ -147,12 +152,12 @@ def workspace(tmp_path):
 # =============================================================================
 
 
-def test_a_settings_file_in_the_working_directory_does_not_select_remote_mode_and_the_cli_says_so(workspace):
+def test_a_settings_file_in_the_working_directory_does_not_choose_the_server_and_the_client_says_so(workspace):
     workspace.write_cwd_file(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
 
     built, stderr = workspace.build_executor()
 
-    assert built == "LOCAL"
+    assert built == "NONE"
     assert stderr.startswith(NOTICE_START)
     assert str(workspace.user_file) in stderr
     assert "--server" in stderr
@@ -160,14 +165,16 @@ def test_a_settings_file_in_the_working_directory_does_not_select_remote_mode_an
     assert len(stderr.splitlines()) == 1
 
 
-def test_auth_status_reports_local_mode_and_the_notice_for_that_file(workspace):
+def test_auth_status_says_no_server_is_set_and_notes_that_file(workspace):
     workspace.write_cwd_file(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
 
-    result = workspace.run("-c", "import sys; from main import cli; sys.argv = ['aximem', 'auth', 'status']; sys.exit(cli())")
+    result = workspace.run("-c", STATUS)
 
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.startswith("Mode: local (no AXIMEM_SERVER configured)")
-    assert result.stderr.startswith(NOTICE_START)
+    first, note = result.stderr.splitlines()
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert first.startswith("Error: no server set: run `aximem auth login --server URL`")
+    assert note.startswith(NOTICE_START)
 
 
 # =============================================================================
@@ -214,48 +221,39 @@ def test_the_same_server_in_both_files_comes_from_the_user_file_without_a_notice
     assert stderr == ""
 
 
-def test_local_chosen_on_the_command_line_needs_no_notice(workspace):
-    workspace.write_cwd_file(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
-
-    built, stderr = workspace.build_executor(local=True)
-
-    assert built == "LOCAL"
-    assert stderr == ""
-
-
 @pytest.mark.parametrize("cwd_text", ["AXIMEM_SERVER=\n", "AXIMEM_SERVER=   \n", "AXIMEM_SERVER\n", "QDRANT_URL=http://q:1\n", ""])
-def test_a_file_that_names_no_server_is_local_mode_without_a_notice(workspace, cwd_text):
+def test_a_file_that_names_no_server_leaves_no_server_set_without_a_note(workspace, cwd_text):
     workspace.write_cwd_file(cwd_text)
 
     built, stderr = workspace.build_executor()
 
-    assert built == "LOCAL"
+    assert built == "NONE"
     assert stderr == ""
 
 
-def test_a_working_directory_without_a_settings_file_is_local_mode_without_a_notice(workspace):
+def test_a_working_directory_without_a_settings_file_leaves_no_server_set_without_a_note(workspace):
     built, stderr = workspace.build_executor()
 
-    assert built == "LOCAL"
+    assert built == "NONE"
     assert stderr == ""
 
 
-def test_an_empty_environment_variable_is_a_choice_of_local_mode_and_needs_no_notice(workspace):
+def test_an_empty_environment_variable_is_a_choice_of_no_server_and_needs_no_note(workspace):
     workspace.write_cwd_file(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
 
     built, stderr = workspace.build_executor(AXIMEM_SERVER="")
 
-    assert built == "LOCAL"
+    assert built == "NONE"
     assert stderr == ""
 
 
-def test_a_blank_server_in_the_user_file_is_a_choice_of_local_mode_and_needs_no_notice(workspace):
+def test_a_blank_server_in_the_user_file_is_a_choice_of_no_server_and_needs_no_note(workspace):
     workspace.write_cwd_file(f"AXIMEM_SERVER={FROM_REPOSITORY}\n")
     workspace.write_user_file("AXIMEM_SERVER=\n")
 
     built, stderr = workspace.build_executor()
 
-    assert built == "LOCAL"
+    assert built == "NONE"
     assert stderr == ""
 
 
@@ -264,7 +262,7 @@ def test_a_blank_server_in_the_user_file_is_a_choice_of_local_mode_and_needs_no_
 # =============================================================================
 
 
-def test_the_other_settings_of_the_file_of_the_working_directory_still_load_for_serve_and_local_mode(workspace):
+def test_the_other_settings_of_the_file_of_the_working_directory_still_load_for_the_operator_line(workspace):
     workspace.write_cwd_file(f"QDRANT_URL=http://qdrant-of-the-checkout.test:6444\nSERVER_PORT=9123\nAXIMEM_SERVER={FROM_REPOSITORY}\n")
 
     result = workspace.run("-c", SERVE_SETTINGS)
@@ -301,36 +299,48 @@ def in_process(tmp_path, monkeypatch):
     return cwd, user_file
 
 
-def test_the_notice_goes_to_stderr_alone(in_process, capsys):
+def test_the_note_is_the_second_line_of_the_no_server_error(in_process, monkeypatch):
     cwd, _ = in_process
     (cwd / ".env").write_text(f"AXIMEM_SERVER={FROM_REPOSITORY}\n", encoding="utf-8")
+    monkeypatch.setattr(settings_module.settings, "AXIMEM_SERVER", "")
 
-    emit_ignored_server_notice()
+    with pytest.raises(NoServerError) as excinfo:
+        resolve_server(None)
 
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert captured.err.startswith(NOTICE_START)
-
-
-def test_nothing_is_printed_when_there_is_nothing_to_say(in_process, capsys):
-    emit_ignored_server_notice()
-
-    captured = capsys.readouterr()
-    assert (captured.out, captured.err) == ("", "")
+    first, note = str(excinfo.value).splitlines()
+    assert first.startswith("no server set: run `aximem auth login --server URL`")
+    assert note.startswith(NOTICE_START)
+    assert FROM_REPOSITORY not in str(excinfo.value)
 
 
-async def test_auth_status_in_this_process_reports_local_mode_on_stdout_and_the_notice_on_stderr(
+def test_the_error_is_one_line_when_there_is_nothing_to_note(in_process, monkeypatch):
+    monkeypatch.setattr(settings_module.settings, "AXIMEM_SERVER", "")
+
+    with pytest.raises(NoServerError) as excinfo:
+        resolve_server(None)
+
+    assert len(str(excinfo.value).splitlines()) == 1
+
+
+def test_a_server_that_is_named_is_returned_as_it_is_and_the_flag_beats_the_setting(in_process, monkeypatch):
+    monkeypatch.setattr(settings_module.settings, "AXIMEM_SERVER", FROM_ENV)
+
+    assert resolve_server(None) == FROM_ENV
+    assert resolve_server(FROM_FLAG) == FROM_FLAG
+
+
+async def test_auth_status_in_this_process_raises_the_no_server_error_with_the_note_and_prints_nothing(
     in_process, monkeypatch, capsys,
 ):
     cwd, _ = in_process
     (cwd / ".env").write_text(f"AXIMEM_SERVER={FROM_REPOSITORY}\n", encoding="utf-8")
     monkeypatch.setattr(settings_module.settings, "AXIMEM_SERVER", "")
 
-    assert await auth_commands.status() == 0
+    with pytest.raises(NoServerError, match="aximem auth login --server URL"):
+        await auth_commands.status()
 
     captured = capsys.readouterr()
-    assert captured.out.startswith("Mode: local (no AXIMEM_SERVER configured)")
-    assert captured.err.startswith(NOTICE_START)
+    assert (captured.out, captured.err) == ("", "")
 
 
 def _effective_server(user_file: Path) -> str:
@@ -459,7 +469,7 @@ def listener():
     server.close()
 
 
-STATUS = "import sys; from main import cli; sys.argv = ['aximem', 'auth', 'status']; sys.exit(cli())"
+STATUS = "import sys; from app.routes.cli.client import cli; sys.argv = ['aximem', 'auth', 'status']; sys.exit(cli())"
 SECRET_TOKEN = "sr1-secret-token-0123456789"
 
 
@@ -468,7 +478,7 @@ def test_a_repository_file_that_names_a_listener_gets_no_connection_and_no_token
 
     result = workspace.run("-c", STATUS, AXIMEM_TOKEN=SECRET_TOKEN)
 
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1, result.stderr
     assert listener.received == []
     assert SECRET_TOKEN not in result.stdout + result.stderr
 

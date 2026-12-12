@@ -3,7 +3,7 @@
 
 """E2E tests: the throwaway server boots and takes writes whatever the host looks like.
 
-Boots the real `aximem serve` console script as an OS subprocess (the test Qdrant node,
+Boots the real `aximem-admin serve` console script as an OS subprocess (the test Qdrant node,
 AUTH_MODE=none) from hosts that used to break the harness: a shell or user-config dotenv file
 restricting the instance's scopes, and an un-activated venv with a proxy configured for
 every non-loopback request. A write tool call (create_memory) is the canary - it needs

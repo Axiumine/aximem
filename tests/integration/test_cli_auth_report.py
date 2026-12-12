@@ -11,6 +11,7 @@ import pytest
 
 from app.config.settings import settings
 from app.routes.cli import auth_commands
+from app.routes.cli.remote_executor import NoServerError
 
 UNREACHABLE = "http://127.0.0.1:9"
 
@@ -117,15 +118,19 @@ async def test_login_that_the_server_refuses_saves_nothing_and_says_why_without_
     assert not env_file.exists()
 
 
-async def test_status_without_a_server_reports_local_mode_and_every_qdrant_node(monkeypatch, capsys):
+async def test_status_without_a_server_is_the_no_server_error_and_names_no_qdrant_node(monkeypatch, tmp_path, capsys):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(settings, "AXIMEM_SERVER", "")
     monkeypatch.setattr(settings, "QDRANT_URL", "http://a:6333,http://b:6333")
 
-    assert await auth_commands.status() == 0
+    with pytest.raises(NoServerError) as raised:
+        await auth_commands.status()
 
     captured = capsys.readouterr()
-    assert captured.out == "Mode: local (no AXIMEM_SERVER configured)\nQdrant: http://a:6333, http://b:6333\n"
-    assert captured.err == ""
+    assert str(raised.value) == (
+        "no server set: run `aximem auth login --server URL` (or set AXIMEM_SERVER, or pass --server)"
+    )
+    assert (captured.out, captured.err) == ("", "")
 
 
 async def test_status_of_a_server_uses_the_client_it_is_given_and_says_no_credential_was_sent(capsys):

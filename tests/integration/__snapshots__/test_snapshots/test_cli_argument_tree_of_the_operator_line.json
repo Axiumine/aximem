@@ -1,0 +1,612 @@
+{
+  "aximem-admin": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "--version"
+      ],
+      "help": "show program's version number and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    }
+  ],
+  "aximem-admin backup": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": false,
+      "flags": [
+        "--force"
+      ],
+      "help": "Back up even if the nodes of a replicated deployment disagree",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    }
+  ],
+  "aximem-admin call": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": false,
+      "flags": [
+        "--json"
+      ],
+      "help": "Emit machine-readable JSON (errors become {\"error\": ...} on stderr)",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "tool"
+      ],
+      "help": "Tool name",
+      "nargs": null,
+      "required": true,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": {},
+      "flags": [
+        "--args"
+      ],
+      "help": "Tool arguments as a JSON object",
+      "nargs": null,
+      "required": false,
+      "type": "_json_object"
+    }
+  ],
+  "aximem-admin export": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "path"
+      ],
+      "help": "File to write",
+      "nargs": null,
+      "required": true,
+      "type": null
+    }
+  ],
+  "aximem-admin import": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "path"
+      ],
+      "help": "File to read",
+      "nargs": null,
+      "required": true,
+      "type": null
+    }
+  ],
+  "aximem-admin memory": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    }
+  ],
+  "aximem-admin memory get": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": false,
+      "flags": [
+        "--json"
+      ],
+      "help": "Emit machine-readable JSON (errors become {\"error\": ...} on stderr)",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "memory_id"
+      ],
+      "help": "Memory id",
+      "nargs": null,
+      "required": true,
+      "type": "uuid_value"
+    }
+  ],
+  "aximem-admin memory recent": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": false,
+      "flags": [
+        "--json"
+      ],
+      "help": "Emit machine-readable JSON (errors become {\"error\": ...} on stderr)",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": 10,
+      "flags": [
+        "-n",
+        "--limit"
+      ],
+      "help": "Number of memories to show (default: 10)",
+      "nargs": null,
+      "required": false,
+      "type": "int"
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-p",
+        "--project"
+      ],
+      "help": "Project scope (a free-form label) to list",
+      "nargs": null,
+      "required": false,
+      "type": null
+    }
+  ],
+  "aximem-admin memory save": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": false,
+      "flags": [
+        "--json"
+      ],
+      "help": "Emit machine-readable JSON (errors become {\"error\": ...} on stderr)",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "content"
+      ],
+      "help": "Memory content",
+      "nargs": null,
+      "required": true,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "--title"
+      ],
+      "help": "Short scannable title",
+      "nargs": null,
+      "required": true,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": 5,
+      "flags": [
+        "--importance"
+      ],
+      "help": "Importance 1-10 (default: 5)",
+      "nargs": null,
+      "required": false,
+      "type": "int"
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-p",
+        "--project"
+      ],
+      "help": "Project scope (a free-form label) to save the memory in",
+      "nargs": null,
+      "required": false,
+      "type": null
+    }
+  ],
+  "aximem-admin memory search": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": false,
+      "flags": [
+        "--json"
+      ],
+      "help": "Emit machine-readable JSON (errors become {\"error\": ...} on stderr)",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "query"
+      ],
+      "help": "Search query",
+      "nargs": null,
+      "required": true,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-c",
+        "--context"
+      ],
+      "help": "Why you are searching (required; improves ranking)",
+      "nargs": null,
+      "required": true,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-n",
+        "--limit"
+      ],
+      "help": "Maximum number of memories to return",
+      "nargs": null,
+      "required": false,
+      "type": "int"
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-p",
+        "--project"
+      ],
+      "help": "Project scope (a free-form label) to search in",
+      "nargs": null,
+      "required": false,
+      "type": null
+    }
+  ],
+  "aximem-admin qdrant-check": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    }
+  ],
+  "aximem-admin re-embed": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": 20,
+      "flags": [
+        "--batch-size"
+      ],
+      "help": "Batch size for re-embedding (default: 20)",
+      "nargs": null,
+      "required": false,
+      "type": "positive_int"
+    },
+    {
+      "choices": null,
+      "default": false,
+      "flags": [
+        "--dry-run"
+      ],
+      "help": "Show what would happen without making changes",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    }
+  ],
+  "aximem-admin restore": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "path"
+      ],
+      "help": "Directory of the backup set",
+      "nargs": null,
+      "required": true,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": false,
+      "flags": [
+        "--yes"
+      ],
+      "help": "Confirm that the data in Qdrant is replaced",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    }
+  ],
+  "aximem-admin serve": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": [
+        "http",
+        "stdio"
+      ],
+      "default": "stdio",
+      "flags": [
+        "--transport"
+      ],
+      "help": "Transport method (default: stdio for MCP clients)",
+      "nargs": null,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": "0.0.0.0",
+      "flags": [
+        "--host"
+      ],
+      "help": "HTTP host (default: %(default)s)",
+      "nargs": null,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": 8020,
+      "flags": [
+        "--port"
+      ],
+      "help": "HTTP port (default: 8020)",
+      "nargs": null,
+      "required": false,
+      "type": "int"
+    }
+  ],
+  "aximem-admin tools": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    }
+  ],
+  "aximem-admin tools info": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": false,
+      "flags": [
+        "--json"
+      ],
+      "help": "Emit machine-readable JSON (errors become {\"error\": ...} on stderr)",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "tool"
+      ],
+      "help": "Tool name",
+      "nargs": null,
+      "required": true,
+      "type": null
+    }
+  ],
+  "aximem-admin tools list": [
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "-h",
+        "--help"
+      ],
+      "help": "show this help message and exit",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": false,
+      "flags": [
+        "--json"
+      ],
+      "help": "Emit machine-readable JSON (errors become {\"error\": ...} on stderr)",
+      "nargs": 0,
+      "required": false,
+      "type": null
+    },
+    {
+      "choices": null,
+      "default": null,
+      "flags": [
+        "--category"
+      ],
+      "help": "Filter by tool category (e.g. memory, linking)",
+      "nargs": null,
+      "required": false,
+      "type": null
+    }
+  ]
+}

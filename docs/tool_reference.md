@@ -549,7 +549,7 @@ total = result["total_count"]   # how many matched in total
 Embed memories of the calling tenant again with the configured embedder, and refresh their automatic links, without
 touching any other tenant and without switching the vector collection. Use it to repair a memory whose embedding or
 links are missing or stale (for example one that `create_memory` stored but could not link); the operator command
-`aximem re-embed` is the whole-store migration that this tool is not.
+`aximem-admin re-embed` is the whole-store migration that this tool is not.
 
 **Parameters:**
 - `memory_ids` (optional, List[UUID string]): Memories to rebuild. A list must not be empty; leave it out (or `null`) to rebuild the project or the whole tenant

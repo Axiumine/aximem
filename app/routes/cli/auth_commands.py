@@ -26,9 +26,10 @@ from app.routes.cli.remote_executor import (
     RemoteExecutor,
     bearer_token_from_env,
     normalize_server_url,
+    resolve_server,
     strip_url_userinfo,
 )
-from app.routes.cli.render import emit_ignored_server_notice, redact_urls_in_text
+from app.routes.cli.render import redact_urls_in_text
 from app.utils.url_helpers import redact_url
 
 # The settings file is parsed as UTF-8 (settings.py). A module-level constant: the one spelling of the codec.
@@ -140,21 +141,13 @@ async def login(
 
 
 async def status(*, server: str | None = None, client_factory: ClientFactory | None = None) -> int:
-    """Report the active mode; in remote mode prove the credentials work.
+    """Report the active server and prove the credentials work.
 
     A status check must never change state. It sends the AXIMEM_TOKEN bearer token, if
     set, to the server and asks for the tool list: a rejected or expired token therefore
     fails fast as "not authenticated", while a server in AUTH_MODE=none answers without one.
     """
-    from app.config.settings import settings
-
-    url = server or settings.AXIMEM_SERVER
-    if not url:
-        emit_ignored_server_notice()
-        print("Mode: local (no AXIMEM_SERVER configured)")
-        print(f"Qdrant: {', '.join(settings.qdrant_urls)}")
-        return 0
-
+    url = resolve_server(server)  # NoServerError, which the command reports as exit code 1
     token = bearer_token_from_env()
     executor = RemoteExecutor(url, token=token, client_factory=client_factory)
 

@@ -76,7 +76,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   `model-unavailable`; the `rerank_score` is on the scale of its model, and only the order is a contract. **Layout guard:** the
   collection generation records the pooling and the two prefixes (and the revision when the model names one) beside the model and the
   width, and a start, or a write, under another profile is refused with `re-embed needed` and the differences named; a collection
-  made before profiles counts as CLS pooling and no prefix, so the default model keeps starting; `aximem --re-embed` writes the new
+  made before profiles counts as CLS pooling and no prefix, so the default model keeps starting; `aximem-admin re-embed` writes the new
   profile. **The `model-matrix` gate** (`scripts/quality/model_matrix.py`, in `pre-push` before `mutation`, only when a push touches
   the models or the matrix) builds each listed model on the GPU and holds it to its CPU fp32 reference: `tests/models` and the
   fixtures of `tests/fixtures/models` (vectors to a cosine of 0.9999, rerank scores to 1e-3, prefixes, Matryoshka widths, retrieval and
@@ -138,7 +138,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   `jmespath` 1.1.0, `python-dateutil` 2.9.0.post0 and `s3transfer` 0.19.3 and moves no other pin; the AWS client libraries,
   which the SDK's AWS authentication uses, make an install of the package larger.
 - **An example systemd unit and a guide to run the server as a service** ([docs/systemd.md](docs/systemd.md), files in
-  `contrib/systemd/`). `aximem.service` runs `aximem serve --transport http` as a dedicated unprivileged account, with the
+  `contrib/systemd/`). `aximem.service` runs `aximem-admin serve --transport http` as a dedicated unprivileged account, with the
   program installed as a uv tool under `/opt/aximem` (outside every home directory), `StateDirectory=aximem` holding the models,
   the engines, the token-counter data and the backups (`EMBEDDING_MODEL_DIR`, `RERANKING_MODEL_DIR`,
   `EMBEDDING_ENGINE_CACHE_DIR`, `RERANKING_ENGINE_CACHE_DIR`, `BACKUP_DIR`, `TIKTOKEN_CACHE_DIR`), and the settings and secrets in
@@ -146,8 +146,8 @@ without the mark, with the commit that landed it, in the commit that lands it.
   (`NoNewPrivileges`, `PrivateTmp`, `ProtectHome`, `ProtectSystem=strict` and others) was tried with the TensorRT embedder and
   reranker on an NVIDIA GPU and leaves the device files open: `PrivateDevices` is not set, and the unit says why. It restarts on
   failure without a start limit, because the server refuses to start while the GPU, the driver or Qdrant is unavailable.
-  `aximem-export.service` and `aximem-export.timer` run `aximem export` every day to `/var/backups/aximem`. The guide covers the
-  install, the first start (the engines are built), upgrades, a changed embedding model (`aximem re-embed` with the service
+  `aximem-export.service` and `aximem-export.timer` run `aximem-admin export` every day to `/var/backups/aximem`. The guide covers the
+  install, the first start (the engines are built), upgrades, a changed embedding model (`aximem-admin re-embed` with the service
   stopped), a Prometheus scrape configuration with the firewall rule that keeps the metrics endpoint private, registering the
   server in an MCP client, and the failures one meets. The README and the Configuration Guide link to it. These are examples, not
   an installer, and nothing in `app/` changed.
@@ -172,7 +172,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 - **A Prometheus metrics endpoint, off by default** (item 2.9 of the owner's plan, for the Grafana dashboard of item 3.6). With
   `METRICS_ENABLED=true` the server serves its own numbers in the Prometheus text format from a small HTTP server of its own, on
-  `METRICS_LISTEN` (`host:port`, `127.0.0.1:9464` by default), apart from the MCP and REST server; `aximem serve` refuses to
+  `METRICS_LISTEN` (`host:port`, `127.0.0.1:9464` by default), apart from the MCP and REST server; `aximem-admin serve` refuses to
   start with `Error: METRICS_LISTEN cannot be served on <host>:<port>: <cause>` when the address is taken, and only a server
   starts it (the local CLI builds its own runtime and never binds the port). It uses the standard `prometheus_client` library,
   a new dependency (`prometheus-client` 0.26.0, pinned in `pyproject.toml` and `uv.lock`), and a registry of its own with the
@@ -281,6 +281,54 @@ without the mark, with the commit that landed it, in the commit that lands it.
     embedder's tokens whatever the reranker's tokenizer is).
 
 ### Changed
+
+- **Breaking: the command line is split into `aximem`, for clients, and `aximem-admin`, for operators** (owner decision 2026-12-11).
+  People give the CLI to their agents to save tokens, and one program held both the client verbs and the operator verbs, so an
+  agent that may run `aximem memory search` could also run `aximem restore --yes`; the client could also go straight to Qdrant
+  (`--local`, and local was the default when no server was set). Now the one wheel installs two console scripts. `aximem` has
+  `tools`, `call`, `memory`, `auth` and `--version`, reaches the data through a server only, and has no code path to Qdrant (the
+  import-linter contract `cli-client` forbids its entry module the bootstrap, the in-process executor, the operator commands,
+  the repositories and the Qdrant library). `aximem-admin` holds everything that needs the Qdrant key. A permission rule can
+  therefore allow `aximem` and deny `aximem-admin`, and the client `--help` lists no operator verb. The wall itself is the OS
+  user that holds the key and the mode of its file, not the command name: [Security: Two CLIs](docs/security.md#two-clis)
+  says what the split does not stop (passwordless `sudo`, the group `docker`, stdio).
+
+  | Before | Now |
+  |---|---|
+  | `aximem serve ...` | `aximem-admin serve ...` |
+  | `aximem re-embed ...` | `aximem-admin re-embed ...` |
+  | `aximem backup`, `restore`, `export`, `import`, `qdrant-check` | `aximem-admin backup`, `restore`, `export`, `import`, `qdrant-check` |
+  | bare `aximem`, `aximem --transport ...`, `aximem --re-embed ...` (the launcher, also `uvx aximem`) | `aximem-admin`, `aximem-admin --transport ...`, `aximem-admin --re-embed ...` (also `uvx --from aximem aximem-admin`, and `uv run main.py` as before); bare `aximem` prints its help and starts no server |
+  | `aximem memory\|tools\|call --local`, or with no server set | `aximem-admin memory\|tools\|call`, which always run in process (no `--server`, no `--local`), for repair while the server is down |
+  | `aximem memory\|tools\|call`, `aximem auth` against a server | unchanged: `aximem ...` with `--server URL` or `AXIMEM_SERVER` |
+
+  - **Exit codes.** `aximem` with neither `--server` nor `AXIMEM_SERVER` ends with exit code 1 and the line below; it never
+    falls back to Qdrant, and `aximem auth status` ends the same way (it used to print the local mode). An operator verb or a
+    flag of the launcher (`--transport`, `--host`, `--port`, `--re-embed`, `--batch-size`, `--dry-run`) ends with exit code 2
+    and a line such as the second one below; nothing runs, and there is no alias that still serves the old spelling. `--local`
+    is removed and is an unknown flag (exit code 2).
+
+    ```text
+    Error: no server set: run `aximem auth login --server URL` (or set AXIMEM_SERVER, or pass --server)
+    Error: `aximem backup` moved to `aximem-admin backup`
+    ```
+
+  - **What to change.** The unit of a service (`ExecStart=.../aximem-admin serve --transport http ...`; the example units in
+    `contrib/systemd/` and [docs/systemd.md](docs/systemd.md) are updated), the script of a nightly export (`aximem-admin export`),
+    and every MCP client entry that starts the server itself: `uvx aximem` or a bare `aximem` becomes
+    `uvx --from aximem aximem-admin serve --transport stdio` or `aximem-admin serve --transport stdio` (the guides of
+    [docs/connectivity_guide.md](docs/connectivity_guide.md) and of Claude Code, Cursor, Codex, Gemini CLI, OpenCode and Copilot CLI
+    are updated, and the Cursor install link carries the new command). An HTTP entry changes nothing. The Nix flake wraps both
+    commands and runs `aximem-admin` as its default app (`nix run .`).
+  - **Documents.** The README, the configuration guide ("CLI Configuration" now lists what moved), the embedding migration guide,
+    the GPU models guide, `docs/security.md` (a new section "Two CLIs", the requirement SEC-8, and SEC-7 and SEC-3 for the client),
+    the skills `aximem-cli-setup` and `aximem-mcp-setup`, `architecture.md` and `.env.example` name the command that runs each
+    verb. Not in this change: a client-only package without the Qdrant and TensorRT dependencies, and a hard delete command.
+  - **Proof and follow-through.** `tests/integration/test_cli_client_isolation.py` lists the modules that a client process really
+    loads (none of the operator side, Qdrant or the models), in step with the contract. The package gate refuses a wheel whose
+    `entry_points.txt` is not exactly both scripts and the wheel gate runs `--help` of each. The release smoke script and the
+    test harness start the server with `aximem-admin`, and the messages that told an operator to run `aximem re-embed` say
+    `aximem-admin re-embed`. The code is `app/routes/cli/client.py`, `admin.py` and `parser.py`.
 
 - **The `mutation` gate mutates the functions that a push changes, not whole modules** (owner decision). A change of 25
   modules and 7,800 lines is about 8,000 mutants, 15 to 18 hours of the GPU, more than the 4 hours that the runner job may take. The
@@ -455,7 +503,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   memories` (a `MemoryTooLongError`, a `ValueError` that MCP clients are shown as written, and a 400 on REST). Nothing is embedded
   or stored. The 2,000-character limit stays as a first, cheap check, and the tool descriptions say about 1,200 characters of
   technical text instead of "max ~400 words". What does not change: an edit that leaves the text alone (importance, project) is not
-  refused, so a memory stored before the limit stays editable; `aximem import` and `re-embed` do not check the size; with a remote
+  refused, so a memory stored before the limit stays editable; `aximem-admin import` and `re-embed` do not check the size; with a remote
   embeddings provider (the server holds no tokenizer for it) only the character limits apply. New setting
   `MEMORY_QUERY_RESERVED_TOKENS` (default 64, 0 to 508).
   - **The reranker shortens the query, never the memory.** The pair is truncated on the query side only (the tokenizer's
@@ -473,7 +521,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
     `main` and the Python package `app`;
   - the variables are `AXIMEM_SERVER`, `AXIMEM_TOKEN`, `AXIMEM_SCOPES` and `AXIMEM_ALLOWED_HOSTS` (and `AXIMEM_VERSION` for the
     Nix build). A variable of the old names (any `AXMEM_*`, in the environment or in a settings file) is **refused, not
-    ignored**: the server (`aximem serve` and the launcher with `--transport`) and the CLI commands that run in this process
+    ignored**: the server (`aximem-admin serve` and the launcher with `--transport`) and the CLI commands that run in this process
     (local mode: no `--server`) end at start with `Error: Variables of the old product name are set and are not read any more:
     AXMEM_SCOPES (now AXIMEM_SCOPES), ...`, which names each variable and its `AXIMEM_` name, even when the new one is set too
     and never with a value (the operator commands and the CLI against a `--server` do not use the scope ceiling and do not check). Ignoring an `AXMEM_SCOPES` would have raised the instance ceiling to `*`
@@ -486,7 +534,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
     name (its tools were `mcp__axmem__...`);
   - the metadata key under which a memory collection records its embedder is `aximem_embedder` (it was `axmem_embedder`), and
     the format name of an export file is `aximem-export` (it was `axmem-export`). Both new names are the only ones written, and
-    what the release candidates wrote is still read, because it is data and not a name: `aximem import` accepts an export
+    what the release candidates wrote is still read, because it is data and not a name: `aximem-admin import` accepts an export
     whose header says `axmem-export` (same version, so a backup of `axmem` 0.6.0rc1 or rc2 imports), and a memory collection
     that records its embedder only under `axmem_embedder` is judged by that record (a different embedder is refused as before)
     and gets the record again under the new key at the next start, with one info line;
@@ -505,7 +553,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   - move the settings file `~/.config/axmem/.env` to `~/.config/aximem/.env` and rename `AXMEM_SERVER`, `AXMEM_TOKEN`,
     `AXMEM_SCOPES` and `AXMEM_ALLOWED_HOSTS` wherever they are set (a shell profile, a unit file, a client configuration, a
     settings file): the start is refused while one is left;
-  - nothing to do for an export file written by a release candidate: `aximem import <file>` reads it.
+  - nothing to do for an export file written by a release candidate: `aximem-admin import <file>` reads it.
 
   The old PyPI project `axmem` holds `0.6.0rc1` and `0.6.0rc2`; the first `aximem` release is pending, and until it exists the
   README tells how to install from a checkout. The two old versions are to be yanked with the reason "renamed to aximem".
@@ -518,7 +566,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   of the server: the embedder and the reranker together hold 1.26 GiB with the defaults, against 4.09 GiB (measured on an RTX PRO
   4000 Blackwell, driver 620.70.10, TensorRT 11.4.0.106), and each further reranker worker 0.56 GiB more, against 1.79 GiB.
   Search and saving are not affected: a search is one query and 20 candidates, one pass each, and a save is one text. Longer lists
-  were already split into chunks of the largest batch, so `aximem import` and `aximem re-embed` make more embedder passes:
+  were already split into chunks of the largest batch, so `aximem-admin import` and `aximem-admin re-embed` make more embedder passes:
   1,000 memory-sized texts (about 360 tokens) took 2.30 s at a batch of 8 and 2.92 s at 64 on a nearly idle card, and 2.76 s at 1.
   The sequence limit stays 512 tokens, and results do not depend on the batch: the vectors of engines of batch 1 to 64 differ by at
   most 2e-7 per component and the rerank scores of batch 10 to 64 by at most 3e-6, in the same order. The largest batch is part of

@@ -88,7 +88,7 @@ GUARDED_SERVER = textwrap.dedent(
 
     socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo = connect, connect_ex, getaddrinfo
 
-    sys.argv = ["aximem", "serve", "--transport", "http", "--host", "127.0.0.1", "--port", sys.argv[1]]
+    sys.argv = ["aximem-admin", "serve", "--transport", "http", "--host", "127.0.0.1", "--port", sys.argv[1]]
     import main
 
     raise SystemExit(main.cli())

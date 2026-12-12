@@ -3,7 +3,7 @@
 
 """E2E test: the real ``serve`` path serves HTTPS when it is given a certificate and a key.
 
-The server boots in a child process, as ``aximem serve`` does (``main._serve`` runs the whole start-up: the settings
+The server boots in a child process, as ``aximem-admin serve`` does (``main._serve`` runs the whole start-up: the settings
 checks, the models, Qdrant, then uvicorn), with ``AUTH_MODE=static``, a certificate chain made for the test and a real
 Qdrant node. The client verifies the certificate against the authority of the test and talks REST over TLS.
 """

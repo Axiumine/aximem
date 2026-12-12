@@ -6,17 +6,17 @@ Custom commands for using Aximem with [Gemini CLI](https://github.com/google-gem
 
 ## Prerequisites
 
-Ensure Aximem MCP server is configured. The first `aximem` release is pending on PyPI; until it is out, `uv tool install .` in a checkout puts the `aximem` command on your `PATH`.
-After it, `uv tool install --extra-index-url https://pypi.nvidia.com aximem` does, and `uvx aximem`
-runs it without installing. Aximem also fails closed: a server with no `AUTH_MODE` exits at start. A server that Gemini CLI starts
+Ensure Aximem MCP server is configured. The first `aximem` release is pending on PyPI; until it is out, `uv tool install .` in a checkout puts the `aximem` and `aximem-admin` commands on your `PATH`.
+After it, `uv tool install --extra-index-url https://pypi.nvidia.com aximem` does, and `uvx --from aximem aximem-admin`
+runs the server without installing. Aximem also fails closed: a server with no `AUTH_MODE` exits at start. A server that Gemini CLI starts
 runs over STDIO, which carries no bearer token, so set `AUTH_MODE=none` for it once, in the user config file (every
 request is then the one local tenant, `DEFAULT_TENANT`):
 
 ```bash
 mkdir -p ~/.config/aximem && echo "AUTH_MODE=none" >> ~/.config/aximem/.env
 
-# STDIO transport (recommended for local use); a bare `aximem` serves over STDIO
-gemini mcp add aximem aximem
+# STDIO transport (recommended for local use); a bare `aximem-admin` serves over STDIO
+gemini mcp add aximem aximem-admin
 
 # Or HTTP transport. A server on this machine started with AUTH_MODE=none and SERVER_HOST=127.0.0.1 needs no credential
 gemini mcp add -t http aximem http://localhost:8020/mcp

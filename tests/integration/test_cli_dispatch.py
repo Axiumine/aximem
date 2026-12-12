@@ -2,12 +2,13 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only AND MIT
 
-"""Integration tests for CLI dispatch (docs/dev/cli_plan.md phase 2)
+"""Integration tests for the dispatch of ``aximem-admin`` (docs/dev/cli_plan.md phase 2)
 
 main.cli() must keep every documented legacy invocation working (bare -> stdio server,
 --transport/--re-embed/--version flags) while routing the new subcommand spellings
 (serve, re-embed) to the same runners. Runners are replaced with recording fakes so no
-server or re-embed actually starts.
+server or re-embed actually starts. The client commands (``auth``, ``--server``) are not
+here: they belong to ``aximem`` (``test_cli_client.py``).
 """
 import sys
 
@@ -35,7 +36,7 @@ def recorded_runners(monkeypatch):
 
 
 def _invoke(monkeypatch, argv):
-    monkeypatch.setattr(sys, "argv", ["aximem", *argv])
+    monkeypatch.setattr(sys, "argv", ["aximem-admin", *argv])
     return main.cli()
 
 
@@ -88,14 +89,14 @@ def test_version_flag_prints_version_and_exits_zero(monkeypatch, recorded_runner
         _invoke(monkeypatch, ["--version"])
 
     assert excinfo.value.code == 0
-    assert get_version() in capsys.readouterr().out
+    assert capsys.readouterr().out == f"aximem-admin {get_version()}\n"
 
 
 def test_top_level_help_advertises_subcommands(monkeypatch, recorded_runners, capsys):
-    """`aximem --help` must reveal the subcommands, not only the legacy flags.
+    """`aximem-admin --help` must reveal the subcommands, not only the legacy flags.
 
-    --help isn't a KNOWN token, so it falls through to the legacy launcher; the
-    launcher's epilog is the only place a bare `aximem --help` can list the new verbs.
+    --help isn't an ADMIN_KNOWN token, so it falls through to the legacy launcher; the
+    launcher's epilog is the only place a bare `aximem-admin --help` can list the verbs.
     """
     with pytest.raises(SystemExit) as excinfo:
         _invoke(monkeypatch, ["--help"])
@@ -103,8 +104,9 @@ def test_top_level_help_advertises_subcommands(monkeypatch, recorded_runners, ca
     assert excinfo.value.code == 0
     out = capsys.readouterr().out
     assert "Subcommands" in out
-    for verb in ("memory", "tools", "call", "auth", "serve", "re-embed"):
+    for verb in ("memory", "tools", "call", "serve", "re-embed", "backup", "restore", "export", "import", "qdrant-check"):
         assert verb in out, verb
+    assert "auth" not in out  # the client's command: `aximem auth`
 
 
 def test_unknown_token_exits_with_usage_error(monkeypatch, recorded_runners, capsys):
@@ -125,23 +127,21 @@ def test_serve_subcommand_defaults_to_stdio_transport(monkeypatch, recorded_runn
     }
 
 
-def test_auth_subcommands_route_and_propagate_exit_codes(monkeypatch):
-    from app.routes.cli import auth_commands
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["auth", "status"],
+        ["tools", "list", "--server", "http://remote:8020"],
+        ["tools", "list", "--local"],
+        ["call", "list_projects", "--server", "http://remote:8020"],
+        ["memory", "recent", "--local"],
+    ],
+)
+def test_the_choice_of_a_server_is_not_a_command_of_the_operator_line(monkeypatch, recorded_runners, capsys, argv):
+    """The tool commands of ``aximem-admin`` run in process: no ``--server``, no ``--local``, no ``auth``."""
+    with pytest.raises(SystemExit) as excinfo:
+        _invoke(monkeypatch, argv)
 
-    calls = {}
-
-    async def fake_login(server):
-        calls["login"] = server
-        return 0
-
-    async def fake_status():
-        calls["status"] = True
-        return 1
-
-    monkeypatch.setattr(auth_commands, "login", fake_login)
-    monkeypatch.setattr(auth_commands, "status", fake_status)
-
-    assert _invoke(monkeypatch, ["auth", "login", "--server", "http://remote:8020"]) == 0
-    assert calls["login"] == "http://remote:8020"
-    assert _invoke(monkeypatch, ["auth", "status"]) == 1
-    assert not hasattr(auth_commands, "logout")
+    assert excinfo.value.code == 2
+    assert "unrecognized arguments" in capsys.readouterr().err
+    assert not recorded_runners

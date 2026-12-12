@@ -22,6 +22,7 @@ LAYOUT = package.load_layout()
 INFO = "aximem-0.0.0.dist-info"
 NATIVE = "a native library (the NVIDIA libraries are not part of the release)"
 ROOT_DIR = "aximem-0.0.0"
+ENTRY_POINTS = "[console_scripts]\n" + "".join(f"{name} = {target}\n" for name, target in LAYOUT.console_scripts.items())
 
 
 @pytest.fixture(autouse=True)
@@ -44,7 +45,7 @@ def a_wheel(directory, *, add=None, without=(), expression=LAYOUT.license_expres
         f"{INFO}/METADATA": _metadata(expression, license_files).encode(),
         f"{INFO}/WHEEL": wheel_file.encode(),
         f"{INFO}/RECORD": b"",
-        f"{INFO}/entry_points.txt": b"[console_scripts]\naximem = main:main\n",
+        f"{INFO}/entry_points.txt": ENTRY_POINTS.encode(),
         **{f"{INFO}/licenses/{name}": b"license text" for name in license_files},
         **(add or {}),
     }
@@ -90,6 +91,7 @@ def a_dist(directory, *, add=None):
 
 
 def test_the_layout_comes_from_pyproject():
+    assert LAYOUT.console_scripts == {"aximem": "app.routes.cli.client:cli", "aximem-admin": "main:cli"}
     assert LAYOUT.license_expression == "AGPL-3.0-only AND MIT"
     assert LAYOUT.license_files == ("LICENSE", "LICENSE-FORGETFUL-MIT.md")
     assert LAYOUT.source_roots == {"app", "main.py"}
@@ -169,6 +171,31 @@ def test_a_wheel_that_is_not_pure_python_is_refused(tmp_path, wheel_file):
     wheel = a_wheel(tmp_path, wheel_file=wheel_file)
 
     assert [problem for problem in package.check_wheel(wheel, LAYOUT) if problem.startswith("WHEEL: not pure Python")]
+
+
+@pytest.mark.parametrize(("entry_points", "found"), [
+    ("[console_scripts]\naximem = app.routes.cli.client:cli\n", {"aximem": "app.routes.cli.client:cli"}),
+    ("[console_scripts]\naximem-admin = main:cli\n", {"aximem-admin": "main:cli"}),
+    ("[console_scripts]\naximem = main:cli\naximem-admin = main:cli\n", {"aximem": "main:cli", "aximem-admin": "main:cli"}),
+    (ENTRY_POINTS + "aximem-extra = main:cli\n", {**LAYOUT.console_scripts, "aximem-extra": "main:cli"}),
+    ("[gui_scripts]\naximem = main:cli\n", {}),
+])
+def test_a_wheel_that_does_not_install_exactly_the_console_scripts_of_pyproject_is_refused(tmp_path, entry_points, found):
+    wheel = a_wheel(tmp_path, add={f"{INFO}/entry_points.txt": entry_points.encode()})
+
+    assert package.check_wheel(wheel, LAYOUT) == [
+        f"entry_points.txt: console scripts are {found}, not {LAYOUT.console_scripts}",
+    ]
+
+
+def test_a_wheel_without_entry_points_is_refused(tmp_path):
+    wheel = a_wheel(tmp_path, without=(f"{INFO}/entry_points.txt",))
+
+    assert package.check_wheel(wheel, LAYOUT) == [f"{INFO}/entry_points.txt: missing"]
+
+
+def test_both_console_scripts_of_the_package_pass(tmp_path):
+    assert package.check_wheel(a_wheel(tmp_path), LAYOUT) == []
 
 
 def test_a_license_expression_that_differs_from_pyproject_is_refused_in_both_artefacts(tmp_path):

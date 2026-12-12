@@ -3,7 +3,7 @@
 
 """Integration tests for the throwaway server's independence from its host.
 
-The harness boots a real `aximem serve` for an agent to walk through, so the
+The harness boots a real `aximem-admin serve` for an agent to walk through, so the
 instance under test must not depend on who runs the harness: not on settings exported
 in the shell or kept in the user-config dotenv file, not on which `aximem` happens to
 be first on PATH, and not on proxy variables. Everything here is host-side mechanics
@@ -55,12 +55,12 @@ class _FakeProcess:
 
 
 def _fake_env(root: Path, name: str, *, with_script: bool) -> Path:
-    """A venv-shaped dir: <root>/<name>/bin/python (+ aximem). Returns its bin dir."""
+    """A venv-shaped dir: <root>/<name>/bin/python (+ aximem-admin). Returns its bin dir."""
     bin_dir = root / name / "bin"
     bin_dir.mkdir(parents=True)
     (bin_dir / "python").write_text("")
     if with_script:
-        (bin_dir / "aximem").write_text("")
+        (bin_dir / "aximem-admin").write_text("")
     return bin_dir
 
 
@@ -88,7 +88,7 @@ def test_server_comes_from_the_running_interpreter_not_a_path_shadow(
     tmp_path, monkeypatch, launched,
 ):
     # Arrange: the harness runs in one environment while another environment's
-    # aximem (a uv tool install, another venv) comes first on PATH
+    # aximem-admin (a uv tool install, another venv) comes first on PATH
     own_bin = _fake_env(tmp_path, "own", with_script=True)
     foreign_bin = _fake_env(tmp_path, "foreign", with_script=True)
     monkeypatch.setattr(sys, "executable", str(own_bin / "python"))
@@ -100,7 +100,7 @@ def test_server_comes_from_the_running_interpreter_not_a_path_shadow(
     _start(run_dir)
 
     # Assert
-    assert launched[0][0] == str(own_bin / "aximem")
+    assert launched[0][0] == str(own_bin / "aximem-admin")
 
 
 def test_server_starts_from_an_unactivated_environment(tmp_path, monkeypatch, launched):
@@ -115,16 +115,16 @@ def test_server_starts_from_an_unactivated_environment(tmp_path, monkeypatch, la
     _start(run_dir)
 
     # Assert
-    assert launched[0][0] == str(own_bin / "aximem")
+    assert launched[0][0] == str(own_bin / "aximem-admin")
 
 
 def test_interpreter_without_its_own_script_falls_back_to_path(
     tmp_path, monkeypatch, launched,
 ):
-    # Arrange: a bare system python with a globally installed aximem on PATH
+    # Arrange: a bare system python with a globally installed aximem-admin on PATH
     bare_bin = _fake_env(tmp_path, "bare", with_script=False)
     global_bin = _fake_env(tmp_path, "global", with_script=True)
-    (global_bin / "aximem").chmod(0o755)
+    (global_bin / "aximem-admin").chmod(0o755)
     monkeypatch.setattr(sys, "executable", str(bare_bin / "python"))
     monkeypatch.setenv("PATH", str(global_bin))
     run_dir = tmp_path / "run"
@@ -134,7 +134,7 @@ def test_interpreter_without_its_own_script_falls_back_to_path(
     _start(run_dir)
 
     # Assert
-    assert Path(launched[0][0]) == global_bin / "aximem"
+    assert Path(launched[0][0]) == global_bin / "aximem-admin"
 
 
 def test_missing_console_script_is_a_harness_infra_error(
@@ -148,7 +148,7 @@ def test_missing_console_script_is_a_harness_infra_error(
     run_dir.mkdir()
 
     # Act / Assert
-    with pytest.raises(HarnessInfraError, match="aximem console script"):
+    with pytest.raises(HarnessInfraError, match="aximem-admin console script"):
         ThrowawayAximem(run_dir).start()
     assert launched == []
 

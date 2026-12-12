@@ -11,7 +11,7 @@ including the project scope string, which is passed through as typed.
 import pytest
 
 from app.routes.cli import verbs
-from app.routes.cli.parser import build_parser
+from app.routes.cli.parser import build_client_parser
 
 
 class RecordingExecutor:
@@ -30,7 +30,7 @@ class RecordingExecutor:
 
 
 def _args(argv):
-    return build_parser().parse_args(argv)
+    return build_client_parser().parse_args(argv)
 
 
 QUERY_RESULT = {"query": "q", "primary_memories": [], "linked_memories": [], "total_count": 0, "token_count": 0}

@@ -8,7 +8,7 @@ hardening of systemd. The example files are in [`contrib/systemd/`](../contrib/s
 |---|---|
 | [`aximem.service`](../contrib/systemd/aximem.service) | The server, commented line by line |
 | [`aximem.env.example`](../contrib/systemd/aximem.env.example) | The template of `/etc/aximem/aximem.env`: settings and secrets |
-| [`aximem-export.service`](../contrib/systemd/aximem-export.service), [`aximem-export.timer`](../contrib/systemd/aximem-export.timer) | A daily `aximem export` (optional) |
+| [`aximem-export.service`](../contrib/systemd/aximem-export.service), [`aximem-export.timer`](../contrib/systemd/aximem-export.timer) | A daily `aximem-admin export` (optional) |
 
 They are examples to read and adapt, not a supported installer. The paths below are the ones the files use: change them in
 both places.
@@ -32,7 +32,7 @@ sudo install -d -o root -g aximem -m 0750 /etc/aximem
 ```
 
 `/var/lib/aximem` is created by the unit (`StateDirectory=aximem`), owned by the account, with mode 0700. It holds the model
-files, the TensorRT engines, the token-counter data and `aximem backup` sets. Nothing in this setup lives in a home
+files, the TensorRT engines, the token-counter data and `aximem-admin backup` sets. Nothing in this setup lives in a home
 directory, because the unit hides `/home` from the service.
 
 ## 2. Install the program
@@ -44,6 +44,19 @@ sudo env UV_TOOL_DIR=/opt/aximem/tool UV_TOOL_BIN_DIR=/opt/aximem/bin UV_PYTHON_
   "$(command -v uv)" tool install --managed-python --python 3.14 --extra-index-url https://pypi.nvidia.com aximem
 /opt/aximem/bin/aximem --version
 ```
+
+The install puts two commands in `/opt/aximem/bin`. `aximem-admin` is the operator's command: the unit runs `aximem-admin serve`,
+and it reads the Qdrant key. `aximem` is the client: it talks to a running server over HTTP and never opens Qdrant, so it is the
+one to give to an agent ([Security: Two CLIs](security.md#two-clis)). To let only the service account and root run `aximem-admin`,
+change the mode of the script the link points to (an install again resets it, so repeat it after every install and upgrade):
+
+```bash
+sudo chown root:aximem "$(readlink -f /opt/aximem/bin/aximem-admin)"
+sudo chmod 750 "$(readlink -f /opt/aximem/bin/aximem-admin)"
+```
+
+This stops a mistaken run by another account. It is not a wall: the wall is the account that holds the key and the mode of
+`/etc/aximem/aximem.env`.
 
 `--managed-python` puts the Python 3.14 that Aximem needs under `/opt/aximem/python`, so the host's Python is not used.
 `--extra-index-url` is the NVIDIA index that holds the real TensorRT packages ([Installing the package](../README.md#installing-the-package)).
@@ -98,7 +111,8 @@ a few seconds. A new driver or TensorRT version, or a changed batch size, builds
 
 Register `http://127.0.0.1:8020/mcp` in your MCP client; the HTTP sections of the [Connectivity Guide](connectivity_guide.md)
 show the command for each client, for example
-`claude mcp add --transport http --scope user aximem http://127.0.0.1:8020/mcp`.
+`claude mcp add --transport http --scope user aximem http://127.0.0.1:8020/mcp`. The terminal client reaches the same server:
+`aximem auth login --server http://127.0.0.1:8020`, then `aximem memory search ...` (the [README](../README.md#cli) lists the verbs).
 
 To let other hosts reach it, do not keep `AUTH_MODE=none`. In `/etc/aximem/aximem.env` choose `static`, `jwt` or
 `introspection` (the template lists the settings of each; [Authentication](configuration.md#authentication-configuration)) and
@@ -109,13 +123,13 @@ then sends `Authorization: Bearer <token>`. The server logs a warning when it se
 
 ## 7. Run an operator command with the environment of the service
 
-`aximem backup`, `export`, `import` and `re-embed` read the same settings as the server. Run them as the service account with
+`aximem-admin backup`, `export`, `import` and `re-embed` read the same settings as the server. Run them as the service account with
 the environment of the unit and of the settings file (a shell reads the file here, so keep its values plain: no `$` or
 backquote):
 
 ```bash
 sudo -u aximem env $(systemctl show -p Environment --value aximem) \
-  sh -c 'set -a; . /etc/aximem/aximem.env; exec /opt/aximem/bin/aximem "$@"' aximem qdrant-check
+  sh -c 'set -a; . /etc/aximem/aximem.env; exec /opt/aximem/bin/aximem-admin "$@"' aximem-admin qdrant-check
 ```
 
 Replace `qdrant-check` and what follows with the command. The same line serves every command below.
@@ -144,12 +158,12 @@ sudo systemctl stop aximem
 sudo systemctl start aximem
 ```
 
-Read [Embedding Migration](embedding_migration.md) before you do. Take an `aximem backup` first if you want to be able to
+Read [Embedding Migration](embedding_migration.md) before you do. Take an `aximem-admin backup` first if you want to be able to
 go back.
 
 ## Back up
 
-Two lines of defence ([Backups](../README.md#qdrant)): Qdrant snapshots (`aximem backup`, written to `BACKUP_DIR`, which the unit
+Two lines of defence ([Backups](../README.md#qdrant)): Qdrant snapshots (`aximem-admin backup`, written to `BACKUP_DIR`, which the unit
 sets to `/var/lib/aximem/backups`) and the JSON lines export, which holds the memories and links without vectors. The example
 timer writes the export every day, to one file per weekday, so seven files at most:
 
@@ -195,7 +209,7 @@ and scrape `192.0.2.10:9464`.
 | Symptom | Cause and fix |
 |---|---|
 | `Error: the embedder cannot start: no NVIDIA GPU is visible to CUDA` | The service account cannot open the GPU. Try `sudo -u aximem nvidia-smi` and `ls -l /dev/nvidia*`. If the devices belong to a group, add `SupplementaryGroups=` with it to the unit. If `/dev/nvidia-uvm` does not exist, create it at boot with `nvidia-modprobe -u -c=0` (or run `nvidia-persistenced`): a service cannot load kernel modules. Do not add `PrivateDevices=yes`. Other causes: [Startup refusal causes](gpu-models.md#startup-refusal-causes) |
-| `status=203/EXEC` or `Permission denied` on `/opt/aximem/bin/aximem` | The program is missing or not readable by the account. Install it again with a `umask` of `022`, or `sudo chmod -R go+rX /opt/aximem` |
+| `status=203/EXEC` or `Permission denied` on `/opt/aximem/bin/aximem-admin` | The program is missing or not readable by the account. Install it again with a `umask` of `022`, or `sudo chmod -R go+rX /opt/aximem` |
 | `status=226/NAMESPACE` | A path the unit needs does not exist, usually `/var/backups/aximem` for the export; create it (step "Back up") |
 | `Permission denied` on a file of `/var/lib/aximem` | The directory was made by hand as another owner. Stop the service and `sudo chown -R aximem:aximem /var/lib/aximem` |
 | `address already in use` | Another process holds port 8020 (`ss -ltnp 'sport = :8020'`), or `METRICS_LISTEN` is taken: `Error: METRICS_LISTEN cannot be served on ...`. Stop it or change the port |

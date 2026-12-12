@@ -14,7 +14,7 @@ import pytest
 from pydantic import BaseModel
 
 from app.routes.cli import render, verbs
-from app.routes.cli.parser import build_parser
+from app.routes.cli.parser import build_client_parser
 
 IDENTIFIER = UUID("12345678-1234-5678-1234-567812345678")
 
@@ -135,7 +135,7 @@ def test_an_obsolete_memory_is_flagged_between_its_title_and_its_fields():
 async def test_a_search_lists_the_primary_memories_of_the_answer():
     answer = {"primary_memories": [{"id": 1, "title": "Hit", "importance": 6}], "linked_memories": [{"id": 2, "title": "Other"}]}
 
-    payload, human = await verbs.run(AnswerExecutor(answer), build_parser().parse_args(["memory", "search", "q", "-c", "why"]))
+    payload, human = await verbs.run(AnswerExecutor(answer), build_client_parser().parse_args(["memory", "search", "q", "-c", "why"]))
 
     assert payload == answer
     assert human == "#1  [6]  Hit  (memory 1)"
@@ -159,7 +159,7 @@ async def test_a_search_without_primary_memories_says_none_were_found_from_an_em
 
     _, human = await verbs.run(
         AnswerExecutor({"linked_memories": [{"id": 2, "title": "Other"}]}),
-        build_parser().parse_args(["memory", "search", "q", "-c", "why"]),
+        build_client_parser().parse_args(["memory", "search", "q", "-c", "why"]),
     )
 
     assert human == "No memories found."
@@ -169,7 +169,7 @@ async def test_a_search_without_primary_memories_says_none_were_found_from_an_em
 async def test_the_recent_memories_are_listed_from_the_memories_of_the_answer():
     answer = {"memories": [{"id": 1, "title": "Newest", "importance": 4}], "primary_memories": [{"id": 2, "title": "Not this"}]}
 
-    payload, human = await verbs.run(AnswerExecutor(answer), build_parser().parse_args(["memory", "recent"]))
+    payload, human = await verbs.run(AnswerExecutor(answer), build_client_parser().parse_args(["memory", "recent"]))
 
     assert payload == answer
     assert human == "#1  [4]  Newest  (memory 1)"
@@ -179,7 +179,7 @@ async def test_recent_memories_without_a_memories_entry_says_none_were_found_fro
     handed = _watch_listing(monkeypatch)
 
     _, human = await verbs.run(
-        AnswerExecutor({"primary_memories": [{"id": 2, "title": "Not this"}]}), build_parser().parse_args(["memory", "recent"]),
+        AnswerExecutor({"primary_memories": [{"id": 2, "title": "Not this"}]}), build_client_parser().parse_args(["memory", "recent"]),
     )
 
     assert human == "No memories found."

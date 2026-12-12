@@ -78,7 +78,7 @@ Aximem does one job: store, link, rank and retrieve memories. It has no task or 
 
 ```mermaid
 flowchart TD
-    Client["MCP client, HTTP client or the aximem CLI"] --> Tools["Three meta-tools: discover, how to use, execute"]
+    Client["MCP client, HTTP client or the aximem client CLI"] --> Tools["Three meta-tools: discover, how to use, execute"]
     Tools --> Services["Memory services"]
     Services --> Repo["Memory repository"]
     Repo --> Qdrant[("Qdrant: one node or a cluster")]
@@ -111,7 +111,7 @@ does not plan to ([roadmap](docs/roadmap.md#not-planned)): use Semantica for tho
 | Job | Store, link, rank and retrieve memories | Context and knowledge graphs, decision intelligence, reasoning, provenance |
 | Store | Qdrant only (one node or a cluster) | Several graph, RDF and vector backends (Neo4j, FalkorDB and others; Qdrant, pgvector and others) |
 | Retrieval | Dense vectors plus a BM25 keyword index, fused by RRF, then cross-encoder reranking | Graph traversal, vector search and hybrid search (dense and sparse, fused by RRF) |
-| Interfaces | MCP (stdio or HTTP), REST, CLI | Python library, MCP (stdio), REST server, CLI, Explorer UI |
+| Interfaces | MCP (stdio or HTTP), REST, CLI (`aximem` for clients, `aximem-admin` for operators) | Python library, MCP (stdio), REST server, CLI, Explorer UI |
 | Authentication | JWT, token introspection or static bearer tokens, one tenant per credential | An API key (`X-API-Key`) on the REST API |
 | Runtime | Python 3.14, Linux, NVIDIA GPU | Python 3.11.5 to 3.13, CPU (a GPU is optional) |
 | License | AGPL-3.0 | MIT |
@@ -168,6 +168,8 @@ The memories live in Qdrant. The models and engines are kept in platform-appropr
 
 The server starts with stdio transport, which is what MCP clients expect. For HTTP on this machine: `AUTH_MODE=none uv run main.py --transport http --host 127.0.0.1 --port 8020`. To keep `AUTH_MODE=none` out of every command, put it in `~/.config/aximem/.env`.
 
+`uv run main.py` is the operator program: `aximem-admin` (the console script of the installed package) runs the same code, so `aximem-admin serve --transport http` starts the same HTTP server. The `aximem` command is the client and starts no server (see [CLI](#cli)).
+
 **Standalone HTTP server with a static bearer token**, using nothing but the GPU, the model files and Qdrant:
 
 ```bash
@@ -182,7 +184,7 @@ uv run main.py --transport http --host 0.0.0.0 --port 8020
 No `EMBEDDING_PROVIDER`, `EMBEDDING_*` or `GATEWAY_*` setting is needed: the defaults are the TensorRT embedder
 and the TensorRT reranker. The `/health` route answers without a token once both engines are loaded.
 
-> **Note**: The first `aximem` release is pending: the earlier name of this project, `axmem`, holds `0.6.0rc1` and `0.6.0rc2` on PyPI (they are not Aximem releases and are to be yanked). Until the first `aximem` release is out, install from a checkout (`uv tool install .` puts the `aximem` command on the `PATH`), a Git URL or a built wheel, and replace `uvx aximem` in the client guides with `aximem`. After it, `uv tool install --extra-index-url https://pypi.nvidia.com aximem` puts the command on the `PATH` and `uvx aximem` runs it without installing, so the `uvx aximem` commands in the client guides work as written. All the routes are described in [Installing the package](#installing-the-package).
+> **Note**: The first `aximem` release is pending: the earlier name of this project, `axmem`, holds `0.6.0rc1` and `0.6.0rc2` on PyPI (they are not Aximem releases and are to be yanked). Until the first `aximem` release is out, install from a checkout (`uv tool install .` puts the `aximem` and `aximem-admin` commands on the `PATH`), a Git URL or a built wheel, and replace `uvx --from aximem aximem-admin` in the client guides with `aximem-admin`. After it, `uv tool install --extra-index-url https://pypi.nvidia.com aximem` puts both commands on the `PATH` and `uvx --from aximem aximem-admin` runs the server without installing, so the commands in the client guides work as written. All the routes are described in [Installing the package](#installing-the-package).
 
 ### Installing the package
 
@@ -230,7 +232,7 @@ start. See [Serve TLS](docs/configuration.md#serve-tls).
 
 To run it as a service, follow [Run Aximem as a systemd service](docs/systemd.md): an example unit that keeps the NVIDIA GPU
 working under systemd's hardening, the template of its settings file and a daily export timer, in
-[`contrib/systemd/`](contrib/systemd/). Under another service manager, start `aximem serve --transport http` the same way.
+[`contrib/systemd/`](contrib/systemd/). Under another service manager, start `aximem-admin serve --transport http` the same way.
 Environment variables set in the unit take precedence over the settings files.
 
 **Note**: If no settings file exists, the application uses defaults from `app/config/settings.py`, except
@@ -241,7 +243,7 @@ Environment variables set in the unit take precedence over the settings files.
 Aximem keeps everything in Qdrant, in two collections: `<prefix>_memories` (an alias onto the live generation of the
 memories and their vectors) and `<prefix>_links`. `QDRANT_COLLECTION_PREFIX` defaults to `aximem`. The collections are
 created at start; an existing collection whose layout differs from the settings, or whose vectors another embedder
-made, stops the server with an explanation and is never changed silently (`aximem re-embed` moves the data to a new
+made, stops the server with an explanation and is never changed silently (`aximem-admin re-embed` moves the data to a new
 layout or embedder).
 
 **One node** is the default (`QDRANT_URL=http://127.0.0.1:6333`). Give the node an API key (`QDRANT__SERVICE__API_KEY`)
@@ -252,33 +254,33 @@ instance, so tenant isolation is Aximem's job: use one Qdrant per trust domain.
 commas, and set `QDRANT_SHARD_NUMBER=3`, `QDRANT_REPLICATION_FACTOR=3`, `QDRANT_WRITE_CONSISTENCY_FACTOR=2` before the
 first start. Run the nodes with `QDRANT__CLUSTER__ENABLED=true`, the same API key on every node and
 `QDRANT__SERVICE__ENFORCE_INTERNAL_AUTH=true`, so the nodes also authenticate to each other. Aximem sends every write
-with strong ordering, waits for it, and reads back at quorum consistency. `aximem qdrant-check` reads each node on
+with strong ordering, waits for it, and reads back at quorum consistency. `aximem-admin qdrant-check` reads each node on
 its own and reports any node whose points differ; it only reports, repair is the operator's decision.
 
 **Other cluster sizes** are supported: list every node in `QDRANT_URL` and choose the shard number, the replication factor
 and the write consistency factor (never above the replication factor) for the nodes you have, see
 [docs/configuration.md](docs/configuration.md#qdrant-configuration). Three nodes is the profile the cluster tests verify.
 
-**Backups** have two lines. Qdrant snapshots (`aximem backup`) are the fast restore. The JSONL export
-(`aximem export`, restored with `aximem import`) is the second line: it holds the memories and links without
+**Backups** have two lines. Qdrant snapshots (`aximem-admin backup`) are the fast restore. The JSONL export
+(`aximem-admin export`, restored with `aximem-admin import`) is the second line: it holds the memories and links without
 vectors, and an import computes the vectors again with the configured model, so it also moves memories between
 embedding models and between Qdrant versions. On a cluster a snapshot is per node and per shard: stop the writers,
-check that the nodes agree (`aximem qdrant-check`), snapshot every node, and restore every node's file on the node it
+check that the nodes agree (`aximem-admin qdrant-check`), snapshot every node, and restore every node's file on the node it
 came from (`QDRANT_URL` lists the same nodes in the same order; a node's snapshot holds only the shards it stores), then
 check for leftover partial replicas. Aliases are not part of a snapshot. Details:
 [Configuration Guide](docs/configuration.md#qdrant-configuration).
 
 > **Warning: three operator commands replace data. Read this before you run them.**
 >
-> - **`aximem restore <dir> --yes` replaces the memories and links of every tenant in Qdrant with the snapshot's.** What was
+> - **`aximem-admin restore <dir> --yes` replaces the memories and links of every tenant in Qdrant with the snapshot's.** What was
 >   written after the snapshot was taken is no longer in the live data, and the command keeps no copy of it. Stop every server
->   and take a fresh `aximem backup` (and `aximem export`) first. Without `--yes` it changes nothing.
-> - **`aximem export <file>` replaces a file that already has that name, and `<file>.partial`, without asking.** Give it a
+>   and take a fresh `aximem-admin backup` (and `aximem-admin export`) first. Without `--yes` it changes nothing.
+> - **`aximem-admin export <file>` replaces a file that already has that name, and `<file>.partial`, without asking.** Give it a
 >   new name.
-> - **`aximem re-embed` starts at once, with no confirmation, and needs every server stopped.** It keeps the previous memory
+> - **`aximem-admin re-embed` starts at once, with no confirmation, and needs every server stopped.** It keeps the previous memory
 >   collection, but when the `QDRANT_SHARD_NUMBER`, `QDRANT_REPLICATION_FACTOR` or `QDRANT_WRITE_CONSISTENCY_FACTOR` settings
 >   changed it moves the links into a new collection and removes the old links collection. Run `--dry-run` first, and take
->   an `aximem backup` if you want to be able to go back.
+>   an `aximem-admin backup` if you want to be able to go back.
 
 ### Authentication and tenants
 
@@ -343,18 +345,35 @@ Add Aximem to your MCP client configuration (replace `/path/to/aximem` with your
 
 A local HTTP server started with `AUTH_MODE=none` needs no header (`http://localhost:8020/mcp`).
 
+A stdio entry starts the server as the user of the MCP client, with the Qdrant key in that user's reach: it is the single-user
+setup, and nothing stands between the agent and the data. For a wall, run the HTTP server under its own OS user and give the
+agent an HTTP entry or the `aximem` client ([Security: Two CLIs](docs/security.md#two-clis)).
+
 
 ---
 
 ## CLI
 
-The `aximem` command is also a full terminal client over the same tool registry the
-MCP meta-tools use - against your local Qdrant by default (as the `DEFAULT_TENANT` tenant), or a remote
-deployment after `auth login`, as the tenant that `AXIMEM_TOKEN` names.
+Two commands come from the one package:
+
+| Command | For | Reaches the data |
+|---|---|---|
+| `aximem` | clients and agents: `memory`, `tools`, `call`, `auth` | through a server only, over HTTP |
+| `aximem-admin` | operators: `serve`, `re-embed`, `backup`, `restore`, `export`, `import`, `qdrant-check`, and `memory`, `tools`, `call` run in process | Qdrant directly |
+
+`aximem` is a terminal client over the same tool registry the MCP meta-tools use. It talks to a server and never opens Qdrant:
+there is no `--local` and no fallback. With neither `--server URL` nor `AXIMEM_SERVER` set it ends with exit code 1 and a line
+that names `aximem auth login --server URL`. Its `--help` lists no operator command, so a permission rule can allow `aximem` and
+deny `aximem-admin` ([Security: Two CLIs](docs/security.md#two-clis)).
 
 ```bash
 # From PyPI, once the first aximem release is out (before it: `uv tool install .` in a checkout)
 uv tool install --extra-index-url https://pypi.nvidia.com aximem
+
+# Point the client at a server (bearer token from the environment; saves AXIMEM_SERVER to ~/.config/aximem/.env)
+export AXIMEM_TOKEN="<token>"
+aximem auth login --server https://aximem.example.com
+aximem auth status
 
 # Curated verbs for daily use
 aximem memory save "Set generateResolvConf false to fix WSL2 DNS" \
@@ -368,29 +387,33 @@ aximem tools list --category memory
 aximem tools info query_memory
 aximem call get_recent_memories --args '{"limit": 5, "project": "homelab"}'
 
-# Remote deployment (bearer token from the environment; saves AXIMEM_SERVER to ~/.config/aximem/.env)
-export AXIMEM_TOKEN="<token>"
-aximem auth login --server https://aximem.example.com
-aximem auth status
-aximem memory search "wsl dns" -c "wsl networking"          # now runs remotely
-aximem memory search "wsl dns" -c "wsl networking" --local  # force local mode per invocation
+# One server for one call: --server URL
+aximem memory search "wsl dns" -c "wsl networking" --server https://aximem.example.com
 
 # Scripting: --json emits machine-readable output
 aximem memory search "wsl dns" -c "wsl networking" --json | jq '.primary_memories[0].id'
-
-# Operator commands, run against Qdrant itself (see "Qdrant" above)
-aximem backup                     # snapshot every node into the backup directory
-aximem restore <backup-dir> --yes # replaces every tenant's memories and links, see the warning above; stop every server first
-aximem export memories.jsonl      # portable, without vectors; replaces a file of that name
-aximem import memories.jsonl      # embeds each memory again
-aximem qdrant-check               # compare the nodes of a cluster, report only
 ```
 
-`aximem serve` is the canonical way to run the MCP server (`aximem serve
---transport http --port 8020`); the bare `aximem` invocation and
-the legacy `--transport`/`--re-embed` flags keep working indefinitely, so existing MCP
-client configurations are unaffected. A remote deployment is reached with the bearer token in
-`AXIMEM_TOKEN`; there is no browser login. See the
+`aximem-admin` is the operator's command, for the host that holds the Qdrant key (see "Qdrant" above):
+
+```bash
+aximem-admin serve --transport http --port 8020   # the MCP and REST server
+aximem-admin backup                     # snapshot every node into the backup directory
+aximem-admin restore <backup-dir> --yes # replaces every tenant's memories and links, see the warning above; stop every server first
+aximem-admin export memories.jsonl      # portable, without vectors; replaces a file of that name
+aximem-admin import memories.jsonl      # embeds each memory again
+aximem-admin qdrant-check               # compare the nodes of a cluster, report only
+aximem-admin re-embed --dry-run         # see what a change of model or layout would do
+aximem-admin memory search "wsl dns" -c "wsl networking"   # in process, with no server: repair while the server is down
+```
+
+The tool commands of `aximem-admin` (`memory`, `tools`, `call`) always run in process, as the `DEFAULT_TENANT` tenant, with no
+`--server`. The bare `aximem-admin`, `aximem-admin --transport` and `aximem-admin --re-embed` are the older launcher and keep
+working, as does `uv run main.py`, so an MCP client entry that starts the server itself needs no change beyond the command name.
+
+**Moved from `aximem` to `aximem-admin`.** `aximem backup`, `restore`, `export`, `import`, `qdrant-check`, `serve` and
+`re-embed`, and the flags `--transport` and `--re-embed`, are refused by `aximem` with exit code 2 and the line "moved to `aximem-admin <verb>`"; nothing runs. `--local` is removed
+([Changelog](CHANGELOG.md)). A remote deployment is reached with the bearer token in `AXIMEM_TOKEN`; there is no browser login. See the
 [Configuration Guide](docs/configuration.md#cli-configuration) for precedence rules, or walk
 through the [`aximem-cli-setup`](skills/aximem-cli-setup/SKILL.md) skill for install,
 auth, and verification steps end-to-end.
@@ -487,7 +510,7 @@ Aximem never accepts a memory it cannot read in full. It counts each memory with
 
 In numbers, with the default models the limit is **445 tokens**, the reranker's 512-token window minus 64 tokens kept for its query (`MEMORY_QUERY_RESERVED_TOKENS`) minus the 3 special tokens of a query and memory pair, counted with the reranker's tokenizer on the labelled text it reads. With a local reranker of another tokenizer family (`BAAI/bge-reranker-base`, whose pair has 4 special tokens) it is **444**. The embedder checks the embedding text it reads against its own window less the special tokens around the text and the tokens of its document prefix: **510** for the default `bge-small`, **508** for e5 (`passage: `), **254** for MiniLM-L6 (window 256), **2042** for nomic read up to 2048 tokens (`MODEL_WINDOW_CAP`). A longer window gives a longer limit and a shorter one a shorter limit, and the number told is the **smaller** of the limits the server holds. A remote embedder or rerank service is counted too when its tokenizer is named: tiktoken knows the OpenAI and Azure OpenAI embedding models (`cl100k_base`, 8191 tokens), and `EMBEDDING_TOKENIZER` or `RERANKING_TOKENIZER` names a tiktoken encoding or the path of a `tokenizer.json` for any other (with `EMBEDDING_WINDOW` or `RERANKING_WINDOW` for the tokens it reads). With no tokenizer named for a remote model there is no token limit for it and only the character limits apply (the 2,000-character limit of the content stays as a first, cheap check in every setup), and the start-up line says so. The server works out which of these it is once its models have loaded, tells clients exactly that number in its instructions and in the descriptions of `create_memory` and `update_memory`, and logs it in one line at start-up (`memory size limit: 445 tokens, counted with the reranker's tokenizer`): look for that line on each machine to confirm it. See [the size of a memory](docs/gpu-models.md#the-size-of-a-memory).
 
-The limit applies to `create_memory` and `update_memory` for each model whose tokenizer the server holds (the local TensorRT embedder and reranker, and a remote model with a tokenizer named). A remote embeddings provider or reranking service with none named tokenizes on its own side, so only the character limits apply to its view. An edit that leaves the text alone (importance, project) is not refused, so memories stored before the limit existed stay editable. `aximem import` and `re-embed` copy the memories they are given and do not check their size.
+The limit applies to `create_memory` and `update_memory` for each model whose tokenizer the server holds (the local TensorRT embedder and reranker, and a remote model with a tokenizer named). A remote embeddings provider or reranking service with none named tokenizes on its own side, so only the character limits apply to its view. An edit that leaves the text alone (importance, project) is not refused, so memories stored before the limit existed stay editable. `aximem-admin import` and `re-embed` copy the memories they are given and do not check their size.
 
 A query is not refused, since it is the agent's question and not stored data: `query_memory` answers it, and adds `query_cut` (the query's tokens, how many the embedder read, the fewest the reranker read) and a plain warning, only when something was cut. Keep the query a short phrase, under about 50 words, and put the reason in `query_context`, one sentence.
 

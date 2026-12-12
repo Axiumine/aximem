@@ -6,6 +6,11 @@ written by the project side and has not been reviewed by an independent security
 of the requirements and of the security boundary exists, and says who prepared it (an AI coding agent, adopted by the lead maintainer on 2026-10-31) and what is still open.
 Where something is unknown or untested, this page says so.
 
+> **Added 2026-12-11, after the argument was written (the argument below is not changed).** The CLI has been split into `aximem`, the
+> client, and `aximem-admin`, the operator's command. Read "the CLI in local mode" below as the in-process commands of `aximem-admin`,
+> and the operator verbs as `aximem-admin` verbs. The `aximem` client has no local mode and no code path to Qdrant (SEC-8); the
+> claim about its token (SEC-7) is about the client. See [Two CLIs](security.md#two-clis).
+
 **Top claim.** Aximem meets its security requirements in [docs/security.md](security.md), for a deployment that follows the
 assumptions below.
 
@@ -260,7 +265,7 @@ Aximem does not contain: the wheel is pure Python (`py3-none-any`).
 | 22 | Path traversal | No route or tool takes a path; paths come from the operator's command line; an export file is written without following a planted link (`app/utils/private_files.py`) | The operator commands trust the path they are given |
 | 78, 77 | OS command injection | No subprocess in `app/` or `main.py`; Semgrep `aximem-subprocess-shell-true`; Ruff and Bandit shell rules | `scripts/` call `git`, `gh` and `uv` with argument lists (Ruff `S603`/`S607` are waived there, on purpose) |
 | 862, 863 | Missing and incorrect authorization | `rest_route`, `ROUTE_TOOLS`, scope resolution, tenant filter | See A01 gaps |
-| 434 | Unrestricted file upload | No upload route; `aximem import` reads a file the operator names | None known |
+| 434 | Unrestricted file upload | No upload route; `aximem-admin import` reads a file the operator names | None known |
 | 94 | Code injection | No `eval`/`exec` in `app/`; Semgrep `aximem-unsafe-deserialization`; Bandit | None known |
 | 20 | Improper input validation | Pydantic models with bounds, strict query parsing, a body limit (`tests/e2e/test_request_bounds_e2e.py`, `tests/e2e/test_rest_malformed_requests_e2e.py`); the Atheris harness `fuzz/fuzz_request_arguments.py` for the coercion of tool arguments | The harnesses do not cover the HTTP surface or the parsing of request bodies by the models |
 | 287, 306 | Improper or missing authentication | Fail-closed start, request-level backstop, three public routes only, enumerated by a test | None known beyond A07 |

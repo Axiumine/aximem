@@ -13,12 +13,12 @@ import json
 import pytest
 
 from app.config.settings import settings
-from app.routes.cli import operator_commands, remote_executor, render
+from app.routes.cli import admin, client, operator_commands, remote_executor, render
+from app.routes.cli.client import open_remote_executor
 from app.routes.cli.parser import (
-    _run_auth_command,
-    _run_tool_command,
-    build_parser,
-    dispatch,
+    build_client_parser,
+    run_auth_command,
+    run_tool_command,
 )
 
 SERVER = "http://remote:8020"
@@ -152,7 +152,7 @@ def _case_id(value):
 async def test_a_tool_command_sends_its_request_and_prints_the_answer(remote, capsys, argv, meta_tool, sent, response, human):
     client = remote(response)
 
-    code = await _run_tool_command(build_parser().parse_args(_argv(*argv)))
+    code = await run_tool_command(build_client_parser().parse_args(_argv(*argv)), open_remote_executor)
 
     captured = capsys.readouterr()
     assert code == 0
@@ -168,7 +168,7 @@ async def test_a_tool_command_with_json_sends_the_same_request_and_prints_the_an
 ):
     client = remote(response)
 
-    code = await _run_tool_command(build_parser().parse_args(_argv(*argv, "--json")))
+    code = await run_tool_command(build_client_parser().parse_args(_argv(*argv, "--json")), open_remote_executor)
 
     captured = capsys.readouterr()
     assert code == 0
@@ -193,7 +193,7 @@ async def test_a_failing_tool_command_prints_the_error_on_stderr_and_exits_1(
 ):
     client = remote(error=RuntimeError("boom"))
 
-    code = await _run_tool_command(build_parser().parse_args(_argv(*argv, *flags)))
+    code = await run_tool_command(build_client_parser().parse_args(_argv(*argv, *flags)), open_remote_executor)
 
     captured = capsys.readouterr()
     assert code == 1
@@ -209,7 +209,7 @@ async def test_a_token_that_cannot_be_sent_ends_the_command_with_the_message_in_
     client = remote({})
     monkeypatch.setenv("AXIMEM_TOKEN", "bad\ntoken")
 
-    code = await _run_tool_command(build_parser().parse_args(_argv("tools", "list", *flags)))
+    code = await run_tool_command(build_client_parser().parse_args(_argv("tools", "list", *flags)), open_remote_executor)
 
     captured = capsys.readouterr()
     assert code == 1
@@ -232,12 +232,12 @@ def _watch_output_form(monkeypatch, name):
 
 
 async def test_arguments_without_output_options_print_human_output_to_the_configured_server(remote, monkeypatch, capsys):
-    """A namespace that carries none of --json, --local and --server is the plain command on AXIMEM_SERVER."""
+    """A namespace that carries neither --json nor --server is the plain command on AXIMEM_SERVER."""
     monkeypatch.setattr(settings, "AXIMEM_SERVER", SERVER)
     client = remote({"projects": []})
     asked = _watch_output_form(monkeypatch, "render_result")
 
-    code = await _run_tool_command(argparse.Namespace(command="call", tool="list_projects", args={}))
+    code = await run_tool_command(argparse.Namespace(command="call", tool="list_projects", args={}), open_remote_executor)
 
     assert code == 0
     assert client.calls == [("execute_aximem_tool", {"tool_name": "list_projects", "arguments": {}})]
@@ -250,7 +250,7 @@ async def test_a_failure_of_arguments_without_output_options_is_reported_in_the_
     remote(error=RuntimeError("boom"))
     asked = _watch_output_form(monkeypatch, "emit_error")
 
-    code = await _run_tool_command(argparse.Namespace(command="call", tool="list_projects", args={}))
+    code = await run_tool_command(argparse.Namespace(command="call", tool="list_projects", args={}), open_remote_executor)
 
     assert code == 1
     assert capsys.readouterr().err == "Error: boom\n"
@@ -265,10 +265,10 @@ async def test_a_failure_of_arguments_without_output_options_is_reported_in_the_
         (["memory", "recent"], {"memories": MEMORY_LIST}, MEMORY_LINES),
     ],
 )
-def test_dispatch_runs_the_tool_commands(remote, capsys, argv, response, expected):
+def test_the_client_dispatch_runs_the_tool_commands(remote, capsys, argv, response, expected):
     remote(response)
 
-    assert dispatch(_argv(*argv), serve_runner=None, reembed_runner=None) == 0
+    assert client.dispatch(_argv(*argv)) == 0
 
     assert capsys.readouterr().out == expected + "\n"
 
@@ -277,7 +277,7 @@ def test_dispatch_runs_the_tool_commands(remote, capsys, argv, response, expecte
     "argv", [["backup"], ["restore", "set-1"], ["export", "out.jsonl"], ["import", "in.jsonl"], ["qdrant-check"]],
     ids=lambda argv: argv[0],
 )
-def test_dispatch_hands_every_operator_command_to_the_operator_runner(monkeypatch, argv):
+def test_the_admin_dispatch_hands_every_operator_command_to_the_operator_runner(monkeypatch, argv):
     seen = []
 
     async def runner(args):
@@ -286,7 +286,7 @@ def test_dispatch_hands_every_operator_command_to_the_operator_runner(monkeypatc
 
     monkeypatch.setattr(operator_commands, "run_operator_command", runner)
 
-    assert dispatch(argv, serve_runner=None, reembed_runner=None) == 7
+    assert admin.dispatch(argv, serve_runner=None, reembed_runner=None) == 7
 
     assert seen == [argv[0]]
 
@@ -295,7 +295,7 @@ def test_dispatch_hands_every_operator_command_to_the_operator_runner(monkeypatc
 async def test_a_server_url_that_is_refused_is_one_plain_error_line_and_exit_1(capsys, monkeypatch, server):
     asked = _watch_output_form(monkeypatch, "emit_error")
 
-    code = await _run_auth_command(build_parser().parse_args(["auth", "login", "--server", server]))
+    code = await run_auth_command(build_client_parser().parse_args(["auth", "login", "--server", server]))
 
     captured = capsys.readouterr()
     assert asked == [False]
@@ -313,7 +313,7 @@ async def test_a_settings_file_that_cannot_be_written_is_one_plain_error_line_na
     monkeypatch.setattr("app.routes.cli.auth_commands.login", login)
     asked = _watch_output_form(monkeypatch, "emit_error")
 
-    code = await _run_auth_command(build_parser().parse_args(["auth", "login", "--server", SERVER]))
+    code = await run_auth_command(build_client_parser().parse_args(["auth", "login", "--server", SERVER]))
 
     captured = capsys.readouterr()
     assert asked == [False]
@@ -328,7 +328,7 @@ async def test_an_os_error_without_a_file_name_is_reported_by_its_reason_alone(m
 
     monkeypatch.setattr("app.routes.cli.auth_commands.status", status)
 
-    code = await _run_auth_command(build_parser().parse_args(["auth", "status"]))
+    code = await run_auth_command(build_client_parser().parse_args(["auth", "status"]))
 
     assert code == 1
     assert capsys.readouterr().err == "Error: No space left on device\n"
@@ -343,6 +343,6 @@ async def test_the_server_given_to_login_reaches_the_login_command(monkeypatch):
 
     monkeypatch.setattr("app.routes.cli.auth_commands.login", login)
 
-    assert await _run_auth_command(build_parser().parse_args(["auth", "login", "--server", SERVER])) == 0
+    assert await run_auth_command(build_client_parser().parse_args(["auth", "login", "--server", SERVER])) == 0
 
     assert seen == [SERVER]

@@ -33,9 +33,10 @@
 #   3. the files are downloaded from that host over https only and their sha256 is the manifest's
 #   4. the wheel is installed by its path into a new venv; TestPyPI is never an index of that install (a name on a scratch
 #      index that is not Aximem's would be taken for a dependency), and pypi.nvidia.com is the only extra one (README,
-#      Installing the package); the install is consistent (uv pip check), reports the version, and `aximem --help` runs
+#      Installing the package); the install is consistent (uv pip check), reports the version, and `aximem --help` and
+#      `aximem-admin --help` run
 #   5. a Qdrant container is started for this run only (loopback port, random API key, memory-backed storage)
-#   6. `aximem serve` of the new venv is started on a loopback port with static bearer-token authentication, against that Qdrant;
+#   6. `aximem-admin serve` of the new venv is started on a loopback port with static bearer-token authentication, against that Qdrant;
 #      the run waits for /health, which answers once the TensorRT embedder and reranker are loaded
 #   7. the installed CLI, as a client of that server with the token: lists the tools, is refused with a wrong token, saves a
 #      memory and three others, finds the first by a paraphrase through the embedder and the reranker, reads it back, and
@@ -172,9 +173,11 @@ uv pip install --no-config --quiet --python "${VENV}/bin/python" --extra-index-u
 uv pip check --python "${VENV}/bin/python" || err "uv pip check found a broken dependency"
 installed="$("${VENV}/bin/python" -I -c "import importlib.metadata as m; print(m.version('${PKG}'))")"
 [[ "$installed" == "$VERSION" ]] || err "the venv reports ${PKG} ${installed}, expected ${VERSION}"
-timeout 180 "${VENV}/bin/${PKG}" --help > "${WORK}/help.txt" 2>&1 \
-  || { tail -20 "${WORK}/help.txt" >&2; err "'${PKG} --help' failed"; }
-echo "'${PKG} --help' ran: $(wc -l < "${WORK}/help.txt") line(s)"
+for console in "$PKG" "${PKG}-admin"; do   # the client and the operator command line come from the same wheel
+  timeout 180 "${VENV}/bin/${console}" --help > "${WORK}/help.txt" 2>&1 \
+    || { tail -20 "${WORK}/help.txt" >&2; err "'${console} --help' failed"; }
+  echo "'${console} --help' ran: $(wc -l < "${WORK}/help.txt") line(s)"
+done
 
 # 5. A Qdrant for this run: loopback only, a port Docker picks, a random key, storage in memory, a label of its own. The
 # trap is set above, before the container exists.
@@ -211,7 +214,7 @@ SERVER_PORT="$("${VENV}/bin/python" -I -c "import socket; s = socket.socket(); s
 SERVER_URL="http://127.0.0.1:${SERVER_PORT}"
 env -i "${SAFE_ENV[@]}" QDRANT_URL="$QDRANT_URL" QDRANT_API_KEY="$QDRANT_KEY" QDRANT_COLLECTION_PREFIX="axsmoke$(openssl rand -hex 4)" \
   AUTH_MODE=static AUTH_STATIC_TOKEN_HASHES="{\"smoke\":\"${TOKEN_SHA}\"}" \
-  "${VENV}/bin/${PKG}" serve --transport http --host 127.0.0.1 --port "$SERVER_PORT" > "${WORK}/server.log" 2>&1 &
+  "${VENV}/bin/${PKG}-admin" serve --transport http --host 127.0.0.1 --port "$SERVER_PORT" > "${WORK}/server.log" 2>&1 &
 SERVER_PID=$!
 echo "waiting for ${SERVER_URL}/health (the engines load first; at most ${HEALTH_TIMEOUT_S} s)"
 deadline=$(( SECONDS + HEALTH_TIMEOUT_S ))
