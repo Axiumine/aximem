@@ -351,9 +351,12 @@ for id in 29096230 29096228; do
 done
 ```
 
-With `strict_required_status_checks_policy: true` (as set), a promotion pull request must be up to date with its base before it
-merges, so the GPU run is of the code that will be merged. The check names are held by `test_gpu_ci_workflow.py`: renaming a job
-fails the test, because it would silently unrequire the check.
+The rulesets of `staging` and `main` have `strict_required_status_checks_policy: false` and allow the merge commit only (plan
+B.2b, 2026-12-12); `dev` keeps `true`, because feature pull requests compete there. A promotion merge commit exists only on its
+target, so with `true` the next promotion would always be out of date; with `false` the GPU run is of the head of the
+promotion pull request (the whole of `dev`, or of `staging`), and the base differs from it only by the merge commits of the
+earlier promotions. The check names are held by `test_gpu_ci_workflow.py`: renaming a job fails the test, because it would
+silently unrequire the check.
 
 ## Runbook
 
