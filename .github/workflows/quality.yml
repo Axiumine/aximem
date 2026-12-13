@@ -34,6 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0  # the step that tells what changed compares with the base
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
@@ -41,31 +42,45 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
+      - name: Tell whether only Markdown files changed
+        id: changes
+        run: python3 -m scripts.quality.changes
       # The static gates never load TensorRT: leave its 3.8 GB libraries out of the environment.
       - run: uv sync --locked --all-extras --dev --no-install-package tensorrt-cu13-libs
       - name: ruff
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen python -m scripts.quality gate ruff
       - name: import boundaries
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen python -m scripts.quality gate imports
       - name: bandit
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen python -m scripts.quality gate bandit
       - name: semgrep
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen python -m scripts.quality gate semgrep
       - name: shellcheck
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen python -m scripts.quality gate shellcheck
       - name: actionlint
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen python -m scripts.quality gate actionlint
       - name: reuse (a copyright notice and a license in every file)
         run: uv run --frozen python -m scripts.quality gate reuse
       - name: vulture
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen python -m scripts.quality gate vulture
       - name: radon complexity (min rating B)
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen python -m scripts.quality gate radon-cc
       - name: radon maintainability (grade A)
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen python -m scripts.quality gate radon-mi
       - name: mypy
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen python -m scripts.quality gate mypy
       - name: pylint (>= 8/10)
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen python -m scripts.quality gate pylint
 
   trivy:
@@ -79,16 +94,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0  # the step that tells what changed compares with the base
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+      - name: Tell whether only Markdown files changed
+        id: changes
+        run: python3 -m scripts.quality.changes
       # The gates that read the lock files and .trivyignore with the standard library alone (python -m scripts.quality
       # needs no installed dependency): the OpenVEX document behind the accepted findings, and the malicious-package
       # advisories of OSV. They sit in this job so that the required check names stay what they are.
       - name: vex (the OpenVEX document explains every accepted finding)
+        if: steps.changes.outputs.docs_only != 'true'
         run: python -m scripts.quality gate vex
       - name: malware (no OSV MAL- advisory for a locked package)
+        if: steps.changes.outputs.docs_only != 'true'
         run: python -m scripts.quality gate malware
       # The gate runs the binary that TRIVY_BIN names. Without one it would run trivy's Docker image, and this job uses no Docker.
       - name: Install trivy

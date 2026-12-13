@@ -81,6 +81,10 @@ GPU_PROCESSES: dict[str, int] = {
     "mutation": testing.MUTATION_WORKERS,
 }
 
+# The gates of `pre-push` that a change of Markdown files alone can still fail (changes.py); the others are skipped for it.
+# `tests` then runs only the test files that read a document.
+DOCS_GATES = frozenset({"reuse", "trivy", "architecture", "package", "tests"})
+
 # Gates inside a group run in parallel; groups run in order and a failed group stops the stage.
 STAGES: dict[str, list[list[str]]] = {
     "pre-commit": [

@@ -268,6 +268,19 @@ the hosted ones). The runner is a locked-down user in a network namespace that r
 (and the Qdrant address, which the jobs do not use) and nothing else of the LAN or of the PC. How it is installed, what it can reach, how it is proved, the required checks and
 the runbook are in [docs/ci-runner.md](ci-runner.md).
 
+### Changes of Markdown files alone
+
+When every changed file ends in `.md` (`scripts/quality/changes.py`), the gates that a document cannot fail are left out:
+
+- `pre-push` runs `reuse`, `trivy` (secret scan), `architecture`, `package` (README.md is the long description) and
+  `tests`, which then runs only the test files that read a document, without coverage.
+- Hosted CI runs the architecture tests, `reuse`, `trivy` and `package`; CodeQL analyses nothing.
+- GPU CI runs `tests` narrowed the same way; coverage, memory budgets and mutation are left out.
+
+In a workflow the steps are skipped, never the jobs, so every required check still reports. A pull request is compared
+with its base, a push to `dev`, `staging` or `main` with the commit the branch held before, any other push with `dev`.
+Anything unclear means a full run. `QUALITY_FULL=1 git push` or `ONLY=<gate>` runs the gates anyway.
+
 ### The pre-push hook is the GPU gate
 
 `git push` runs `.githooks/pre-push`, which runs `uv run --frozen python -m scripts.quality stage pre-push`. The push

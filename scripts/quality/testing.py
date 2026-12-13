@@ -229,8 +229,21 @@ def coverage_env(gate: str) -> dict[str, str]:
     return {"COVERAGE_FILE": str(coverage_file(gate))}
 
 
-def gate_tests(_ctx: Ctx) -> tuple[bool, str]:
-    """Architecture + integration + end-to-end on a single Qdrant node, collecting branch coverage."""
+def document_entries(documents: list[str]) -> list[str]:
+    """What ``test_inputs.readers`` looks for: the top directory of a document, or its name at the root."""
+    return sorted({f"{name.split('/', 1)[0]}/" if "/" in name else name for name in documents})
+
+
+def gate_tests(ctx: Ctx) -> tuple[bool, str]:
+    """Architecture + integration + end-to-end on a single Qdrant node, collecting branch coverage.
+
+    A change of Markdown files alone (``ctx.docs``) runs only the test files that read them, without coverage.
+    """
+    if ctx.docs:
+        readers = test_inputs.readers(core.ROOT, document_entries(ctx.docs))
+        if not readers:
+            raise Skip("no test reads the changed documents")
+        return run_in_two_processes(readers, [], coverage=False, timeout=TESTS_TIMEOUT_SECONDS, allow_empty=True)
     qdrant_environment()  # fail with the cause before anything is erased or started
     for data in ("tests", "tests-light"):
         run([*venv_tool("coverage"), "erase"], env=coverage_env(data))

@@ -38,15 +38,22 @@ jobs:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0  # the step that tells what changed compares with the base
           persist-credentials: false
 
+      - name: Tell whether only Markdown files changed
+        id: changes
+        run: python3 -m scripts.quality.changes
+
       - name: Set up CodeQL
+        if: steps.changes.outputs.docs_only != 'true'
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
           build-mode: none
 
       - name: Run the CodeQL analysis
+        if: steps.changes.outputs.docs_only != 'true'
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: "/language:${{ matrix.language }}"

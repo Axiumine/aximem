@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.quality import cli, core, registry, security, static, testing
+from scripts.quality import changes, cli, core, registry, security, static, testing
 from tests import gpu_preflight
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -100,6 +100,12 @@ def test_every_gate_of_the_registry_is_in_a_stage_a_hook_runs():
     staged = {name for stage in ("pre-commit", "pre-push") for group in registry.STAGES[stage] for name in group}
 
     assert staged == set(registry.GATES)
+
+
+@pytest.fixture(autouse=True)
+def _a_push_of_code(monkeypatch):
+    """The pipeline under test is the full one, whatever the branch that runs these tests changes."""
+    monkeypatch.setattr(changes, "pushed_documents", list)
 
 
 @pytest.mark.parametrize("failing", _pre_push_order())

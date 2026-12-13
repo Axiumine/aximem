@@ -15,6 +15,10 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **A change of Markdown files alone skips the checks it cannot fail.** `pre-push` runs `reuse`, `trivy`, `architecture`,
+  `package` and, without coverage, only the test files that read a document; hosted CI leaves out the linters, type checks,
+  `malware`, `vex`, the wheel and CodeQL; GPU CI leaves out coverage, memory budgets and mutation. The steps are skipped,
+  never the jobs, so every required check still reports. `QUALITY_FULL=1` runs everything.
 - **The size limit of a memory follows the window, the special tokens and the prefix of each model, and a remote model is counted too.**
   The limit was a constant of 512 tokens for every model; it is now each model's own window: the embedder counts the embedding
   text against its profile's window minus the special tokens around a text minus the tokens of its document prefix (510 for

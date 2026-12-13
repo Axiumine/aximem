@@ -37,6 +37,8 @@ class Ctx:
     # When the stage began (time.time()); None for a single gate run by hand. A gate that reads what an earlier gate of the
     # same stage wrote (``coverage``) takes only what was written since, never what a run of another day left.
     started: float | None = None
+    # Set when the change under test holds only Markdown files (changes.py): their paths. Empty means a full run.
+    docs: list[str] = field(default_factory=list)
 
     @property
     def scoped(self) -> bool:

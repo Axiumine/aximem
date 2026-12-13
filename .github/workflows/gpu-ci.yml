@@ -58,7 +58,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0  # the step that tells what changed compares with the base
           persist-credentials: false
+
+      - name: Tell whether only Markdown files changed
+        id: changes
+        run: python3 -m scripts.quality.changes
 
       # Free GPU memory (the live Aximem service and other processes share the card; waits up to ten minutes for it). Fails with
       # the cause, before anything is installed.
@@ -84,9 +89,11 @@ jobs:
         run: uv run --frozen python -m scripts.quality gate tests
 
       - name: Check 100% line and branch coverage
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen python -m scripts.quality gate coverage
 
       - name: Check the memory budgets
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen python -m scripts.quality gate memray
 
       - name: Stop the Qdrant node
@@ -117,20 +124,28 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Tell whether only Markdown files changed
+        id: changes
+        run: python3 -m scripts.quality.changes
+
       - name: Check the GPU
+        if: steps.changes.outputs.docs_only != 'true'
         run: python3 -m scripts.runner.preflight
 
       - name: Install uv
+        if: steps.changes.outputs.docs_only != 'true'
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
 
       - name: Install dependencies
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv sync --locked --all-extras --dev
 
       # A throwaway single Qdrant node of this job, on loopback, with a key of its own (scripts/runner/qdrant_node.py): the suites
       # take snapshots and restore them, which a cluster behind one address cannot serve, and no gate touches the LAN's cluster.
       - name: Start a Qdrant node for this job
+        if: steps.changes.outputs.docs_only != 'true'
         run: python3 -m scripts.runner.qdrant_node start
 
       # The gate mutates the functions of app/ that the change touches (MUTATION_SCOPE, default: functions). Its own base is

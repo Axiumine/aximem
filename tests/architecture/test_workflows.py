@@ -398,3 +398,42 @@ PINNED_ACTION = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
 def test_every_action_of_every_workflow_is_a_commit_not_a_tag_that_can_move(workflow, name, step):
     """The green status of ci.yml and quality.yml is a condition of the release guard, and a tag run restores their caches."""
     assert PINNED_ACTION.fullmatch(step["uses"]), f"{workflow}: {step['uses']} is not pinned to a 40-hex commit"
+
+
+DOCS_ONLY = "steps.changes.outputs.docs_only != 'true'"
+# What a change of Markdown files alone can still fail: a step that runs one of these gates has no such condition.
+GATES_A_DOCUMENT_CAN_FAIL = {"reuse", "trivy", "architecture", "package", "tests"}
+
+
+def _left_out_for_documents(job):
+    return [number for number, step in enumerate(job.get("steps", [])) if step.get("if") == DOCS_ONLY]
+
+
+SKIPPING = [(workflow, name, job) for workflow, name, job in _jobs() if _left_out_for_documents(job)]
+SKIPPING_IDS = [f"{workflow}:{name}" for workflow, name, _ in SKIPPING]
+
+
+@pytest.mark.parametrize(("workflow", "name", "job"), _jobs(), ids=JOB_IDS)
+def test_no_job_is_left_out_as_a_whole_for_documents(workflow, name, job):
+    """A skipped matrix job never reports the check name that a ruleset requires: the condition is on steps, not jobs."""
+    assert "docs_only" not in str(job.get("if", "")), (workflow, name)
+
+
+@pytest.mark.parametrize(("workflow", "name", "job"), SKIPPING, ids=SKIPPING_IDS)
+def test_a_job_asks_what_changed_before_it_leaves_a_step_out(workflow, name, job):
+    steps = job["steps"]
+    (asking,) = [number for number, step in enumerate(steps) if step.get("id") == "changes"]
+
+    assert asking < min(_left_out_for_documents(job)), (workflow, name)
+    assert steps[asking]["run"] == "python3 -m scripts.quality.changes"
+    assert steps[0]["with"]["fetch-depth"] == 0  # without the history the answer is always "not only documents"
+
+
+@pytest.mark.parametrize(("workflow", "name", "job"), SKIPPING, ids=SKIPPING_IDS)
+def test_no_step_of_a_gate_that_a_document_can_fail_is_left_out(workflow, name, job):
+    for number in _left_out_for_documents(job):
+        assert not GATES_A_DOCUMENT_CAN_FAIL & set(GATE_COMMAND.findall(job["steps"][number].get("run", ""))), (workflow, name)
+
+
+def test_the_gates_that_hosted_and_gpu_ci_never_leave_out_are_those_of_the_pre_push_stage():
+    assert registry.DOCS_GATES == GATES_A_DOCUMENT_CAN_FAIL

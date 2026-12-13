@@ -36,6 +36,7 @@ ALLOWED_COMMANDS = (
     re.compile(r"uv sync --locked --all-extras --dev"),
     re.compile(r"python3 -m scripts\.runner\.preflight"),
     re.compile(r"python3 -m scripts\.runner\.qdrant_node (start|stop)"),
+    re.compile(r"python3 -m scripts\.quality\.changes"),  # standard library only: leaves a run of documents short
 )
 # Every condition that keeps a stranger's code off the runner; the same text is on every job.
 # The extra condition of the mutation job: the base branch of a pull request, or the branch of a push, is dev.
@@ -207,7 +208,7 @@ def test_the_preflight_comes_before_anything_is_installed_and_the_install_before
     commands = _commands(JOBS[job_id])
     gates = [index for index, command in enumerate(commands) if "scripts.quality gate" in command]
 
-    assert commands[0] == "python3 -m scripts.runner.preflight"
+    assert commands[:2] == ["python3 -m scripts.quality.changes", "python3 -m scripts.runner.preflight"]
     assert commands.index("uv sync --locked --all-extras --dev") < min(gates)
 
 
