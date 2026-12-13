@@ -36,6 +36,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0  # the step that tells what changed compares with the base
           persist-credentials: false
 
       - name: Install uv
@@ -48,6 +49,10 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
 
+      - name: Tell whether only Markdown files changed
+        id: changes
+        run: python3 -m scripts.quality.changes
+
       - name: Install dependencies
         run: uv sync --locked --all-extras --dev --no-install-package tensorrt-cu13-libs
 
@@ -55,6 +60,7 @@ jobs:
         run: uv run --frozen --no-sync python -m scripts.quality gate architecture
 
       - name: Run linting
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen --no-sync python -m scripts.quality gate ruff
 
   # The package and wheel gates build into temporary directories of their own and install the wheel in an environment of
@@ -67,6 +73,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0  # the step that tells what changed compares with the base
           persist-credentials: false
 
       - name: Install uv
@@ -76,6 +83,10 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+
+      - name: Tell whether only Markdown files changed
+        id: changes
+        run: python3 -m scripts.quality.changes
 
       - name: Install dependencies
         run: uv sync --locked --all-extras --dev --no-install-package tensorrt-cu13-libs
@@ -90,4 +101,5 @@ jobs:
       # without an index, and on PyPI they are placeholders that fetch 3.8 GB), starts, and resolves with the extra
       # index that the README documents. See scripts/quality/wheel.py.
       - name: Check that the wheel installs, starts and resolves
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen --no-sync python -m scripts.quality gate wheel
