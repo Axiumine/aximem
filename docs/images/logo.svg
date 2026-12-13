@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 Giovanni Manzoni
+SPDX-License-Identifier: AGPL-3.0-only
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Aximem</title>
+  <desc id="desc">The letter A drawn as a graph of linked memories: three ring nodes joined by edges, and one solid node on the crossbar.</desc>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3B76F6"/>
+      <stop offset="0.5" stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <!-- The edges stop at the rim of each ring node, so the tile shows through the rings. -->
+    <mask id="edges" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#fff"/>
+      <circle cx="256" cy="124" r="31" fill="#000"/>
+      <circle cx="124" cy="392" r="31" fill="#000"/>
+      <circle cx="388" cy="392" r="31" fill="#000"/>
+    </mask>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#tile)"/>
+  <g fill="none" stroke="#fff" stroke-linecap="round">
+    <g mask="url(#edges)">
+      <path d="M169.3 300H342.7" stroke="#BFDBFE" stroke-width="16" stroke-linecap="butt"/>
+      <path d="M256 124 124 392M256 124 388 392" stroke-width="30"/>
+    </g>
+    <g stroke-width="18">
+      <circle cx="256" cy="124" r="30"/>
+      <circle cx="124" cy="392" r="30"/>
+      <circle cx="388" cy="392" r="30"/>
+    </g>
+  </g>
+  <circle cx="256" cy="300" r="28" fill="#fff"/>
+</svg>
