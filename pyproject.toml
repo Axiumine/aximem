@@ -1,7 +1,7 @@
 [project]
 name = "aximem"
 dynamic = ["version"]
-description = "MCP Server for AI Agent Memory - persistent, semantically-searchable memory for AI agents"
+description = "CLI-first memory server for AI agents - persistent, semantically-searchable memory, also served over MCP and REST"
 readme = "README.md"
 requires-python = ">=3.14"
 license = "AGPL-3.0-only AND MIT"

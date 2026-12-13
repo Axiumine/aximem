@@ -1,5 +1,5 @@
 {
-  description = "aximem - MCP Server for AI Agent Memory";
+  description = "aximem - CLI-first memory server for AI agents";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -101,7 +101,7 @@
                 --prefix PYTHONPATH : "$out/lib"
             '';
             meta = {
-              description = "MCP Server for AI Agent Memory";
+              description = "CLI-first memory server for AI agents";
               mainProgram = "aximem-admin";
             };
           };
