@@ -7,7 +7,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.14-blue" alt="Python 3.14">
   <img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0">
-  <img src="https://img.shields.io/badge/MCP-server-purple" alt="MCP">
+  <img src="https://img.shields.io/badge/CLI-first-purple" alt="CLI first">
   <a href="https://github.com/jlowin/fastmcp">
     <img src="https://img.shields.io/badge/FastMCP-powered-orange" alt="FastMCP">
   </a>
@@ -23,7 +23,7 @@
 </p>
 
 
-**Aximem** is a standalone memory server for AI agents, built as a Model Context Protocol (MCP) server on the FastMCP framework. Once connected, MCP clients such as coding agents, chatbots or your own custom agents can store and retrieve information from the same knowledge base. It is one process and one [Qdrant](https://qdrant.tech/) database: the embeddings model and the reranking model run inside the server on an NVIDIA GPU, so no other service is needed.
+**Aximem** is a standalone memory server for AI agents, used from the command line with [`aximem`](#cli). Coding agents, your own custom agents and you at a terminal store and retrieve information from the same knowledge base. The CLI is the preferred way in; the same server also speaks the Model Context Protocol (MCP, built on the FastMCP framework) and REST for clients that connect that way. The server is one process and one [Qdrant](https://qdrant.tech/) database: the embeddings model and the reranking model run inside the server on an NVIDIA GPU, so no other service is needed.
 
 > **Aximem** is maintained by [Axiumine](https://github.com/Axiumine). It starts from the
 > [Forgetful](https://github.com/ScottRBK/forgetful) codebase by Scott Raisbeck (MIT) and goes
@@ -63,7 +63,7 @@ This is just one example. As more agentic applications appear, so will the use c
 
 Knowledge bases are becoming a key infrastructure component for interactions with AI. There are many excellent knowledge base solutions available (many of them free on GitHub), so check them out and find one that works for you, even if it isn't Aximem. Interactions with agents get easier and more rewarding once they know more about you, your work and your previous interactions with them or other AI systems.
 
-What makes **Aximem** different from other memory-based MCP services is that it takes an opinionated view on how AI agents should store and retrieve data.
+What makes **Aximem** different from other memory services is that it takes an opinionated view on how AI agents should store and retrieve data.
 
 **Aximem** imposes the [Zettelkasten principle](https://en.wikipedia.org/wiki/Zettelkasten) when clients wish to record memories, that is, each memory must be atomic (one concept per note). Along with the note (title and content), we also ask the client / agent to provide context around what it was doing when creating the note, along with keywords and tags. With this information we create semantic embeddings and store these to aid with later retrieval and in addition to this we also automatically link the memory to existing memories that have a particular similarity score, allowing for the automatic construction of a knowledge graph.
 
@@ -82,7 +82,7 @@ Aximem does one job: store, link, rank and retrieve memories. It has no task or 
 
 ```mermaid
 flowchart TD
-    Client["MCP client, HTTP client or the aximem client CLI"] --> Tools["Three meta-tools: discover, how to use, execute"]
+    Client["aximem CLI (preferred), MCP client or HTTP client"] --> Tools["Three meta-tools: discover, how to use, execute"]
     Tools --> Services["Memory services"]
     Services --> Repo["Memory repository"]
     Repo --> Qdrant[("Qdrant: one node or a cluster")]
@@ -115,7 +115,7 @@ does not plan to ([roadmap](docs/roadmap.md#not-planned)): use Semantica for tho
 | Job | Store, link, rank and retrieve memories | Context and knowledge graphs, decision intelligence, reasoning, provenance |
 | Store | Qdrant only (one node or a cluster) | Several graph, RDF and vector backends (Neo4j, FalkorDB and others; Qdrant, pgvector and others) |
 | Retrieval | Dense vectors plus a BM25 keyword index, fused by RRF, then cross-encoder reranking | Graph traversal, vector search and hybrid search (dense and sparse, fused by RRF) |
-| Interfaces | MCP (stdio or HTTP), REST, CLI (`aximem` for clients, `aximem-admin` for operators) | Python library, MCP (stdio), REST server, CLI, Explorer UI |
+| Interfaces | CLI (`aximem` for clients, `aximem-admin` for operators), MCP (stdio or HTTP), REST | Python library, MCP (stdio), REST server, CLI, Explorer UI |
 | Authentication | JWT, token introspection or static bearer tokens, one tenant per credential | An API key (`X-API-Key`) on the REST API |
 | Runtime | Python 3.14, Linux, NVIDIA GPU | Python 3.11.5 to 3.13, CPU (a GPU is optional) |
 | License | AGPL-3.0 | MIT |
