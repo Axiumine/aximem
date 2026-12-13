@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/logo.svg" alt="Aximem logo" width="160">
+</p>
+
 <h1 align="center">Aximem</h1>
 
 <p align="center">
