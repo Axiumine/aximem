@@ -9,7 +9,7 @@
 # this Dockerfile, package.json and package-lock.json.
 # node:24, multi-arch index digest resolved on 2026-10-29. To move to a newer base:
 # `docker buildx imagetools inspect node:24`, copy the top-level Digest here.
-FROM node:24@sha256:9a870218441ce75f25e49dff2ab2a8eefd47004b77da810b4b51986adf4cffcc
+FROM node:24@sha256:2eff7bfe375e165896a9398f15ec98647a1882909c9fb31fca16dd3e1dfe3624
 
 # node:24 inherits docker-entrypoint.sh which prepends `node` to any command it can't
 # resolve, mangling python/opencode invocations. Clear it so commands run directly.
