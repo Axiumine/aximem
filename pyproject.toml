@@ -65,7 +65,7 @@ dev = [
     "coverage[toml]==7.18.0",
     # The TLS tests (tests/tls_support.py) make their own certificate authority and server certificates with it; the JWT
     # verifiers of FastMCP install it already.
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     "grimp==3.20",
     # starlette.testclient (tests/integration/test_auth_info.py) warns that httpx is deprecated for it and asks for httpx2;
     # pytest.ini turns warnings into errors.
