@@ -16,16 +16,16 @@ classifiers = [
 ]
 dependencies = [
     "dotenv==0.9.9",
-    "fastmcp==4.2.7",
-    "cuda-python==13.5.0",
+    "fastmcp==4.2.9",
+    "cuda-python==13.5.1",
     "google-genai==2.34.0",
     "httpx==0.29.0",
-    "huggingface-hub==2.6.0",
+    "huggingface-hub==2.7.0",
     "infisicalsdk==1.4.1",
     "numpy==2.5.5",
     "ollama==0.6.5",
-    "openai==3.65.0",
-    "platformdirs==4.14.9",
+    "openai==3.68.0",
+    "platformdirs==4.14.10",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
     "starlette==1.10.0",
@@ -34,8 +34,8 @@ dependencies = [
     "tensorrt-cu13-libs==11.4.0.106",
     "tiktoken==0.14.0",
     "tokenizers==0.23.3",
-    "uvicorn==0.55.0",
-    "qdrant-client==1.20.0",
+    "uvicorn==0.56.0",
+    "qdrant-client==1.20.1",
     "prometheus-client==0.26.0",
 ]
 
@@ -66,10 +66,10 @@ dev = [
     # The TLS tests (tests/tls_support.py) make their own certificate authority and server certificates with it; the JWT
     # verifiers of FastMCP install it already.
     "cryptography==50.0.2",
-    "grimp==3.20",
+    "grimp==3.21",
     # starlette.testclient (tests/integration/test_auth_info.py) warns that httpx is deprecated for it and asks for httpx2;
     # pytest.ini turns warnings into errors.
-    "httpx2==2.18.0",
+    "httpx2==2.18.1",
     "import-linter==2.17",
     # The tests that sign tokens (tests/jwt_support.py) import it; FastMCP verifies with it and installs it.
     "joserfc==1.8.0",
@@ -80,19 +80,19 @@ dev = [
     # that the TensorRT engines are held to (tests/models/, the model-matrix gate). It is never imported by app/ and never
     # runs on the GPU. MIT licence.
     "onnxruntime==1.32.0",
-    "pylint==4.1.5",
+    "pylint==4.2.0",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
     "pytest-memray==1.11.0 ; sys_platform != 'win32'",
-    "pytest-xdist==3.8.0",
+    "pytest-xdist==3.9.0",
     "pyyaml==6.0.4",
     "radon==6.0.1",
     "requests==2.34.2",
     # The reuse gate (docs/quality-gates.md, "Licensing headers"). The extra installs the library that the gate names to detect
     # the encoding of a file, so that the result does not depend on whether the machine has libmagic.
     "reuse[charset-normalizer]==6.3.0",
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "shellcheck-py==0.11.0.1",
     "syrupy==7.0.4",
     "twine==7.0.0",
