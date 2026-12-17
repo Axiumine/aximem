@@ -5,7 +5,7 @@
 
 The checks run against stand-ins for the tools (a recorded command list and a canned resolution), so the order, the
 environment and the refusals are proved without the network; the gate itself runs against PyPI and NVIDIA's index in
-``pre-push`` and in hosted CI. ``test_quality_runner.py`` builds the real package.
+the ``release`` stage. ``test_quality_runner.py`` builds the real package.
 """
 
 from pathlib import Path

@@ -406,7 +406,7 @@ The external-library list is explicit, not a complete ban on every possible inte
 
 Run `uv run lint-imports --no-cache` for the rules alone, or
 `uv run pytest tests/architecture/` for the rules, source coverage, and deliberate-violation proofs.
-The CI `lint` job runs the latter on a hosted runner without a GPU; [validation notes](docs/dev/architecture-tests.md) describe the proofs.
+The `pre-push` hook and the `release` stage run the latter without a GPU; [validation notes](docs/dev/architecture-tests.md) describe the proofs.
 
 ## Tests and validation entry points
 
@@ -421,10 +421,9 @@ The CI `lint` job runs the latter on a hosted runner without a GPU; [validation 
 | Memory budgets | [test_memory_budget_e2e.py](tests/e2e/test_memory_budget_e2e.py) (embedder and reranker engines loaded before the measured section) holds `limit_memory` budgets for bulk create and query; they are enforced only under `--memray` (Linux/macOS) and otherwise run as smoke tests. |
 | Agent walkthroughs | [test_harness/walkthrough.py:231](test_harness/walkthrough.py#L231) orchestrates agent sessions; this is evaluation infrastructure, not a production request path. Generated run workspaces are excluded from the map. |
 
-CI runs only on hosted runners and only what needs neither a GPU nor Docker (the static gates, trivy, the malicious-package and VEX gates, the architecture tests, the wheel smoke test
-and the check of what the wheel and the sdist hold; [tests/architecture/test_workflows.py](tests/architecture/test_workflows.py) checks that no workflow brings
-a self-hosted runner, a schedule or a GPU or Docker job back). The suites above run in the `pre-push` Git hook on the developer machine,
-which refuses the push when a gate fails or when there is no NVIDIA GPU or Docker daemon. Storage-sensitive changes should exercise the end-to-end and cluster suites; contract/business-rule changes
+The one workflow, `release.yml`, runs on a release tag only and needs neither a GPU nor Docker ([release](docs/release.md);
+[tests/architecture/test_workflows.py](tests/architecture/test_workflows.py) holds its rules). The hooks run the static gates
+only; the suites above are run by hand until after 1.0.0 (`uv run python -m scripts.quality gate tests`). Storage-sensitive changes should exercise the end-to-end and cluster suites; contract/business-rule changes
 should first use the focused integration tests. Source links identify tests, not evidence that those
 suites have passed for any particular revision. Repository lint command: `uv run python -m scripts.quality gate ruff`;
 the full set of gates (types, security, complexity, 100% combined coverage, mutation) is described in

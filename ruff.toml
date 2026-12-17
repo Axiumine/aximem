@@ -95,9 +95,9 @@ ignore = [
 
 [lint.pycodestyle]
 # Ruff enforces 140 columns (E501) and pylint 100 (C0301, max-line-length in pyproject.toml) under fail-under 8.0, so a line
-# over 100 and up to 140 is tolerated by the score. `pre-commit` runs pylint on the staged files without the convention and
-# refactor checks (`--disable=C,R`, scripts/quality/static.py), so the 100 columns are counted only by the project-wide run
-# of the `pre-push` and `ci` stages. line-length = 88 above is the formatter value, and nothing runs the formatter.
+# over 100 and up to 140 is tolerated by the score. A pylint run on staged files leaves out the convention and refactor
+# checks (`--disable=C,R`, scripts/quality/static.py), so the 100 columns are counted only by the project-wide run of the
+# `pre-push` and `release` stages. line-length = 88 above is the formatter value, and nothing runs the formatter.
 # max-line-length also sets how long a conditional expression may be before SIM108 asks for one in place of an if-else block.
 max-line-length = 140
 

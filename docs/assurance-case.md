@@ -68,7 +68,7 @@ flowchart LR
     Server -->|"4 files"| Disk["Models, engine cache, backups"]
     Server -->|"5 first start"| HF["Hugging Face, tiktoken data"]
     Maintainer["Maintainer"] -->|"6 tag, release"| Pipeline["GitHub Actions, PyPI"]
-    Pipeline -->|"signed package"| User["User's machine"]
+    Pipeline -->|"attested package"| User["User's machine"]
 ```
 
 | # | Boundary | Controls (requirement) |
@@ -78,7 +78,7 @@ flowchart LR
 | 3 | Server to optional services | NET-6 (nothing is contacted unless selected); the text sent is listed in [security.md](security.md#what-aximem-does-not-guarantee) |
 | 4 | Server to disk | SEC-4, SUP-6 |
 | 5 | First start to the internet | SUP-6 (pinned revision, recorded hashes) |
-| 6 | Maintainer to user | SUP-1 to SUP-5, SUP-7, SUP-8 |
+| 6 | Maintainer to user | SUP-1 to SUP-5 |
 
 ## Argument
 
@@ -185,36 +185,32 @@ sent there. This is accepted ([review](security-review.md#findings), SR-16; advi
 | Sub-claim | Evidence |
 |---|---|
 | Inputs are pinned and locked | `pyproject.toml`, `uv.lock`; `tests/architecture/test_build_pins.py` (SUP-1) |
-| The actions a workflow runs cannot change underneath it | `tests/architecture/test_workflows.py` requires a 40-character commit for every action; `tests/integration/test_release_guard_generator_tag.py` for the one tag (SUP-2) |
-| The release is reproducible, signed and uploaded without a stored credential | `.github/workflows/release.yml`, `.github/workflows/publish.yml`, `scripts/release/guard.py`; `tests/architecture/test_release_workflow.py`, `tests/architecture/test_publish_workflow.py`, `tests/integration/test_release_no_credentials.py`; how to verify: [Checking a release](release.md#checking-a-release) (SUP-3) |
+| The actions a workflow runs cannot change underneath it | `tests/architecture/test_workflows.py` requires a 40-character commit for every action (SUP-2) |
+| The release is built from the tag, attested and uploaded without a stored credential | `.github/workflows/release.yml`; `tests/architecture/test_workflows.py`; how to verify: [Checking a release](release.md#checking-a-release) (SUP-3) |
 | The package holds source only | `scripts/quality/package.py`; `tests/integration/test_package_guard.py` (SUP-5) |
 | Model files are pinned and checked | `app/repositories/embeddings/tensorrt_model.py`; `tests/integration/test_tensorrt_model_contract.py` (SUP-6) |
-| Newer versions of the dependencies and the actions are proposed | `.github/dependabot.yml`: weekly pull requests for the GitHub Actions, for `pyproject.toml` with `uv.lock`, and for the Docker base image and the npm packages of the test harness (`test_harness/docker`), which run `ci.yml` and `quality.yml` and are merged by a maintainer; no test, since it is a setting of GitHub's service (SUP-7) |
 
-Weak points: the SLSA generator is called by a tag that the generator's own verifier requires, and the commit it pointed to is
-checked by the release script, not by GitHub; the model hashes are recorded on first use; the environment `pypi` has one
-required reviewer, the lead maintainer, and self-review is allowed (read from GitHub on 2026-10-29), so the approval is a pause
-and not a second check. Dependabot only proposes updates: the pull requests wait for the maintainer, nobody else reviews
-them, and the TensorRT packages and the SLSA generator are left out of it and bumped by hand.
+Weak points: the model hashes are recorded on first use; the environment `pypi` has one required reviewer, the lead
+maintainer, and self-review is allowed (read from GitHub on 2026-10-29), so the approval is a pause and not a second check.
+Nothing proposes newer versions of the dependencies and the actions: Dependabot alerts and security updates, settings of the
+repository, cover known vulnerabilities only.
 
-### G7: static analysis and scanning before every push
+### G7: static analysis before every push, scanning before every release
 
 | Sub-claim | Evidence |
 |---|---|
 | Security lint, local pattern rules and a registry rule set run on `app/`, `main.py` and `scripts/` | the `bandit`, `semgrep` and `ruff` gates; [Quality gates](quality-gates.md#gates) |
-| Known-vulnerable dependencies fail the push | the `trivy` gate (`trivy.yaml`: HIGH and CRITICAL, fixed vulnerabilities only) |
+| Known-vulnerable dependencies stop a release | the `trivy` gate (`trivy.yaml`: HIGH and CRITICAL, fixed vulnerabilities only) |
 | Layering cannot erode | the `imports` and `architecture` gates, `tests/architecture/test_contracts.py` |
 | The gates cannot be skipped by mistake | `tests/integration/test_pre_push_pipeline.py`, `tests/architecture/test_workflows.py`; a deliberate `--no-verify` is not prevented |
-| Behaviour is covered | 100 % line and branch coverage of `app` and `main.py`, and mutation testing of changed modules |
-| CodeQL and OpenSSF Scorecard report on GitHub, as reports and not gates | `.github/workflows/codeql.yml` (Python and the workflow files; a push to `main` and pull requests into it), `.github/workflows/scorecard.yml` (a push to `main`); `tests/architecture/test_workflows.py` (SUP-8) |
+| Behaviour is covered | the `coverage` (100 % line and branch of `app` and `main.py`) and `mutation` gates, run by hand until after 1.0.0 |
 | Three functions that read data a client or an identity provider controls are fuzzed | `fuzz/fuzz_token_claims.py`, `fuzz/fuzz_request_arguments.py`, `fuzz/fuzz_terminal_text.py`; `tests/integration/test_fuzz_targets.py` runs each for 300 inputs with a fixed seed; [Fuzzing](fuzzing.md) |
 
-Weak points: only the static gates run in hosted CI; the rest depend on the maintainer's machine. The fuzz harnesses (Atheris)
+Weak points: no hook and no workflow runs the tests; they depend on the maintainer running them. The fuzz harnesses (Atheris)
 cover the claims of a token (scopes and tenant), the coercion of tool arguments and of one query parameter, and the cleaning
-of terminal text; they do not cover the HTTP surface or the parsing of request bodies by the models. The hooks run each
+of terminal text; they do not cover the HTTP surface or the parsing of request bodies by the models. The test gates run each
 harness for a few hundred inputs only, and no service runs them continuously: a longer run is a command the maintainer
-starts. CodeQL and Scorecard produce reports that a maintainer has to read; an alert or a low score fails no push and no
-merge. Dynamic analysis is the end-to-end suite against a real server and those harnesses, not a scanner.
+starts. Dynamic analysis is the end-to-end suite against a real server and those harnesses, not a scanner.
 
 ## Secure design principles
 
@@ -245,9 +241,9 @@ Aximem and an honest rating. The last two are the paper's additional ones.
 | A03 Injection | No SQL; Qdrant filters are built from typed models in one function; no `eval`, `exec`, `pickle` or shell in `app/`; caller-supplied names are quoted in logs and errors | Semgrep `aximem-unsafe-deserialization`, `aximem-subprocess-shell-true`; Bandit; Ruff `S` | Prompt injection through stored content is not mitigated |
 | A04 Insecure design | Written requirements with tests, a threat model, fail-closed defaults, layering enforced by import contracts | this page; `imports` and `architecture` gates | No independent design review; no rate limiting or audit log by design |
 | A05 Security misconfiguration | Invalid settings stop the server with one line; a half-set TLS configuration stops it too instead of serving plain HTTP; CORS is off; `credentials` need named origins; loopback guard; fixed security headers on every answer, the refusals included; a warning when plain HTTP is served beyond loopback | `tests/integration/test_auth_startup_contract.py`, `tests/integration/test_cors_credentials.py`, `tests/integration/test_settings_failure_contract.py`, `tests/integration/test_tls_settings.py`, `tests/integration/test_security_headers.py`, `tests/e2e/test_security_headers_e2e.py` | Plain HTTP and `SERVER_HOST=0.0.0.0` remain the defaults (the warning does not refuse); the headers are fixed and absent from a `500`; operator can still put a proxy in front of `none`; a settings file in the working directory still sets `QDRANT_URL` and the provider URLs for a local-mode CLI (it can no longer set `AXIMEM_SERVER`: SEC-7, [review](security-review.md#findings) SR-1), so a hostile file in a cloned repository can send the Qdrant key from the environment, and the memories, to a host of its own (accepted: SR-16) |
-| A06 Vulnerable and outdated components | Exact pins, hashed lock, `trivy` on every push and in CI; Dependabot proposes updates every week, and GitHub proposes security updates; fixed vulnerabilities are recorded in the changelog | `trivy` gate; `.github/dependabot.yml` (a setting of GitHub's service, so no test) | A maintainer has to merge the proposals, and nobody else reviews them; the TensorRT packages and the SLSA generator are bumped by hand; `trivy` ignores vulnerabilities without a fix; native libraries |
+| A06 Vulnerable and outdated components | Exact pins, hashed lock, `trivy` before every release; GitHub proposes security updates; fixed vulnerabilities are recorded in the changelog | `trivy` gate | A maintainer has to merge the proposals, and nobody else reviews them; nothing proposes other updates; `trivy` ignores vulnerabilities without a fix; native libraries |
 | A07 Identification and authentication failures | Four explicit modes, `exp`, issuer and audience required, constant-time comparison | `tests/integration/test_token_verifiers.py`, `tests/e2e/test_auth_modes_e2e.py` | No lockout or rate limit; static tokens never expire; `nbf` is not checked; no MFA of our own (the identity provider's job) |
-| A08 Software and data integrity failures | Signed, reproducible releases; commit-pinned actions; hashed lock; model hashes; no deserialization of untrusted data | `tests/architecture/test_release_workflow.py`, `tests/architecture/test_workflows.py`, `tests/integration/test_tensorrt_model_contract.py` | Model hashes are trusted on first use; SLSA generator by tag; one release reviewer |
+| A08 Software and data integrity failures | Attested releases built from the tag; commit-pinned actions; hashed lock; model hashes; no deserialization of untrusted data | `tests/architecture/test_workflows.py`, `tests/integration/test_tensorrt_model_contract.py` | Model hashes are trusted on first use; one release reviewer |
 | A09 Security logging and monitoring failures | Credential masking in logs; some rejections logged; `/health` reports a dead model | `tests/integration/test_logging_config_contract.py`, `tests/integration/test_token_verifier_rejections_logged.py` | No audit log, no alerting |
 | A10 Server-side request forgery | The server fetches only URLs the operator configured; no tool or route argument is fetched (`source_url` is stored text) | structure (no such code path); Semgrep `aximem-http-call-without-timeout` | Operator-configured URLs (JWKS, introspection, providers) are trusted |
 
@@ -273,7 +269,7 @@ Aximem does not contain: the wheel is pure Python (`py3-none-any`).
 | 502 | Deserialization of untrusted data | Only JSON is read from clients; no `pickle` or `yaml.load`; Semgrep rule | The model files are parsed by TensorRT; they are pinned and hashed |
 | 200 | Exposure of sensitive information | Generic MCP errors, masked logs, another tenant's id answers like a missing one, owner-only backups | `/health`, `/` and `/api/v1/auth/info` show service, version, mode and model-failure text without a credential |
 | 918 | Server-side request forgery | See A10 | Operator-configured URLs are trusted |
-| 798 | Hard-coded credentials | No default secret (`QDRANT_API_KEY` is empty); `trivy` secret scan on every push; Ruff and Bandit `S105`/`S106` | Test constants are waived in `tests/` |
+| 798 | Hard-coded credentials | No default secret (`QDRANT_API_KEY` is empty); `trivy` secret scan before every release; Ruff and Bandit `S105`/`S106` | Test constants are waived in `tests/` |
 | 400 | Uncontrolled resource consumption | Body limit, field bounds, token cache capacity, a cap on the length of text the log filter scans, bounded patterns | No rate limiting; one GPU serves one call at a time; no limit on how slowly a request may arrive (not tested); one pattern of the CLI is quadratic ([review](security-review.md#findings), SR-4) |
 
 Two weaknesses outside the Top 25 that the TLS option and the headers address:
@@ -295,17 +291,16 @@ Two weaknesses outside the Top 25 that the TLS option and the headers address:
 4. **Prompt injection.** Stored content is returned as written. Defence belongs to the client.
 5. **One maintainer.** The lead maintainer writes, reviews and approves; a second reviewer is not required for
    the maintainer's own changes ([GOVERNANCE.md](../GOVERNANCE.md)), and the release approval is given by the same
-   person, the only required reviewer of the release environments. No other maintainer exists and no successor is named. The
+   person, the only required reviewer of the release environment. No other maintainer exists and no successor is named. The
    `@vivi7` account is an owner of the organization and an admin of the repository, but it is not a maintainer. No independent
    review of this page or of the code has taken place.
 6. **Little fuzzing, and no dynamic scanner against the HTTP surface.** Three Atheris harnesses cover token claims, the
-   coercion of tool arguments and terminal text, run for a few hundred inputs in the hooks ([Fuzzing](fuzzing.md)); the
+   coercion of tool arguments and terminal text, run for a few hundred inputs by the test gates ([Fuzzing](fuzzing.md)); the
    end-to-end suite is the only dynamic check of the HTTP surface.
-7. **Hosted CI runs only the static gates.** The tests run on one machine, and a push with `--no-verify` skips them.
-8. **Supply chain edges.** Models are trusted on first use, the SLSA generator is called by tag, dependency updates are
-   proposed by Dependabot and merged by one maintainer without a second reviewer (the TensorRT packages and the SLSA
-   generator are bumped by hand), and native libraries are checked only for known, fixed vulnerabilities. CodeQL and
-   Scorecard are reports, not gates.
+7. **No hook and no workflow runs the tests.** They are run by hand until after 1.0.0, and no workflow checks a pull request.
+8. **Supply chain edges.** Models are trusted on first use, only security updates of the dependencies are proposed and
+   one maintainer merges them without a second reviewer, and native libraries are checked only for known, fixed
+   vulnerabilities.
 9. **Unknown vulnerabilities in dependencies** (H6), FastMCP and Starlette above all, since they carry the HTTP surface.
 10. **Open findings of the [security review](security-review.md#findings).** It was prepared by an AI coding agent, not by
     an independent person, and lists code findings that are not fixed (SR-2 to SR-6, SR-10 and SR-12 are open at the time of

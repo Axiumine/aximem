@@ -10,7 +10,7 @@ does if one leaks, is in [Secrets and credentials](docs/security.md#secrets-and-
 
 | Version | Receives security fixes |
 |---|---|
-| The 0.6 line: `0.6.0rc1`, the first release and a release candidate (published on PyPI as `axmem`, the earlier name, where the first `aximem` release is pending), and any later 0.6 release | Yes, the latest release of the line |
+| The latest release, from `1.0.0` (pending; `0.6.0rc1` and `0.6.0rc2` were release candidates published on PyPI as `axmem`, the earlier name) | Yes, the latest release only |
 | `main` | Fixes land here first, then ship as the next release |
 | Version numbers below `0.6.0rc1` (the tags `v0.1.9` to `v0.5.5`) | No. They belong to [Forgetful](https://github.com/ScottRBK/forgetful), the project Aximem is derived from, not to an Aximem release. Report them there |
 
@@ -63,7 +63,7 @@ If a report is rejected we say why. If you disagree, say so in the same thread a
 1. **Triage.** The maintainer reproduces the problem, decides how severe it is, and checks which versions are affected.
 2. **Fix.** The fix is prepared privately, with a test that fails without it, and passes the same gates as every other change
    ([docs/quality-gates.md](docs/quality-gates.md)).
-3. **Release.** The fix ships as a new version through the signed release process in [docs/release.md](docs/release.md).
+3. **Release.** The fix ships as a new version through the release process in [docs/release.md](docs/release.md).
 4. **Publication.** For a confirmed vulnerability we publish a GitHub security advisory and request a CVE identifier
    through it. The [CHANGELOG](CHANGELOG.md#security) entry and the release notes name the vulnerability that was fixed, the
    versions affected and the version that fixes it. Users are told to upgrade; if a released version is dangerous to keep, we
@@ -121,6 +121,7 @@ maintainer's.
 
 ## Checking what you install
 
-Every release is signed and carries a provenance attestation, and since `v0.6.0rc2` a signed software bill of materials (a CycloneDX file). To verify the files before installing them, see
+Every release from 1.0.0 carries a build provenance attestation on GitHub and a PEP 740 attestation on PyPI. To verify the
+files before installing them, see
 [Checking a release](docs/release.md#checking-a-release). The security properties of the server are described in
 [docs/security.md](docs/security.md).

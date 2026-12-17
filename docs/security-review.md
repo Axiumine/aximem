@@ -21,6 +21,9 @@ how to report a vulnerability is in [SECURITY.md](../SECURITY.md).
 > to Qdrant (SEC-8). SR-1 holds for the client as written; SR-16 now concerns `aximem-admin` only. See
 > [Two CLIs](security.md#two-clis).
 
+The workflows, release scripts and release tests that this dated review names were removed or replaced on 2026-12-17
+([Releasing Aximem](release.md)); the review is kept as it was written.
+
 ## Read this first: who wrote this, and what it is worth
 
 This review was prepared by an AI coding agent working for the lead maintainer, as part of the preparation for the gold level of the

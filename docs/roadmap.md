@@ -25,7 +25,6 @@ design, a date or an owner yet unless it says so.
 
 | Item | What it is | Source | State |
 |---|---|---|---|
-| Stable `0.6.0` | The first version went out as a release candidate to settle the publishing route in the real service (trusted publisher, environment, rulesets); the stable `0.6.0` is the version after it | [docs/release.md](release.md#rehearsal-with-a-release-candidate) | Intended; follows the release candidate |
 | Authorisation Code flow and Dynamic Client Registration | OAuth sign-in for MCP clients that expect it, on top of the existing token modes. The GitHub and Google OAuth providers were removed, so this is new work | [features_roadmap.md](features_roadmap.md) (Authentication) | Not started |
 | OpenRouter embeddings adapter | Another remote embeddings provider beside Azure, Google, OpenAI, Ollama and the HTTP gateway | [features_roadmap.md](features_roadmap.md) (Embedding Adapters) | Not started |
 | OpenTelemetry forwarding | Send telemetry to an OpenTelemetry collector. No OpenTelemetry code exists today | [features_roadmap.md](features_roadmap.md) (Logging and Telemetry) | Not started |
@@ -39,7 +38,7 @@ Any of these that lands changes behaviour, so it comes with a [CHANGELOG.md](../
 These are not features; they are what the project already says it does.
 
 * **Security reports** are handled as [SECURITY.md](../SECURITY.md) describes, and fixes ship as new versions through the
-  signed release process in [docs/release.md](release.md).
+  release process in [docs/release.md](release.md).
 * **Dependencies and the TensorRT pin** move through the gates: a bump is checked by `trivy` and by the golden tests on a GPU
   host, and a tolerance is never loosened to make a bump pass ([GPU models](gpu-models.md#tensorrt-version-pin-and-bump-policy)).
 * **The documentation** is part of the product ([CONTRIBUTING.md](../CONTRIBUTING.md#ways-to-contribute)): this page, the
@@ -61,7 +60,7 @@ These are decisions, not omissions. A request for one of them is closed.
 | Resources: audio, images, video, and the ingestion and parsing of documents and media | Ingesting and parsing media and documents is the job of [Semantica](https://github.com/semantica-agi/semantica), which has ingestors and parsers for them. An agent saves the conclusions it draws from such material as memories ([README](../README.md#aximem-and-semantica), [features_roadmap.md](features_roadmap.md)) |
 | Decision records and causal chains, entity and relation extraction, ontologies, reasoning, graph analytics | These are the job of [Semantica](https://github.com/semantica-agi/semantica), which is built for them. Aximem does one job: store, link, rank and retrieve memories ([README](../README.md#aximem-and-semantica)) |
 | Python older than 3.14 | 3.14 is the only supported version ([Quality gates](quality-gates.md)) |
-| A GPU, Docker or self-hosted job in hosted CI | Hosted CI runs only the static gates; the GPU suites run in the `pre-push` hook ([AGENTS.md](../AGENTS.md#quality-gates)) |
+| A GPU, Docker or self-hosted job in a workflow before 1.0.0 | The one workflow is the release, on hosted runners; the GPU gates join the pipeline after 1.0.0 ([AGENTS.md](../AGENTS.md#quality-gates)) |
 | Merging the later commits of upstream Forgetful | Aximem was forked at one upstream commit and does not follow upstream ([CHANGELOG.md](../CHANGELOG.md)) |
 
 ## How this page is kept

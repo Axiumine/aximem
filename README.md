@@ -14,9 +14,6 @@
   <a href="https://developer.nvidia.com/tensorrt">
     <img src="https://img.shields.io/badge/TensorRT-powered-orange" alt="TensorRT">
   </a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/Axiumine/aximem">
-    <img src="https://api.scorecard.dev/projects/github.com/Axiumine/aximem/badge" alt="OpenSSF Scorecard">
-  </a>
   <a href="https://www.bestpractices.dev/projects/16062">
     <img src="https://www.bestpractices.dev/projects/16062/badge" alt="OpenSSF Best Practices">
   </a>
@@ -608,7 +605,7 @@ For all environment variables with detailed explanations, see [Configuration Gui
 - [Assurance case](docs/assurance-case.md) – Why the security claims of the project hold, and the evidence for each
 - [Roadmap](docs/roadmap.md) – What the project plans to do next
 - [Governance](GOVERNANCE.md) and [Maintainers](MAINTAINERS.md) – Who decides, who has access and what happens if the lead maintainer is unavailable
-- Releases are signed with cosign (keyless) and carry SLSA level 3 provenance and, since `v0.6.0rc2`, a signed CycloneDX SBOM; PyPI files carry a PEP 740 attestation. To check one, see [Checking a release](docs/release.md#checking-a-release).
+- Releases are built by one GitHub Actions workflow, with a build provenance attestation; PyPI files carry a PEP 740 attestation. To check one, see [Checking a release](docs/release.md#checking-a-release).
 
 ### External Resources
 
@@ -628,26 +625,19 @@ request; the one exception is a pull request that adds Apple silicon with an MLX
 We welcome contributions! Aximem uses integration + E2E testing on a real NVIDIA GPU (the embedder and reranker tests run the actual TensorRT engines; there is no CPU or skip path). Docker is needed to start the real Qdrant node (and the three-node cluster) the suites run against.
 
 See [Contributors Guide](docs/contributors.md) for:
-- Testing workflows (integration tests, E2E tests, GitHub Actions)
+- Testing workflows (integration tests, E2E tests)
 - Development setup and running from source
-- CI/CD pipeline details
+- The quality gates and the release workflow
 - Release process
 
 ### Development
 
 Python 3.14 is the supported version. After `uv sync --locked --all-extras --dev`, enable the
-Git hooks with `uv run python -m scripts.quality install`. Commits and pushes then run every check of the project as a
-gate (lint, shell and workflow lint, type, security, package and wheel, snapshot, coverage (100 %), memory-budget and
-mutation gates) described in
-[docs/quality-gates.md](docs/quality-gates.md), which also explains how to run or bypass a single gate.
-
-The `pre-push` hook is the GPU gate: hosted GitHub Actions runners have no GPU and run only the static checks, so the
-integration, end-to-end and cluster suites, the 100 % coverage gate, the memory budgets and
-Qodana run on the machine that pushes, and a push is refused when one fails or when the machine has no NVIDIA GPU or no
-Docker daemon.
-
-The maintainer's own GPU machine also runs the GPU checks as a self-hosted runner for pull requests from branches of
-this repository ([docs/ci-runner.md](docs/ci-runner.md)).
+Git hooks with `uv run python -m scripts.quality install`. Commits and pushes then run the static checks as gates (lint,
+shell and workflow lint, type, security, size caps, architecture), one at a time, described in
+[docs/quality-gates.md](docs/quality-gates.md), which also explains how to run or bypass a single gate. No hook needs a
+GPU or Docker; the integration and end-to-end suites, the coverage, memory and mutation gates are run by hand until
+after 1.0.0 (`uv run python -m scripts.quality gate tests`).
 
 Before changing code, read the [architecture overview](architecture.md).
 
@@ -668,5 +658,5 @@ work to be released under the AGPL.
 
 The models and the NVIDIA libraries that Aximem uses are not part of this release and have licenses of their own: see
 [Licenses of the models and libraries](docs/gpu-models.md#licenses-of-the-models-and-libraries). The wheel and the sdist
-hold Aximem's source and nothing else: the `package` quality gate, which also checks the files `publish.yml` uploads, refuses
+hold Aximem's source and nothing else: the `package` quality gate, whose check also runs on the files `release.yml` uploads, refuses
 a build that carries model weights, TensorRT engines or NVIDIA libraries.

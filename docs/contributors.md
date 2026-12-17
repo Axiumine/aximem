@@ -1,6 +1,6 @@
 # Contributing to Aximem
 
-This guide covers testing and CI workflows for contributors. How to report a bug, send a pull request and which hardware
+This guide covers testing, the hooks and releases for contributors. How to report a bug, send a pull request and which hardware
 Aximem supports (NVIDIA only; Apple silicon only as a pull request of an MLX backend) is in
 [CONTRIBUTING.md](../CONTRIBUTING.md).
 
@@ -12,7 +12,7 @@ snapshot of an older revision (last exported 2026-10-08, before the graph, repos
 restructuring); use the overview's advisories to read relevant sections rather than the whole file,
 and trust the overview and the source where they differ.
 
-Run `uv run pytest tests/architecture/` before submitting code changes; CI runs the same check.
+Run `uv run pytest tests/architecture/` before submitting code changes; the `pre-push` hook runs the same check.
 It checks imports, verifies that every `app` module is scanned, and proves each rule rejects
 forbidden dependencies; see [the rules and validation notes](dev/architecture-tests.md).
 
@@ -46,32 +46,18 @@ uv run python -m scripts.quality install     # sets core.hooksPath to .githooks
 The `commit-msg` hook enforces the commit message format (`[🤖 ]<type>(<scope>): <subject>`); see the
 Hooks table in [docs/quality-gates.md](quality-gates.md#hooks).
 
-`pre-commit` checks staged files (lint, shell scripts and workflows, import boundaries, security, dead code, complexity,
-types, architecture tests, the package, snapshots, fast tests); `pre-push` runs the full pipeline: the
-same static gates over the whole project, trivy, malware and vex (the malicious-package check asks api.osv.dev) and the wheel (it installs the locked dependencies, so it needs the network),
-the architecture, integration and end-to-end suites with coverage (they start a real Qdrant
-node in Docker), the three-node Qdrant cluster e2e (Docker), **100 % combined coverage**, memory budgets (memray), the
-model matrix (every supported embedder and reranker against its CPU reference, when the push touches the models; to add a
-model see [Adding a model](quality-gates.md#adding-a-model)),
-Qodana and mutation testing of the `app/` modules that the push changes (the slowest gate: one run is stopped after 24
-hours, `MUTATION_TIMEOUT_S` changes the cap, and a run that reaches it fails the push and resumes on the next one; a branch
-that changes most of `app/` can also be scoped with `MUTATION_TARGETS` or left out once with `SKIP=mutation`, noted in
-the pull request).
+`pre-commit` checks staged files (lint, import boundaries, security, dead code, complexity, size caps, shell scripts and
+workflows, license notices); `pre-push` runs those over the whole project, then semgrep, types, pylint and the architecture
+tests. Gates run one at a time and the first failure stops the hook. No hook needs a GPU or Docker.
 
-**The `pre-push` hook is the GPU gate.** Hosted CI has no GPU, so hosted CI runs the
-static gates only (below); the maintainer's self-hosted runner (`gpu-ci.yml`, [ci-runner.md](ci-runner.md)) runs the GPU gates for
-pull requests from branches of this repository, and never for a fork. The suites that run the real TensorRT models and a real Qdrant run on your machine when you
-`git push`, and the push is refused when any gate fails, when the machine has no NVIDIA GPU or no Docker daemon
-(the suites end the run, they never skip), when a tool a gate needs is missing, or when the pushed commit is not the
-checked-out one (check the branch out and push it). Commit before you push: the gates test the working tree. The details
-and the tests that prove them are in [docs/quality-gates.md](quality-gates.md#the-pre-push-hook-is-the-gpu-gate).
+**No hook and no workflow runs the tests before 1.0.0.** Run the suites of the code you touched yourself (see
+[Testing Philosophy](#testing-philosophy)); the coverage, memory, model-matrix, Qodana and mutation gates run by
+`uv run python -m scripts.quality gate <name>` (to add a model see [Adding a model](quality-gates.md#adding-a-model)).
+Commit before you push: the gates test the working tree. The details are in [quality-gates.md](quality-gates.md).
 
 The Qodana token (`QODANA_TOKEN`) lives in your git-ignored dotenv file (see `.env.example` for the key
 name), never in a tracked file. Python 3.14 is the only supported version (`.python-version`).
 
-Every check of the project is a gate that a hook runs: there is no check that only a workflow or a manual command makes.
-The two reports that run on GitHub only, CodeQL and OpenSSF Scorecard ([CI/CD Workflows](#cicd-workflows)), are not checks
-of the code in that sense: they rate and report, and no hook, gate or merge depends on a finding.
 `shellcheck`, `actionlint`, `reuse`, `twine` and `check-wheel-contents` are pinned in the `dev` group and come with the sync above.
 
 Everyday commands:
@@ -79,10 +65,10 @@ Everyday commands:
 ```bash
 uv run python -m scripts.quality stage pre-commit            # what the commit hook runs
 uv run python -m scripts.quality gate mypy                   # one gate, whole project
-SKIP=qodana,trivy git push                                   # skip named gates once; say so in the PR
+SKIP=semgrep git push                                        # skip named gates once; say so in the PR
 ONLY=mypy uv run python -m scripts.quality stage pre-commit  # only these gates
 QUALITY_FULL=1 git commit                                    # pre-commit over the whole project
-MUTATION_TARGETS='app.utils.*' git push                      # mutate these modules instead of the app/ ones the push changes
+MUTATION_TARGETS='app.utils.*' uv run python -m scripts.quality gate mutation   # mutate these modules alone
 ```
 
 When a change alters a public surface (CLI flags, settings defaults, routes, MCP tools, collections, payload fields)
@@ -263,11 +249,10 @@ suite. Four modules protect the storage design and are worth reading first:
 uv run pytest tests/e2e/
 ```
 
-**CI Status**: Not run on hosted runners (they have no GPU). Runs in the `pre-push` hook on your machine, as part of the
-`tests` gate, and on the maintainer's self-hosted GPU runner (`gpu-ci.yml`) for pull requests from branches of this repository.
+**CI Status**: Not run by any hook or workflow before 1.0.0; the `tests` gate runs it.
 
 The suite is large (several thousand tests across the integration and e2e directories), so run a single file or `-k` selection
-while iterating and the whole directory before pushing.
+while iterating and the whole directory before you open the pull request.
 
 #### Cluster E2E Tests
 
@@ -298,8 +283,6 @@ The embedding provider is the real TensorRT embedder; a wrapper around it makes 
 uv run pytest tests/e2e/test_backup_restore_e2e.py -q --durations=5
 ```
 
-A push to a branch with an open PR starts both a push run and a PR run; newer runs cancel older runs for the same workflow and ref.
-
 ---
 ## Linting
 linting with the pinned ruff (the `ruff` gate runs the same check)
@@ -309,97 +292,13 @@ uv run python -m scripts.quality gate ruff
 
 ## CI/CD Workflows
 
-### `ci.yml` - Continuous Integration
-
-**Triggers**: Every push and pull request
-
-**Purpose**: Fast feedback for contributors, on hosted runners only. The workflows have no GPU and no Docker, so they run
-only the checks that need neither; the rest runs in the `pre-push` hook (see
-[quality-gates.md](quality-gates.md#where-the-gates-run)).
-
-**Matrix**: Python 3.14.
-
-**Jobs**:
-1. `lint` (hosted Ubuntu runner): the `architecture` gate (boundaries, rule proofs and the rules of the workflow files,
-   `tests/architecture/`), then the `ruff` gate. The TensorRT libraries are left out of its environment
-   (`--no-install-package tensorrt-cu13-libs`).
-2. `smoke-test` (hosted runner, after `lint`): the `package` gate, then the `wheel` gate: it builds the wheel, installs
-   the locked dependencies without the TensorRT libraries and the wheel on top, checks that `aximem --help` works, and
-   resolves the wheel's metadata with the NVIDIA index that the README documents for pip and `uv tool install` (the
-   three TensorRT packages must come from that index).
-
-A push to a branch with an open pull request starts a push run and a pull request run; a newer run cancels an older one
-of the same workflow and ref. The Windows leg was removed because the TensorRT reranker is Linux-only.
-
-**Merge requirements**: Configure branch rules to require this workflow's `lint` check (the one that runs the architecture
-tests). The workflow alone does not make it mandatory for merging. CI does not run the tests: they are proven by the
-`pre-push` hook of whoever pushes.
-
-### `quality.yml` - Quality Gates
-
-**Triggers**: Every push and pull request, and manual dispatch
-
-**Purpose**: Run the static gates of the local Git hooks (`scripts/quality`) under the same gate names, so a bypassed hook
-is caught
-
-**Jobs**: `static` (lint, import boundaries, security, shell scripts and workflows, dead code, complexity, types and pylint, on Python 3.14) and `trivy`
-(the pinned release binary, checked against its SHA-256, after the `vex` and `malware` gates). Snapshots, coverage, memory budgets, Qodana and mutation are not
-here: they need the GPU, Docker or a token and run in the `pre-push` hook. See [quality-gates.md](quality-gates.md).
-
-### `codeql.yml` - CodeQL
-
-**Triggers**: A push to `main`, and a pull request into `main`
-
-**Purpose**: Analyse the Python code and the workflow files of the repository with GitHub's CodeQL on a hosted runner (job
-`analyze`, once for the language `python` and once for `actions`, without a build) and report the alerts to code scanning.
-It is a report for the maintainer, not one of the quality gates: it has no local equivalent, no entry in
-`scripts/quality/registry.py` and no hook runs it. A failed run of the push to `main` does block a release, as the entry
-for `scorecard.yml` below says.
-
-### `scorecard.yml` - OpenSSF Scorecard
-
-**Triggers**: A push to `main`, and manual dispatch
-
-**Purpose**: Publish the [OpenSSF Scorecard](https://scorecard.dev/viewer/?uri=github.com/Axiumine/aximem) result of the
-default branch, which the badge in the README reads. It runs on a hosted runner with a read-only token (the Scorecard job
-alone may write the code scanning results and request the OIDC token that signs the result) and holds no secret. It
-publishes a result for readers and is not a quality gate, but it is not free of consequence: `scripts/release/ci_green.py`
-requires every push-triggered run of `main` on the merge commit of the release (the commit the tag is made on) to be non-failed, so a failed run of this workflow (the
-API refused the result, or Scorecard was unreachable) or of `codeql.yml` stops a release until the run is repeated
-(`gh run rerun`). A run that the `if` of the job skipped counts as skipped, not as failed.
-
-### `publish.yml` - PyPI Publication
-
-**Triggers**: `workflow_dispatch` on a release tag `v<version>`, which `scripts/release-pypi.sh` starts after its guard; a
-GitHub release made by hand starts nothing
-
-**Purpose**: Verify the files that `release.yml` signed (digests, cosign identity, the release guard, `dist-check`), then,
-after the reviewers of the environment `pypi` approve, publish them to PyPI by trusted publishing. It builds nothing and
-holds no token.
-
-### `publish-testpypi.yml` - TestPyPI Rehearsal
-
-**Triggers**: `workflow_dispatch` on a release tag `v<version>`, which `scripts/release-testpypi.sh` starts after its guard; no
-other workflow and no script starts it
-
-**Purpose**: The advisory rehearsal of `publish.yml`: the same verification of the signed files, then, after the reviewers of
-the environment `testpypi` approve, an upload to `https://test.pypi.org/legacy/` by trusted publishing. It is `publish.yml`
-with a closed table of differences (`tests/architecture/test_publish_testpypi_workflow.py` builds the one from the other), builds
-nothing, holds no token and is not a gate: nothing on the PyPI path reads it.
-
----
+There is one workflow, `release.yml`. It runs on a release tag `v<version>`, and by hand as a dry run that publishes
+nothing; no workflow runs on a branch or a pull request. What its jobs do is in [Releasing Aximem](release.md), and its
+rules are held by `tests/architecture/test_workflows.py`.
 
 ## Creating a Release
 
-There is one route, and it is a script: `scripts/release-pypi.sh <version>` builds the version, commits the changelog stamp
-and the digest manifest, and carries that commit to `main` in a pull request (a branch `release/<version>`, the required
-checks, a merge commit made by GitHub), then tags the merge commit, waits for the signing, dispatches `publish.yml` and
-checks what PyPI serves. Nothing is pushed to `main`: the rules for `main` refuse a direct push from anyone, the maintainer
-included, and the script has no flag that would push there. Do not tag by hand and do not publish a GitHub release by hand: a
-hand-made release publishes nothing, and a tag pushed by hand starts `release.yml` without the release commit and the manifest
-that it needs. The setup, the steps and what to do when one stops are in [Releasing Aximem](release.md). Before the real upload,
-`scripts/release-testpypi.sh <version>` rehearses the same signed files on TestPyPI; it is optional and advisory, makes no
-release, and is described there too. Once a version is on an index, `scripts/smoke-release.sh --index testpypi|pypi <version>`
-installs its files from there and uses the server they start, on this machine's GPU, Docker and models; it is advisory too.
-What happens when the lead maintainer cannot release (nobody is named to take over) is in
+`scripts/release.sh prepare <version>` opens the pull request that stamps `CHANGELOG.md`; after the merge,
+`scripts/release.sh tag <version>` tags `main`, which starts `release.yml`. The setup and the steps are in
+[Releasing Aximem](release.md). What happens when the lead maintainer cannot release (nobody is named to take over) is in
 [GOVERNANCE.md](../GOVERNANCE.md#if-the-lead-is-unavailable).

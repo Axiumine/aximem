@@ -24,7 +24,7 @@ def ran(gate, monkeypatch, files):
 
 
 @pytest.mark.parametrize("staged", [
-    "app/a.py", "scripts/quality/wheel.py", "tests/architecture/test_workflows.py", ".github/workflows/ci.yml",
+    "app/a.py", "scripts/quality/wheel.py", "tests/architecture/test_workflows.py", ".github/workflows/release.yml",
     ".githooks/pre-push", "pyproject.toml", "uv.lock", "main.py", "architecture.md", ".python-version",
     "tests/integration/test_mutation_sandbox_probe.py",  # test_mutation_sandbox scans the integration tests
 ])

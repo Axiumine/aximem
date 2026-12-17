@@ -2,8 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# Fast gates on staged files: lint, security, complexity, types, snapshots, tests, impact.
-# Bypass a gate:  SKIP=mypy,pylint git commit ...   (see docs/quality-gates.md)
+# Fast gates on staged files (lint, security, dead code, complexity, size caps, shell, workflows, licenses), one at a time.
+# Bypass a gate:  SKIP=vulture,radon-mi git commit ...   (see docs/quality-gates.md)
 cd "$(git rev-parse --show-toplevel)" || exit 1
 .githooks/denylist-check staged || exit 1
 exec uv run --frozen python -m scripts.quality stage pre-commit

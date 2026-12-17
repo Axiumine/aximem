@@ -146,7 +146,7 @@ def check_tests(argv: list[str], **kwargs: Any) -> tuple[bool, str]:
 
 
 def gate_architecture(ctx: Ctx) -> tuple[bool, str]:
-    """Import contracts, their rule proofs and the rules of the workflows: no GPU, no Docker, so hosted CI runs it too."""
+    """Import contracts, their rule proofs and the rules of the workflows: no GPU, no Docker, so a release runs it too."""
     if ctx.scoped and not ctx.touches(*ARCHITECTURE_INPUTS):
         raise Skip("no staged file that an architecture rule reads")
     return check_tests([*venv_tool("pytest"), "tests/architecture", *PYTEST])

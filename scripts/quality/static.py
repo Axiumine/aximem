@@ -32,8 +32,8 @@ from .core import (
 
 SEMGREP_VERSION = "1.181.0"
 RADON_BAD_CC = "CDEF"
-# The registry packs of the semgrep gate: hosted CI and pre-push run them (they need the network); a pre-commit run on
-# staged files keeps to the local rules. SEMGREP_PACKS in the environment replaces them, and empty leaves them out.
+# The registry packs of the semgrep gate: pre-push and release run them (they need the network); a run on staged files
+# keeps to the local rules. SEMGREP_PACKS in the environment replaces them, and empty leaves them out.
 SEMGREP_PACKS = "p/python p/security-audit"
 SHELL_INTERPRETERS = frozenset({"sh", "bash", "dash", "ksh"})
 SHELLCHECK_CONFIG = ".shellcheckrc"
@@ -70,7 +70,7 @@ def gate_pylint(ctx: Ctx) -> tuple[bool, str]:
     argv = [*venv_tool("pylint"), "--fail-under=8.0"]
     if ctx.scoped:
         # A score over a handful of changed files is meaningless for convention/refactor
-        # messages; those count in the project-wide score checked on push and in hosted CI.
+        # messages; those count in the project-wide score checked on push and at a release.
         argv.append("--disable=C,R")
     return check([*argv, *paths])
 

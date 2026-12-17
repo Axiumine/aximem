@@ -21,9 +21,8 @@ Aximem on a Mac, send a pull request with an MLX backend:
 * Like the NVIDIA path, it runs the real models: no stub, no test-only embedder, no skipped test
   ([testing philosophy](AGENTS.md#testing-philosophy)).
 * The pull request says which Mac (chip and memory) and which macOS version it was tested on, and shows the test run.
-  Do not add a macOS or another self-hosted runner to `.github/workflows`: hosted CI runs only checks that need neither a GPU
-  nor Docker, the one self-hosted workflow (`gpu-ci.yml`, the maintainer's GPU machine, never for a fork) is closed to additions,
-  and `tests/architecture/test_workflows.py` and `tests/architecture/test_gpu_ci_workflow.py` fail on anything else.
+  Do not add a workflow or a self-hosted runner: the repository has one workflow, the release, and
+  `tests/architecture/test_workflows.py` fails on anything else.
 
 The maintainer decides whether to merge it. No other platform is planned or considered.
 
@@ -54,12 +53,12 @@ uv run python -m scripts.quality install    # enables the versioned git hooks in
 ```
 
 Always run Python through `uv run ...`, never the system `python3`: the project needs Python 3.14. The architecture
-overview is [architecture.md](architecture.md); read it before changing code. Testing, CI and the release process are in
+overview is [architecture.md](architecture.md); read it before changing code. Testing and the release process are in
 the [contributors guide](docs/contributors.md).
 
 ## Making a change
 
-1. Fork the repository and branch from `dev`.
+1. Fork the repository and branch from `main`.
 2. Make the change, with tests: integration and end-to-end tests over unit tests, covering the critical workflows
    ([docs/contributors.md](docs/contributors.md)).
 3. Run `uv run python -m scripts.quality gate ruff`, `uv run pytest tests/architecture/` and the tests for the code you touched, for example
@@ -67,13 +66,13 @@ the [contributors guide](docs/contributors.md).
 4. Update [CHANGELOG.md](CHANGELOG.md) and [docs/changes-from-forgetful.md](docs/changes-from-forgetful.md) when the
    change is visible to a user, an MCP client or an operator (tools, REST routes, settings, schema, dependencies,
    supported platforms, quality gates), and the page in [docs/](docs/) or the skill in [skills/](skills/) that describes it.
-5. Open a pull request against `dev` that says what changed and why, and links the issue. The maintainer reviews it as
+5. Open a pull request against `main` that says what changed and why, and links the issue. The maintainer reviews it as
    described in [Code review](#code-review).
 
-The maintainer runs the slow gates (the full suites on a real Qdrant node and a three-node cluster, 100 % coverage, memory
-budgets, Qodana, mutation, which is stopped after 24 hours unless `MUTATION_TIMEOUT_S` says otherwise) from the `pre-push` hook on a machine with an NVIDIA GPU before merging, so a pull request does
-not need to pass all of them before review, but it must pass `ruff`, the architecture tests and its own tests. Hosted CI
-runs only the static checks on every pull request.
+The slow gates (the full suites on a real Qdrant node and a three-node cluster, 100 % coverage, memory budgets, Qodana,
+mutation) are in no hook before 1.0.0; the maintainer runs them by hand on a machine with an NVIDIA GPU
+(`uv run python -m scripts.quality gate <name>`). A pull request must pass the `pre-push` hook and its own tests. No
+workflow runs on a pull request.
 
 ## Rules for code
 
@@ -90,13 +89,11 @@ These are enforced by tools, so a change that breaks them cannot be merged. The 
 * **Tests.** New functionality comes with automated tests in `tests/`, and a bug fix with a test that fails without the fix.
   They are integration or end-to-end tests on the real stack, covering the critical workflows rather than every edge case
   ([testing philosophy](AGENTS.md#testing-philosophy)). A change to code without the tests that prove it is not merged.
-* **Coverage.** Line and branch coverage of `app` and `main.py` stays at 100 %.
+* **Coverage.** Line and branch coverage of `app` and `main.py` stays at 100 % (`gate coverage`, run by hand until after 1.0.0).
 * **Gates.** Do not weaken a threshold, skip a gate or bypass a hook (`--no-verify`) to make a change pass: fix the code, or
   explain the exception in the pull request.
 * **Dependencies.** Do not add or bump a dependency without agreeing it in an issue first. They are pinned in `uv.lock`
-  and scanned by `trivy`. The exception is the pull requests that Dependabot opens (its configuration is
-  [.github/dependabot.yml](.github/dependabot.yml)): they need no issue, and they are reviewed and must pass the same
-  checks as any other change. How a vulnerability or a license of a dependency is handled is in
+  and scanned by `trivy`. How a vulnerability or a license of a dependency is handled is in
   [Dependency findings](docs/quality-gates.md#dependency-findings).
 * **Package contents.** The wheel and the sdist hold Aximem's source and nothing else. Model weights, TensorRT engines and
   the NVIDIA libraries have licenses of their own and are never added to the repository or to a package (the `package` gate
@@ -117,8 +114,7 @@ enforced, and the configuration of the tools wins where it differs from the guid
 * `mypy` (`[tool.mypy]` in [pyproject.toml](pyproject.toml)): Python 3.14, `strict` mode (every function and method is
   annotated, generics carry their arguments), unused `type: ignore` comments and unreachable code are errors;
 * `pylint` (`[tool.pylint]` in the same file): at least 8/10, lines of at most 100 characters (ruff stops at 140, so a line of
-  101 to 140 columns costs pylint score and fails no gate; `pre-commit` runs pylint on the staged files without the
-  convention checks, so the 100 columns are counted only by the project-wide run in `pre-push` and in hosted CI);
+  101 to 140 columns costs pylint score and fails no gate);
 * `pytest` ([pytest.ini](pytest.ini)): every warning is an error (`filterwarnings = error`), so a deprecated call or an
   unawaited coroutine fails the test that causes it; an `ignore:` line names one message, one category and one module;
 * shell scripts pass `shellcheck`, and workflow files pass `actionlint`;
@@ -136,7 +132,7 @@ with" lines are rejected by the `commit-msg` hook; mark AI-written commits with 
 
 ## Code review
 
-Every change from a contributor arrives as a pull request against `dev`, and only the maintainer merges it. The pull
+Every change from a contributor arrives as a pull request against `main`, and only the maintainer merges it. The pull
 request says what changed and why, and links the issue it closes.
 
 **What a reviewer checks.**
@@ -155,30 +151,23 @@ request says what changed and why, and links the issue it closes.
 **Merge conditions.** The maintainer merges a contributor's pull request only when all of these hold:
 
 1. the maintainer, who is not its author, has read the change and the open review comments are answered;
-2. the checks `lint (py3.14)`, `smoke-test`, `static (3.14)`, `trivy` and the two CodeQL analyses (`analyze (python)` and
-   `analyze (actions)`) are green on the last commit, and the branch is up to date with `dev`;
-3. the maintainer has run the slow gates of the `pre-push` hook on the result (see
-   [Making a change](#making-a-change)), because CI does not run the tests.
+2. the `pre-push` hook passes on the result, and the branch is up to date with `main`;
+3. the maintainer has run the tests of the code that changed, because no hook and no workflow runs them before 1.0.0.
 
 Aximem has one maintainer, so the reading in the first condition is the lead's, and no other maintainer reviews a
 contributor's pull request. The merge is a merge commit, made by the maintainer through GitHub.
 
-The repository rules for `dev`, `staging` and `main` (the same three, one ruleset each) enforce the second condition for everyone: deletion and force pushes are blocked, commits
-must be signed, a change reaches any of them only through a pull request, and the pull request cannot be merged before the
-checks above are green on its last commit and its branch is up to date. The rules have no bypass actor: nobody can push to
-them, the lead and the Admin role included. `staging` and `main` change only by the maintainer's promotion pull requests (see [AGENTS.md](AGENTS.md#branches)). They do not require an approval, because the lead is the only code owner
-and cannot approve their own pull request, so a required approval would stop every change of the maintainer's own. The
-first condition is therefore a practice of the maintainer, not a rule that GitHub enforces. The third cannot be enforced
-either, because the hosted CI has no GPU. The Admin role includes the account @vivi7, which has access but is not a
-maintainer ([MAINTAINERS.md](MAINTAINERS.md); see also [GOVERNANCE.md](GOVERNANCE.md#if-the-lead-is-unavailable)).
+The repository rules for `main` block deletion and force pushes, require signed commits and let a change in only through a
+pull request. The rules have no bypass actor: nobody can push to `main`, the lead and the Admin role included. They do not
+require an approval, because the lead is the only code owner and cannot approve their own pull request, so a required
+approval would stop every change of the maintainer's own. The conditions above are therefore a practice of the maintainer,
+not a rule that GitHub enforces. The Admin role includes the account @vivi7, which has access but is not a maintainer
+([MAINTAINERS.md](MAINTAINERS.md); see also [GOVERNANCE.md](GOVERNANCE.md#if-the-lead-is-unavailable)).
 
-**The maintainer's own changes.** These also travel in a pull request, with the same required checks green and the same
-merge commit, and not in a push to `main`: the rules refuse that push. The `pre-commit` and `pre-push` hooks run the whole
-pipeline on the maintainer's machine, including the tests that CI does not run, when the branch is pushed. No second person
-reads these changes and none approves them, because the rules require no approval and no second maintainer exists. The
-checks are automatic and stand in for a reviewer only for what they test. The release follows the same path
-([docs/release.md](docs/release.md)): its script pushes the release commit to a branch, opens the pull request and merges it
-when the checks are green.
+**The maintainer's own changes.** These also travel in a pull request, and not in a push to `main`: the rules refuse that
+push. No second person reads these changes and none approves them, because the rules require no approval and no second
+maintainer exists. The hooks are automatic and stand in for a reviewer only for what they test. The release follows the
+same path ([docs/release.md](docs/release.md)).
 
 ## License
 

@@ -3,7 +3,7 @@
 
 """The files that make the self-hosted CI runner safe: its sandbox, its egress guard, its pinned release.
 
-These are static checks of text (and one run of ``guard.sh render``, which needs only bash), so they run on hosted CI too. The
+These are static checks of text (and one run of ``guard.sh render``, which needs only bash), so pre-push and a release run them. The
 behaviour of the network rules is proved by ``scripts/runner/selftest-network.sh`` and, on the machine itself, by
 ``scripts/runner/check-runner.sh``; the installer is run in a scratch root by ``tests/integration/test_runner_installer.py``.
 """
