@@ -13,8 +13,8 @@ A wheel must be pure Python, its metadata must name the license expression of
 ``entry_points.txt`` must hold the console scripts of ``pyproject.toml`` and no other
 (``aximem``, the client, and ``aximem-admin``, the operator command line).
 
-``gate_package`` runs from the hooks and from hosted CI. ``check_dist`` also checks a ``dist/`` that was built
-elsewhere: ``publish.yml`` runs it on the files it is about to upload.
+``gate_package`` runs in the ``release`` stage. ``check_dist`` also checks a ``dist/`` that was built
+elsewhere: ``release.yml`` runs it on the files it is about to upload.
 """
 
 from __future__ import annotations

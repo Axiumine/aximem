@@ -6,6 +6,7 @@
     uv run python -m scripts.quality list
     uv run python -m scripts.quality stage pre-commit      # what the hook runs
     uv run python -m scripts.quality stage pre-push
+    uv run python -m scripts.quality stage release         # what release.yml runs
     uv run python -m scripts.quality gate mypy             # one gate, whole project
     uv run python -m scripts.quality gate ruff --staged    # one gate, staged files only
     uv run python -m scripts.quality install               # point core.hooksPath at .githooks
@@ -16,8 +17,7 @@ Environment knobs:
 
     SKIP=a,b         skip the named gates (e.g. SKIP=qodana,trivy git push)
     ONLY=a,b         run only the named gates of the stage
-    QUALITY_FULL=1   treat pre-commit as project-wide instead of staged-files-only, and run every gate of pre-push
-                     also when only Markdown files changed
+    QUALITY_FULL=1   treat pre-commit as project-wide instead of staged-files-only
     SEMGREP_PACKS    registry packs of the semgrep gate (default "p/python p/security-audit", needs the network,
                      except in pre-commit); an empty value leaves them out
     TRIVY_BIN        explicit trivy binary (otherwise PATH, then the docker image)
@@ -45,7 +45,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from pathlib import Path
 
-from . import changes, package, registry, wheel
+from . import package, registry, wheel
 from .core import (
     HOOKS_DIR,
     ROOT,
@@ -126,29 +126,16 @@ def run_group(names: list[str], ctx: Ctx) -> list[Result]:
     return results
 
 
-def runnable(group: list[str], ctx: Ctx) -> tuple[list[str], int]:
-    """The gates of a group that run, and how many ``SKIP`` or ``ONLY`` left out; says why each of the others does not.
-
-    A change of Markdown files alone (``ctx.docs``) leaves out the gates that it cannot fail.
-    """
+def runnable(group: list[str]) -> tuple[list[str], int]:
+    """The gates of a group that run, and how many ``SKIP`` or ``ONLY`` left out; says why each of the others does not."""
     names, left_out = [], 0
     for name in group:
         if why := registry.left_out(name):
             left_out += 1
-        elif ctx.docs and name not in registry.DOCS_GATES:
-            why = "only Markdown files changed"
-        if why:
             print(f"  SKIP  {name}  ({why})", flush=True)
         else:
             names.append(name)
     return names, left_out
-
-
-def stage_documents(stage: str) -> list[str]:
-    """The Markdown files of a push that holds nothing else; none when ONLY names gates or QUALITY_FULL asks for everything."""
-    if stage != "pre-push" or os.environ.get("QUALITY_FULL") == "1" or registry.named("ONLY"):
-        return []
-    return changes.pushed_documents()
 
 
 def run_stage_groups(stage: str, ctx: Ctx) -> tuple[bool, int]:
@@ -158,7 +145,7 @@ def run_stage_groups(stage: str, ctx: Ctx) -> tuple[bool, int]:
     """
     left_out = 0
     for group in registry.STAGES[stage]:
-        names, skipped = runnable(group, ctx)
+        names, skipped = runnable(group)
         left_out += skipped
         if not names:
             continue
@@ -186,7 +173,7 @@ def run_stage(stage: str) -> int:
         print(refusal, file=sys.stderr)
         return 2
     files, removed = stage_files(stage)
-    ctx = Ctx(stage=stage, files=files, removed=removed, started=time.time(), docs=stage_documents(stage))
+    ctx = Ctx(stage=stage, files=files, removed=removed, started=time.time())
     if files is not None and not files and not removed:
         print(f"[{stage}] nothing staged; nothing to check")
         return 0
@@ -209,9 +196,7 @@ def run_single(name: str, scope: str, extra: list[str]) -> int:
     elif scope == "files":
         files = extra
     with gpu_lock(f"gate {name}") if gpu_gates([name]) else nullcontext():
-        # in a workflow, `tests` narrows to the readers of the documents when the change is Markdown alone
-        docs = changes.event_documents(os.environ) if name == "tests" else []
-        result = run_gate(name, Ctx(stage="manual", files=files, docs=docs))
+        result = run_gate(name, Ctx(stage="manual", files=files))
     print_results([result])
     print_failures([result], limit=400)
     return 1 if result.status == "FAIL" else 0
@@ -275,7 +260,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("list", help="list gates and stages")
     sub.add_parser("install", help="enable the hooks in .githooks/")
     sub.add_parser("uninstall", help="disable the hooks")
-    st = sub.add_parser("stage", help="run a stage (pre-commit, pre-push, ci)")
+    st = sub.add_parser("stage", help="run a stage (pre-commit, pre-push, release)")
     st.add_argument("stage")
     gt = sub.add_parser("gate", help="run a single gate")
     gt.add_argument("name")

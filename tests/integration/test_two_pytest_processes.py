@@ -103,23 +103,23 @@ def test_every_test_is_in_exactly_one_of_the_two_selections_and_the_cluster_test
     assert (heavy, light) == ((False, False) if "cluster" in markers else (bool(set(markers) - {"cluster"}), not markers))
 
 
-def run_both(monkeypatch, *, coverage, allow_empty=False, codes=(0, 0), targets=("tests/integration",), extra=("-x",)):
+def run_both(monkeypatch, *, coverage, codes=(0, 0), targets=("tests/integration",), extra=("-x",)):
     """``run_in_two_processes`` with stand-ins for the two pytest runs; returns the commands, their environments and the verdict."""
     calls = []
 
-    def fake(argv, env, timeout, *, allow_empty):
-        calls.append((argv, env, timeout, allow_empty))
+    def fake(argv, env, timeout):
+        calls.append((argv, env, timeout))
         return (codes[0] if "-n" not in argv else codes[1]) == 0, f"output of {'light' if '-n' in argv else 'heavy'}"
 
     monkeypatch.setattr(testing, "run_half", fake)
-    verdict = testing.run_in_two_processes(list(targets), list(extra), coverage=coverage, timeout=7, allow_empty=allow_empty)
+    verdict = testing.run_in_two_processes(list(targets), list(extra), coverage=coverage, timeout=7)
     heavy = next(call for call in calls if "-n" not in call[0])
     light = next(call for call in calls if "-n" in call[0])
     return heavy, light, verdict
 
 
 def test_the_tests_that_hold_the_hardware_run_in_order_on_the_real_gpu(monkeypatch):
-    (argv, env, timeout, _), _, _ = run_both(monkeypatch, coverage=False)
+    (argv, env, timeout), _, _ = run_both(monkeypatch, coverage=False)
 
     assert argv[argv.index("-m") + 1] == testing.HARDWARE_TESTS
     assert "-n" not in argv
@@ -129,7 +129,7 @@ def test_the_tests_that_hold_the_hardware_run_in_order_on_the_real_gpu(monkeypat
 
 
 def test_the_other_tests_run_on_xdist_workers_that_cannot_see_the_gpu_or_docker(monkeypatch):
-    _, (argv, env, _, _), _ = run_both(monkeypatch, coverage=False)
+    _, (argv, env, _), _ = run_both(monkeypatch, coverage=False)
 
     assert argv[argv.index("-m") + 1] == testing.LIGHT_TESTS
     assert argv[argv.index("-n") + 1] == str(testing.light_workers())
@@ -140,7 +140,7 @@ def test_the_other_tests_run_on_xdist_workers_that_cannot_see_the_gpu_or_docker(
 
 
 def test_both_processes_take_the_same_targets_and_options(monkeypatch):
-    (heavy, _, _, _), (light, _, _, _), _ = run_both(monkeypatch, coverage=False, targets=("tests/integration", "tests/e2e"))
+    (heavy, _, _), (light, _, _), _ = run_both(monkeypatch, coverage=False, targets=("tests/integration", "tests/e2e"))
 
     for argv in (heavy, light):
         assert argv[argv.index("tests/integration"):argv.index("tests/e2e") + 1] == ["tests/integration", "tests/e2e"]
@@ -149,14 +149,14 @@ def test_both_processes_take_the_same_targets_and_options(monkeypatch):
 
 
 def test_without_coverage_no_process_measures_and_no_data_file_is_named(monkeypatch):
-    (heavy, heavy_env, _, _), (light, light_env, _, _), _ = run_both(monkeypatch, coverage=False)
+    (heavy, heavy_env, _), (light, light_env, _), _ = run_both(monkeypatch, coverage=False)
 
     assert "--cov" not in heavy + light
     assert "COVERAGE_FILE" not in heavy_env | light_env
 
 
 def test_with_coverage_each_process_measures_into_a_data_file_of_its_own(monkeypatch):
-    (heavy, heavy_env, _, _), (light, light_env, _, _), _ = run_both(monkeypatch, coverage=True)
+    (heavy, heavy_env, _), (light, light_env, _), _ = run_both(monkeypatch, coverage=True)
 
     for argv in (heavy, light):
         assert "--cov" in argv
@@ -194,7 +194,7 @@ def test_the_gate_waits_for_the_other_process_when_one_fails(monkeypatch):
     """Both results are read before the verdict: a failure in one does not leave the other running behind the gate."""
     finished = []
 
-    def fake(argv, env, timeout, *, allow_empty):
+    def fake(argv, env, timeout):
         finished.append("light" if "-n" in argv else "heavy")
         return "-n" not in argv, ""
 
@@ -204,20 +204,18 @@ def test_the_gate_waits_for_the_other_process_when_one_fails(monkeypatch):
     assert sorted(finished) == ["heavy", "light"]
 
 
-@pytest.mark.parametrize(("code", "allow_empty", "passes"), [
-    (0, False, True), (1, False, False), (5, False, False), (5, True, True), (1, True, False), (2, True, False),
-])
-def test_a_selection_that_holds_no_test_passes_only_when_the_caller_allows_it(monkeypatch, code, allow_empty, passes):
+@pytest.mark.parametrize(("code", "passes"), [(0, True), (1, False), (2, False), (5, False)])
+def test_a_half_passes_only_on_exit_code_zero_so_a_selection_that_holds_no_test_fails(monkeypatch, code, passes):
     monkeypatch.setattr(testing, "run", lambda *a, **k: (code, "out"))
 
-    assert testing.run_half(["pytest"], {}, 1, allow_empty=allow_empty) == (passes, "out")
+    assert testing.run_half(["pytest"], {}, 1) == (passes, "out")
 
 
 def test_a_half_runs_without_the_git_hook_environment_and_with_its_own_variables(monkeypatch):
     seen = {}
     monkeypatch.setattr(testing, "run", lambda argv, **kwargs: seen.update(kwargs) or (0, ""))
 
-    testing.run_half(["pytest"], {"COVERAGE_FILE": "x"}, 5, allow_empty=False)
+    testing.run_half(["pytest"], {"COVERAGE_FILE": "x"}, 5)
 
     assert seen == {"env": {"COVERAGE_FILE": "x"}, "timeout": 5, "scrub_git": True}
 
@@ -240,7 +238,7 @@ def test_the_tests_gate_erases_the_data_of_both_of_its_processes_first(monkeypat
 
 def test_the_fast_tests_gate_does_not_measure_coverage(monkeypatch):
     calls = []
-    monkeypatch.setattr(testing, "run_half", lambda argv, env, timeout, *, allow_empty: calls.append((argv, env)) or (True, ""))
+    monkeypatch.setattr(testing, "run_half", lambda argv, env, timeout: calls.append((argv, env)) or (True, ""))
 
     assert testing.gate_tests_fast(core.Ctx(stage="pre-push", files=None)) == (True, "")
 

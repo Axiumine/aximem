@@ -71,12 +71,12 @@ def test_a_gate_run_by_hand_runs_whatever_the_branch_holds(ran):
 
 def test_the_push_is_read_from_the_diff_against_the_upstream(monkeypatch):
     seen = []
-    monkeypatch.setattr(testing, "base_ref", lambda: "axiumine/dev")
+    monkeypatch.setattr(testing, "base_ref", lambda: "axiumine/main")
     monkeypatch.setattr(testing, "git_lines", lambda *args, **kwargs: seen.append((args, kwargs)) or ["docs/a.md"])
 
     assert testing.pushed_files() == ["docs/a.md"]
     (args, kwargs), = seen
-    assert "axiumine/dev...HEAD" in args
+    assert "axiumine/main...HEAD" in args
     assert kwargs == {"strict": True}  # a failed diff fails the gate instead of reading as an empty push
 
 

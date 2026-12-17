@@ -1,17 +1,13 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""SBOM gate: the SBOM that ``release.yml`` signs can be made from ``uv.lock`` and is valid.
+"""SBOM gate: the SBOM of a release can be made from ``uv.lock`` and is valid.
 
-``release.yml`` makes the SBOM of a release with ``scripts/release/sbom.py`` and stops, after the
-tag is pushed, when the document is not valid. A tag is never moved, so a generator that broke
-between two releases (a new uv that prints another shape, a lock that the walk of the module no
-longer reads) would cost a version. The gate runs the same generator on the lock of this checkout,
-with the uv of the machine, and holds the document to ``scripts.release.sbom.problems``: CycloneDX
-1.5, one component with a name, a version and a purl for each package the lock reaches from the
-wheel's dependencies, the root component Aximem with the version, a graph whose every reference
-exists. It also makes the document twice and requires the same bytes, because the signature and the
-provenance of a release are worth most when anyone can make the file again.
+The gate runs the generator (``scripts/release/sbom.py``) on the lock of this checkout, with the uv
+of the machine, and holds the document to ``scripts.release.sbom.problems``: CycloneDX 1.5, one
+component with a name, a version and a purl for each package the lock reaches from the wheel's
+dependencies, the root component Aximem with the version, a graph whose every reference exists. It
+also makes the document twice and requires the same bytes.
 
 The version is the static one of ``pyproject.toml`` when it has one. The project's version is
 dynamic (hatch-vcs, from the tag), so the gate makes a rehearsal version, ``0.0.0``, the one the
@@ -29,7 +25,7 @@ from .core import ROOT, Ctx, MissingToolError
 
 REHEARSAL_VERSION = "0.0.0"
 REHEARSAL_EPOCH = 0
-HEADER = "the SBOM that release.yml would sign is not valid (scripts/release/sbom.py):\n"
+HEADER = "the SBOM of this checkout is not valid (scripts/release/sbom.py):\n"
 
 
 def gate_sbom(_ctx: Ctx) -> tuple[bool, str]:

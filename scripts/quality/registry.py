@@ -64,18 +64,8 @@ GATES: dict[str, tuple[GateFn, str]] = {
     "mutation": (testing.gate_mutation, "mutmut mutation testing of the app/ functions the push changes"),
 }
 
-_STATIC = [
-    "ruff", "imports", "bandit", "semgrep", "vulture", "radon-cc", "radon-mi", "code-caps", "shellcheck", "actionlint", "reuse",
-]
-
-# What needs neither a GPU nor Docker: the static gates, trivy and the two gates that read the same lock file and
-# accepted findings (malware, vex), the type checks, the architecture tests and the package.
-# Hosted CI runs exactly these (by name, split across jobs), and `stage ci` runs them in one go on a developer machine.
-# The wheel gate needs the network (PyPI and NVIDIA's index) for the locked environment, so it is not in `pre-commit`.
-_HOSTED = [[*_STATIC, "trivy", "malware", "vex"], ["mypy", "pylint", "architecture", "package", "wheel"]]
-
-# The pytest processes (each holds the TensorRT embedder and reranker on the GPU) that a gate starts at once. A group runs its
-# gates at the same time, so the sum over a group must fit the card: tests/integration/test_pre_push_pipeline.py checks it
+# The pytest processes (each holds the TensorRT embedder and reranker on the GPU) that a gate starts at once: a gate
+# listed here takes the machine-wide GPU lock (gpu_lock.py). tests/integration/test_pre_push_pipeline.py checks each
 # against the preflight's budget (tests/gpu_preflight.py) for the 24 GiB card the project documents.
 GPU_PROCESSES: dict[str, int] = {
     "snapshots": 1,
@@ -87,39 +77,20 @@ GPU_PROCESSES: dict[str, int] = {
     "mutation": testing.MUTATION_WORKERS,
 }
 
-# The gates of `pre-push` that a change of Markdown files alone can still fail (changes.py); the others are skipped for it.
-# `tests` then runs only the test files that read a document.
-DOCS_GATES = frozenset({"reuse", "trivy", "architecture", "package", "tests"})
+# The hooks and the release run gates that need neither a GPU nor Docker, one at a time: the first failure stops the stage.
+# The other gates of GATES (snapshots, tests-fast, tests, e2e-qdrant, coverage, memray, model-matrix, qodana, mutation)
+# join the pipeline after 1.0.0; until then `gate <name>` runs them.
+_COMMIT = [
+    "ruff", "imports", "bandit", "vulture", "radon-cc", "radon-mi", "code-caps", "shellcheck", "actionlint", "reuse",
+]
+_PUSH = [*_COMMIT, "semgrep", "mypy", "pylint", "architecture"]
+# `release` is what release.yml runs before it builds anything.
+_RELEASE = [*_PUSH, "package", "wheel", "sbom", "trivy", "malware", "vex"]
 
-# Gates inside a group run in parallel; groups run in order and a failed group stops the stage.
+# Groups run in order and a failed group stops the stage; each group holds one gate.
 STAGES: dict[str, list[list[str]]] = {
-    "pre-commit": [
-        _STATIC,
-        # malware asks api.osv.dev, so it runs here only when uv.lock or pyproject.toml is staged (SKIP=malware offline)
-        ["mypy", "pylint", "architecture", "package", "malware", "vex"],
-        ["snapshots", "tests-fast"],
-    ],
-    # The one place that runs the GPU, Docker and Qdrant gates (tests, e2e-qdrant, coverage, memray, qodana, mutation):
-    # hosted CI has no GPU and no Docker. The cheap gates come first, so a failure there saves the long suites.
-    # `sbom` needs only uv and the lock (0.3 s): it guards the release, which a push cannot reach,
-    # so it fails the push that would break the SBOM and not the release that signs it. It is not
-    # in `_HOSTED`, which hosted CI runs by name.
-    # The long gates that need none of what another one holds run side by side: `tests` and `e2e-qdrant` are pytest
-    # processes with a Qdrant (container names and ports of their own) and one engine pair each, a few GiB of VRAM, and
-    # each writes its own coverage data file; `qodana` needs Docker and the CPU only. `coverage` combines the two data
-    # files and `memray` is one more short pytest process; both end before `mutation` starts its workers (three
-    # more engine pairs), which is the one gate that can run for hours and so must not start if anything before it failed.
-    "pre-push": [
-        *_HOSTED,
-        ["sbom"],
-        ["tests", "e2e-qdrant", "qodana"],
-        ["coverage", "memray"],
-        # The models are held to their CPU reference when the push touches them (model_matrix.py).
-        # It loads one engine pair at a time: it runs alone, before the mutation workers.
-        ["model-matrix"],
-        ["mutation"],
-    ],
-    "ci": _HOSTED,
+    stage: [[name] for name in names]
+    for stage, names in (("pre-commit", _COMMIT), ("pre-push", _PUSH), ("release", _RELEASE))
 }
 
 

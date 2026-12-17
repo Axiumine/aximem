@@ -244,7 +244,7 @@ def test_the_wheel_gate_fails_without_uv_instead_of_skipping(monkeypatch):
     assert "uv is not installed" in result.output
 
 
-@pytest.mark.parametrize("staged", ["app/a.py", "uv.lock", "pyproject.toml", "scripts/check-package.sh", "scripts/lib/project.sh"])
+@pytest.mark.parametrize("staged", ["app/a.py", "uv.lock", "pyproject.toml", "scripts/quality/wheel.py"])
 def test_a_staged_file_that_decides_how_the_wheel_installs_runs_the_gate(monkeypatch, staged):
     monkeypatch.setattr(package, "build", lambda root, work: (False, "ran"))
 

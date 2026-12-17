@@ -123,7 +123,7 @@ max-branches = 20
 "test_harness/docker/runner.py" = ["S108"]  # Container-side /tmp, dies with the container
 "tests/integration/test_harness_walkthrough.py" = ["S607"]  # Trusted subprocess: git inspection
 "scripts/quality/*.py" = ["S603", "S607"]  # Trusted subprocess: quality-gate orchestration
-"scripts/release/*.py" = ["S603", "S607"]  # Trusted subprocess: git, gh and uv, run without a shell
+"scripts/release/*.py" = ["S603", "S607"]  # Trusted subprocess: uv, run without a shell
 "vulture_whitelist.py" = ["B018", "SLF001"]  # vulture reads these bare names (private ones too): they are the content of the file
 "tests/integration/test_harness_fixture_and_report.py" = ["S603", "S607"]  # Trusted subprocess: git inspection
 

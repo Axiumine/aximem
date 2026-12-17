@@ -1,12 +1,11 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""The pre-push pipeline is the one place that runs the GPU, Docker and Qdrant gates, and it never passes by skipping.
+"""A stage stops at its first failing gate, a gate never passes by skipping, and the suites that the test gates run.
 
-Stage order, a failing gate refusing the push, a missing tool or daemon failing its gate instead of skipping it, and
-the suites that the test gates run: all with stand-in gates or stand-in tools, so nothing here starts a server.
-``test_pre_push_hook.py`` proves the Git side, and ``test_gpu_preflight.py`` and ``test_qdrant_preflight.py`` prove that
-each suite ends its run without a GPU or without Docker.
+All with stand-in gates or stand-in tools, so nothing here starts a server. ``tests/architecture/test_workflows.py``
+pins the gates of each stage, ``test_pre_push_hook.py`` proves the Git side, and ``test_gpu_preflight.py`` and
+``test_qdrant_preflight.py`` prove that each suite ends its run without a GPU or without Docker.
 """
 
 import ast
@@ -17,59 +16,20 @@ from pathlib import Path
 
 import pytest
 
-from scripts.quality import changes, cli, core, registry, security, static, testing
+from scripts.quality import cli, core, registry, security, static, testing
 from tests import gpu_preflight
 
 ROOT = Path(__file__).resolve().parents[2]
-STATIC_GATES = [
-    "ruff", "imports", "bandit", "semgrep", "vulture", "radon-cc", "radon-mi", "code-caps", "shellcheck", "actionlint", "reuse",
-]
-HOSTED_GATES = [*STATIC_GATES, "trivy", "malware", "vex", "mypy", "pylint", "architecture", "package", "wheel"]
 DOCUMENTED_CARD_BYTES = 24 * 1024**3  # docs/gpu-models.md: an RTX PRO 4000 Blackwell
-NEEDS_GPU_OR_DOCKER = {
-    "snapshots", "tests-fast", "tests", "e2e-qdrant", "coverage", "memray", "model-matrix", "qodana", "mutation",
-}
 
 
 def _pre_push_order():
     return [name for group in registry.STAGES["pre-push"] for name in group]
 
 
-def test_the_pre_push_pipeline_runs_the_cheap_gates_first():
-    order = _pre_push_order()
-
-    for cheap in HOSTED_GATES:
-        assert order.index(cheap) < order.index("tests"), f"{cheap} should fail the push before the long suites start"
-    assert registry.STAGES["pre-push"][0] == [*STATIC_GATES, "trivy", "malware", "vex"]
-    assert len(order) == len(set(order))
-
-
-def test_the_pre_push_pipeline_runs_each_gate_after_the_data_it_reads_and_mutation_last():
-    groups = registry.STAGES["pre-push"]
-    group_of = {name: number for number, group in enumerate(groups) for name in group}
-
-    assert group_of["tests"] < group_of["coverage"] > group_of["e2e-qdrant"]  # coverage reads both data files
-    assert group_of["coverage"] < group_of["mutation"]
-    assert group_of["memray"] < group_of["mutation"]
-    assert group_of["model-matrix"] < group_of["mutation"]
-    assert group_of["qodana"] < group_of["mutation"]
-    assert groups[-1] == ["mutation"]  # the one gate that runs for hours starts only when every other gate passed
-
-
-def test_the_long_gates_that_need_no_gpu_run_beside_the_suites_instead_of_after_them():
-    groups = registry.STAGES["pre-push"]
-
-    (long_group,) = [group for group in groups if "tests" in group]
-    assert {"tests", "e2e-qdrant", "qodana"} <= set(long_group)  # qodana is Docker and CPU, e2e-qdrant has its own nodes
-    assert "coverage" not in long_group  # it reads what the two suites write, so it follows them
-
-
-@pytest.mark.parametrize(("stage", "group"), [(stage, group) for stage, groups in registry.STAGES.items() for group in groups])
-def test_the_gates_of_a_group_hold_no_more_engines_than_the_card_the_project_documents_has_room_for(stage, group):
-    """A group runs its gates at the same time: every pytest process of it holds the embedder and the reranker on the GPU."""
-    processes = sum(registry.GPU_PROCESSES.get(name, 0) for name in group)
-
-    assert gpu_preflight.worker_budget_problem(DOCUMENTED_CARD_BYTES, max(processes, 1)) is None, (stage, group)
+@pytest.mark.parametrize("gate", sorted(registry.GPU_PROCESSES))
+def test_the_engines_of_a_gate_fit_the_card_the_project_documents(gate):
+    assert gpu_preflight.worker_budget_problem(DOCUMENTED_CARD_BYTES, registry.GPU_PROCESSES[gate]) is None
 
 
 def test_every_gate_that_runs_pytest_on_the_models_is_counted_in_gpu_processes():
@@ -77,37 +37,6 @@ def test_every_gate_that_runs_pytest_on_the_models_is_counted_in_gpu_processes()
 
     assert set(registry.GPU_PROCESSES) == runs_models
     assert registry.GPU_PROCESSES["mutation"] == testing.MUTATION_WORKERS
-
-
-def test_the_ci_stage_holds_the_gates_that_need_neither_a_gpu_nor_docker():
-    ci = [name for group in registry.STAGES["ci"] for name in group]
-
-    assert sorted(ci) == sorted(HOSTED_GATES)
-    assert not set(ci) & NEEDS_GPU_OR_DOCKER
-    assert registry.STAGES["ci"] == registry.STAGES["pre-push"][:2]
-
-
-def test_the_pre_commit_stage_runs_the_cheap_local_gates_and_leaves_out_what_needs_the_network():
-    pre_commit = [name for group in registry.STAGES["pre-commit"] for name in group]
-
-    assert {*STATIC_GATES, "mypy", "pylint", "architecture", "package", "malware", "vex", "snapshots", "tests-fast"} == set(
-        pre_commit,
-    )
-    assert registry.STAGES["pre-commit"][0] == STATIC_GATES
-    assert not {"wheel", "trivy"} & set(pre_commit)  # these fetch from PyPI, NVIDIA's index and trivy's database
-    # malware asks api.osv.dev as well, but its gate runs only when uv.lock or pyproject.toml is staged (see test_quality_malware_gate.py)
-
-
-def test_every_gate_of_the_registry_is_in_a_stage_a_hook_runs():
-    staged = {name for stage in ("pre-commit", "pre-push") for group in registry.STAGES[stage] for name in group}
-
-    assert staged == set(registry.GATES)
-
-
-@pytest.fixture(autouse=True)
-def _a_push_of_code(monkeypatch):
-    """The pipeline under test is the full one, whatever the branch that runs these tests changes."""
-    monkeypatch.setattr(changes, "pushed_documents", list)
 
 
 @pytest.mark.parametrize("failing", _pre_push_order())
@@ -142,10 +71,8 @@ def test_a_pipeline_whose_gates_all_pass_lets_the_push_through(monkeypatch):
 
 
 def _pre_push_with_the_real_mutation_gate(monkeypatch, tmp_path, changed, text="def now():\n    return 1\n"):
-    """Every gate of the stage a stand-in that passes, except mutation: the real gate over a repository holding ``changed``."""
-    gates = {name: (lambda _ctx: (True, ""), "") for name in _pre_push_order()}
-    gates["mutation"] = (testing.gate_mutation, "")
-    monkeypatch.setattr(registry, "GATES", gates)
+    """A stage of the mutation gate alone, over a repository holding ``changed``."""
+    monkeypatch.setattr(registry, "STAGES", {"pre-push": [["mutation"]]})
     for variable in ("SKIP", "ONLY", "MUTATION_TARGETS", "MUTATION_SCOPE", "MUTATION_BASE", "MUTATION_MAX_SURVIVORS", "MUTATION_TIMEOUT_S"):
         monkeypatch.delenv(variable, raising=False)
     # nor the configuration of whoever runs the test: a global commit.gpgsign=true would sign these commits
@@ -290,7 +217,7 @@ def _suites_of(gate, monkeypatch):
     monkeypatch.setattr(testing, "run", lambda *a, **k: (0, ""))
     for name in ("check", "check_tests"):
         monkeypatch.setattr(testing, name, lambda argv, **k: seen.append(argv) or (True, ""))
-    monkeypatch.setattr(testing, "run_half", lambda argv, env, timeout, *, allow_empty: seen.append(argv) or (True, ""))
+    monkeypatch.setattr(testing, "run_half", lambda argv, env, timeout: seen.append(argv) or (True, ""))
     gate(core.Ctx(stage="pre-push", files=None))
     return [word for word in seen[0] if word.startswith("tests/")]
 

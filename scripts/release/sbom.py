@@ -3,16 +3,14 @@
 
 """The software bill of materials of a release: made from ``uv.lock`` and checked against it.
 
-``release.yml`` signs the SBOM and attaches it to the GitHub release, next to the wheel and the
-sdist. It is a CycloneDX 1.5 document of what ``pip install`` of the wheel brings: the dependencies
+It is a CycloneDX 1.5 document of what ``pip install`` of the wheel brings: the dependencies
 of ``[project]`` and the extras it declares (there are none today), and what they need in turn, as
 ``uv.lock`` locks them. No dependency group (``dev``, ``harness``) is in it: a user of the wheel
 never installs one. Aximem itself is the root component, with the version of the release. The
-version is not in ``pyproject.toml`` (hatch-vcs takes it from the tag), so the caller names it, and
-``release.yml`` passes the one of ``release-digests.json``.
+version is not in ``pyproject.toml`` (hatch-vcs takes it from the tag), so the caller names it.
 
 The document is ``uv export --format cyclonedx1.5`` (a preview feature of uv, hence
-``--preview-features sbom-export``, and the reason ``release.yml`` pins the version of uv), with
+``--preview-features sbom-export``), with
 four changes, so that the same lock, version and epoch give the same bytes and the document says
 only what the lock says:
 
@@ -28,9 +26,8 @@ only what the lock says:
 trust the generator: it reads ``uv.lock`` and ``pyproject.toml`` itself and requires exactly one
 component, with a name, a version and a purl, for every package that the lock reaches from the
 project (the walk of ``runtime_packages``), the root component, and a dependency graph whose every
-reference exists. The ``sbom`` gate runs it on every push, so a generator that breaks fails the push
-and not the release. ``generate`` runs it before it writes, and ``release.yml`` runs ``verify`` on
-the file it signs.
+reference exists. The ``sbom`` gate runs it in the ``release`` stage, so a generator that breaks fails
+the release before anything is built. ``generate`` runs it before it writes.
 
 Stdlib only, on purpose, like the rest of ``scripts/release``; the one program it starts is ``uv``.
 
@@ -56,10 +53,9 @@ from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import quote
 
-from .facts import SBOM_SUFFIX
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SPEC_VERSION = "1.5"
+SBOM_SUFFIX = ".cdx.json"
 # The dependencies of [project] and of its extras, no dependency group. --frozen reads uv.lock as it
 # is and never resolves again, so the run needs no index and cannot change the lock.
 UV_EXPORT = (
@@ -423,7 +419,7 @@ def _generate(args: argparse.Namespace) -> int:
     document = build(root, args.version, args.epoch)
     found = problems(document, root, args.version)
     if not out.name.endswith(SBOM_SUFFIX):
-        found.append(f"{out.name} does not end with {SBOM_SUFFIX}, which the guard looks for")
+        found.append(f"{out.name} does not end with {SBOM_SUFFIX}")
     for problem in found:
         print(f"ERROR: {problem}", file=sys.stderr)
     if found:

@@ -299,6 +299,20 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Changed
 
+- **One long-lived branch and one workflow** (owner decision 2026-12-17). `main` is the only long-lived branch: short-lived
+  branches start from it and come back by pull request; `dev` and `staging` are gone. `.github/workflows/release.yml` is the only
+  workflow. A pushed tag `v<version>` runs, one job after the other: the `release` stage on a hosted runner, `uv build`, a GitHub
+  release (the notes of this file, the wheel and the sdist, a GitHub build provenance attestation) and the upload to PyPI by
+  trusted publishing in the environment `pypi`. A run started by hand is a dry run that publishes nothing. No workflow runs on a
+  branch or a pull request. `scripts/release.sh prepare X.Y.Z` and `tag X.Y.Z` are the release steps ([docs/release.md](docs/release.md)).
+- **The hooks run one gate at a time, stop at the first failure and need no GPU and no Docker** (owner decision 2026-12-17).
+  `pre-commit` runs ruff, imports, bandit, vulture, radon-cc, radon-mi, code-caps, shellcheck, actionlint and reuse; `pre-push`
+  runs those, then semgrep, mypy, pylint and architecture. The new stage `release` runs the gates of `pre-push`, then package,
+  wheel, sbom, trivy, malware and vex, and replaces the stage `ci`. `snapshots`, `tests-fast`, `tests`, `e2e-qdrant`, `coverage`,
+  `memray`, `model-matrix`, `qodana` and `mutation` stay available as `gate <name>` and join the pipeline after 1.0.0. The rules
+  that left gates out of a change of Markdown files alone are gone. The base of `mutation`, `model-matrix` and `e2e-qdrant` is
+  where the branch left the remote `main`.
+
 - **Breaking: the command line is split into `aximem`, for clients, and `aximem-admin`, for operators** (owner decision 2026-12-11).
   People give the CLI to their agents to save tokens, and one program held both the client verbs and the operator verbs, so an
   agent that may run `aximem memory search` could also run `aximem restore --yes`; the client could also go straight to Qdrant
@@ -682,6 +696,13 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Removed
 
+- **The other workflows, Dependabot and the old release flow** (owner decision 2026-12-17): the workflows `ci.yml`,
+  `quality.yml`, `codeql.yml`, `scorecard.yml`, `gpu-ci.yml`, `publish.yml` and `publish-testpypi.yml`; `.github/dependabot.yml`;
+  `scripts/release-pypi.sh`, `release-testpypi.sh`, `smoke-release.sh`, `check-package.sh` and the modules of `scripts/release/`
+  other than the notes and the SBOM; `release-digests.json` and `release-superseded.json`. A release therefore has no cosign
+  signatures, no SLSA-3 provenance, no SBOM asset, no TestPyPI rehearsal and no second build to compare with, and the repository
+  has no CodeQL, no OpenSSF Scorecard and no automatic dependency updates. The scripts of the self-hosted GPU runner stay
+  ([docs/ci-runner.md](docs/ci-runner.md)); no workflow uses it.
 - **GitNexus** (owner decision 2026-12-07): the `gitnexus` quality gate (`gate_gitnexus` in `scripts/quality/security.py`, its
   entry in `scripts/quality/registry.py` and its place at the end of the `pre-commit` and `pre-push` stages), the `post-commit`
   hook that refreshed the local GitNexus index, the `.gitnexus` entries of the exclude lists of bandit, radon, semgrep, trivy,

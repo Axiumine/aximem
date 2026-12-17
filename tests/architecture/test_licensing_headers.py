@@ -31,8 +31,8 @@ DERIVED = (
 # Files that carry their notice in the file: the code, the scripts, the workflows and the Dockerfile. Documents, data and
 # configuration have no room for a comment or are generated: REUSE.toml covers them.
 SOURCE_SUFFIXES = (".py", ".sh")
-SOURCE_PREFIXES = (".githooks/", "tests/release_support/fake_bin/")
-WORKFLOW = re.compile(r"\.github/(workflows/[^/]+|dependabot)\.yml")
+SOURCE_PREFIXES = (".githooks/",)
+WORKFLOW = re.compile(r"\.github/workflows/[^/]+\.yml")
 DIRECTIVE = re.compile(r"#\s*(syntax|escape|check)\s*=", re.IGNORECASE)
 SPDX_ID = re.compile(r"[A-Za-z0-9.+-]+")
 
@@ -77,7 +77,7 @@ def _annotations():
 def test_the_source_files_are_found():
     assert len(SOURCES) > 500
     assert {
-        "main.py", "app/__init__.py", ".githooks/pre-push", ".github/workflows/ci.yml", "test_harness/docker/Dockerfile",
+        "main.py", "app/__init__.py", ".githooks/pre-push", ".github/workflows/release.yml", "test_harness/docker/Dockerfile",
     } <= set(SOURCES)
     assert "app/_version.py" not in SOURCES  # written by hatch-vcs at build time, and ignored by git
 

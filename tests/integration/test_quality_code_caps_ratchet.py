@@ -274,9 +274,8 @@ def test_the_gate_passes_and_fails_with_the_text_of_the_run(repo, monkeypatch):
     assert "a.py:1: function f 52 > 50 (baseline 51)" in failed.output
 
 
-def test_the_gate_is_a_static_gate_of_every_stage_and_a_markdown_only_change_cannot_fail_it():
+def test_the_gate_is_a_gate_of_every_stage():
     assert "code-caps" in registry.GATES
     assert registry.GATES["code-caps"][1].startswith("AST caps: file 500, function 50, class 300, params 4, nesting 4")
-    for stage in ("pre-commit", "pre-push", "ci"):
-        assert "code-caps" in registry.STAGES[stage][0], stage
-    assert "code-caps" not in registry.DOCS_GATES
+    for stage in ("pre-commit", "pre-push", "release"):
+        assert ["code-caps"] in registry.STAGES[stage], stage

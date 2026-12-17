@@ -279,7 +279,7 @@ def test_the_shell_scripts_and_the_workflows_of_this_checkout_pass(monkeypatch):
 
     assert gate("shellcheck").output == ""
     assert gate("actionlint").output == ""
-    assert {".githooks/pre-push", "scripts/check-package.sh"} <= {n for n in core.repo_files() if static.is_shell_script(n)}
+    assert {".githooks/pre-push", "scripts/release.sh"} <= {n for n in core.repo_files() if static.is_shell_script(n)}
 
 
 def test_the_pinned_tools_are_not_taken_from_the_bin_directory_of_a_system_interpreter(monkeypatch):
