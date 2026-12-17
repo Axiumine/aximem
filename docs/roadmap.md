@@ -13,7 +13,7 @@ Only things the project has already written down as intended are listed. The sou
 
 ## Where Aximem stands
 
-The first `aximem` release is pending on PyPI (the earlier name `axmem` holds the release candidates `0.6.0rc1` and `0.6.0rc2`). Aximem is a standalone memory server for AI agents
+Aximem is on PyPI as `aximem` (the release candidates under the earlier name, `axmem`, are yanked). Aximem is a standalone memory server for AI agents
 that runs the embedder and the reranker on an NVIDIA GPU, keeps its data in Qdrant, and authenticates every request
 (JWT, token introspection or static tokens). What it does and does not guarantee about security is in
 [docs/security.md](security.md).

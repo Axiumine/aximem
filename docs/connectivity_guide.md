@@ -1,10 +1,8 @@
 This section provides more detailed instructions on how to connect aximem to various AI Agent applications.
 
-> **Install first.** The first `aximem` release is pending: the earlier name of this project, `axmem`, holds `0.6.0rc1` and `0.6.0rc2` on PyPI (they are not Aximem releases and are to be yanked). Until the first `aximem` release is out, install from a checkout (`uv tool install .`),
-> a Git URL or a built wheel (see the README) and replace `uvx --from aximem aximem-admin` with `aximem-admin` in every example
-> (Python 3.14 is required). After it, the `uvx --from aximem aximem-admin` commands below work as written, and
-> `uv tool install --extra-index-url https://pypi.nvidia.com aximem` puts `aximem` (the client) and `aximem-admin` (the operator's
-> command, which starts the server) on the `PATH`. `uvx aximem` alone runs the client, not the server.
+> **Install first.** `uv tool install --extra-index-url https://pypi.nvidia.com aximem` puts `aximem` (the client) and
+> `aximem-admin` (the operator's command, which starts the server) on the `PATH` (Python 3.14 is required). The
+> `uvx --from aximem aximem-admin` commands below work as written. `uvx aximem` alone runs the client, not the server.
 
 - [Claude Code](#claude-code)
 - [VS Code](#vs-code)

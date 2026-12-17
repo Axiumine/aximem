@@ -23,7 +23,7 @@
     - [x] Remote mode via fastmcp client (AXIMEM_TOKEN bearer)
     - [x] auth login / status (the browser OAuth flow and the token cache were removed)
     - [x] Curated verbs (memory search/save/get/recent, with a project scope string)
-- [ ] PyPI package `aximem` (the first release is pending; the earlier name `axmem` holds `0.6.0rc1` and `0.6.0rc2`; `uv tool install --extra-index-url https://pypi.nvidia.com aximem`)
+- [x] PyPI package `aximem` (`uv tool install --extra-index-url https://pypi.nvidia.com aximem`)
 - [x] Logging and Telemetry
     - [x] STDIO / JSON log configuration
     - [ ] Open Telemetry forwarding (no OpenTelemetry code exists)

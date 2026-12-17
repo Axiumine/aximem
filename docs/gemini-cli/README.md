@@ -6,9 +6,8 @@ Custom commands for using Aximem with [Gemini CLI](https://github.com/google-gem
 
 ## Prerequisites
 
-Ensure Aximem MCP server is configured. The first `aximem` release is pending on PyPI; until it is out, `uv tool install .` in a checkout puts the `aximem` and `aximem-admin` commands on your `PATH`.
-After it, `uv tool install --extra-index-url https://pypi.nvidia.com aximem` does, and `uvx --from aximem aximem-admin`
-runs the server without installing. Aximem also fails closed: a server with no `AUTH_MODE` exits at start. A server that Gemini CLI starts
+Ensure Aximem MCP server is configured. `uv tool install --extra-index-url https://pypi.nvidia.com aximem` puts the `aximem` and `aximem-admin`
+commands on your `PATH`, and `uvx --from aximem aximem-admin` runs the server without installing. Aximem also fails closed: a server with no `AUTH_MODE` exits at start. A server that Gemini CLI starts
 runs over STDIO, which carries no bearer token, so set `AUTH_MODE=none` for it once, in the user config file (every
 request is then the one local tenant, `DEFAULT_TENANT`):
 

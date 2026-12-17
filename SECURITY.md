@@ -10,7 +10,7 @@ does if one leaks, is in [Secrets and credentials](docs/security.md#secrets-and-
 
 | Version | Receives security fixes |
 |---|---|
-| The latest release, from `1.0.0` (pending; `0.6.0rc1` and `0.6.0rc2` were release candidates published on PyPI as `axmem`, the earlier name) | Yes, the latest release only |
+| The latest release, from `1.0.0` (`0.6.0rc1` and `0.6.0rc2` were release candidates published on PyPI as `axmem`, the earlier name, and are yanked) | Yes, the latest release only |
 | `main` | Fixes land here first, then ship as the next release |
 | Version numbers below `0.6.0rc1` (the tags `v0.1.9` to `v0.5.5`) | No. They belong to [Forgetful](https://github.com/ScottRBK/forgetful), the project Aximem is derived from, not to an Aximem release. Report them there |
 
