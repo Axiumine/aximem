@@ -5,7 +5,7 @@ resources of the project: the GitHub repository and organization, and the PyPI p
 
 | Role | Who | Access |
 |---|---|---|
-| Owner and lead maintainer | Giovanni Manzoni ([@giovannimanzoni](https://github.com/giovannimanzoni)) | Owner of the `Axiumine` organization, admin of the repository, only owner of the PyPI project, only required reviewer of the release environments `pypi` and `testpypi` |
+| Owner and lead maintainer | Giovanni Manzoni ([@giovannimanzoni](https://github.com/giovannimanzoni)) | Owner of the `Axiumine` organization, admin of the repository, only owner of the PyPI project, only required reviewer of the release environment `pypi` |
 
 ## Other accounts with access
 
@@ -13,7 +13,7 @@ These accounts have access but are not maintainers: they have no role in decisio
 
 | Account | Access (read from the GitHub API on 2026-11-01) | Maintainer |
 |---|---|---|
-| [@vivi7](https://github.com/vivi7) | Owner of the `Axiumine` organization, admin of the repository. No access to the PyPI project, not a reviewer of the release environments. | No |
+| [@vivi7](https://github.com/vivi7) | Owner of the `Axiumine` organization, admin of the repository. No access to the PyPI project, not a reviewer of the release environment. | No |
 
 The organization requires two-factor authentication. There is no successor and no co-maintainer: the bus factor is 1, and
 nobody is named to take over if the lead maintainer is unavailable. What that means is in

@@ -12,12 +12,7 @@
 /MAINTAINERS.md                   @giovannimanzoni
 /GOVERNANCE.md                    @giovannimanzoni
 
-# Release: the process, the committed digests and superseded list, and the scripts that run it (its workflows are under /.github/).
+# Release: the process and the scripts that run it (its workflow is under /.github/).
 /docs/release.md                  @giovannimanzoni
-/release-digests.json             @giovannimanzoni
-/release-superseded.json          @giovannimanzoni
 /scripts/release/                 @giovannimanzoni
-/scripts/release-pypi.sh          @giovannimanzoni
-/scripts/release-testpypi.sh      @giovannimanzoni
-/scripts/smoke-release.sh         @giovannimanzoni
-/scripts/lib/release-flow.sh      @giovannimanzoni
+/scripts/release.sh               @giovannimanzoni

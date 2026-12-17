@@ -6,8 +6,8 @@
 Three statements of the documentation were once wrong in a way a reader only meets in production: a
 comment after an empty value of ``.env.example`` is read as the value, a setting that tiktoken reads from
 the process environment was shown as a line of a settings file, and the ``rebuild_embeddings`` reference put
-a failure in the list of the skipped ids. Two more concern the CI split: the GPU-gate paragraphs are
-separate Markdown paragraphs, and the quality row of the change list no longer says hosted CI runs every check.
+a failure in the list of the skipped ids. One more concerns the history of the CI: the quality row
+of the change list does not say that hosted CI ran every check.
 The change notes also keep to what the exceptions are (a closed engine is not an embeddings error) and the tokenizer
 refusal is shown as ``serve`` and the in-process commands print it.
 """
@@ -106,24 +106,6 @@ def test_the_rebuild_reference_files_an_unknown_or_foreign_id_under_failed_not_u
     assert "phase" in failed_in_description
     migration = (ROOT / "docs" / "embedding_migration.md").read_text(encoding="utf-8")
     assert '"phase": "auto_link"' in migration
-
-
-def _paragraph_with(path: Path, marker: str) -> str:
-    """The Markdown paragraph (a run of lines up to a blank line) that contains the marker."""
-    (paragraph,) = [
-        block for block in re.split(r"\n\s*\n", path.read_text(encoding="utf-8")) if marker in block
-    ]
-    return paragraph
-
-
-def test_the_gpu_gate_paragraphs_stand_apart_from_the_text_that_follows_them():
-    readme = _paragraph_with(ROOT / "README.md", "`pre-push` hook is the GPU gate")
-    contributors = _paragraph_with(ROOT / "docs" / "contributors.md", "`pre-push` hook is the GPU gate")
-
-    assert readme.endswith("Docker daemon.")
-    assert "architecture overview" not in readme
-    assert contributors.endswith("#the-pre-push-hook-is-the-gpu-gate).")
-    assert "QODANA_TOKEN" not in contributors
 
 
 def test_the_quality_row_does_not_say_hosted_ci_runs_every_check():

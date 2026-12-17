@@ -1,17 +1,18 @@
+<p align="center">
+  <img src="docs/images/logo.svg" alt="Aximem logo" width="160">
+</p>
+
 <h1 align="center">Aximem</h1>
 
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.14-blue" alt="Python 3.14">
   <img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0">
-  <img src="https://img.shields.io/badge/MCP-server-purple" alt="MCP">
+  <img src="https://img.shields.io/badge/CLI-first-purple" alt="CLI first">
   <a href="https://github.com/jlowin/fastmcp">
     <img src="https://img.shields.io/badge/FastMCP-powered-orange" alt="FastMCP">
   </a>
   <a href="https://developer.nvidia.com/tensorrt">
     <img src="https://img.shields.io/badge/TensorRT-powered-orange" alt="TensorRT">
-  </a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/Axiumine/aximem">
-    <img src="https://api.scorecard.dev/projects/github.com/Axiumine/aximem/badge" alt="OpenSSF Scorecard">
   </a>
   <a href="https://www.bestpractices.dev/projects/16062">
     <img src="https://www.bestpractices.dev/projects/16062/badge" alt="OpenSSF Best Practices">
@@ -19,7 +20,7 @@
 </p>
 
 
-**Aximem** is a standalone memory server for AI agents, built as a Model Context Protocol (MCP) server on the FastMCP framework. Once connected, MCP clients such as coding agents, chatbots or your own custom agents can store and retrieve information from the same knowledge base. It is one process and one [Qdrant](https://qdrant.tech/) database: the embeddings model and the reranking model run inside the server on an NVIDIA GPU, so no other service is needed.
+**Aximem** is a standalone memory server for AI agents, used from the command line with [`aximem`](#cli). Coding agents, your own custom agents and you at a terminal store and retrieve information from the same knowledge base. The CLI is the preferred way in; the same server also speaks the Model Context Protocol (MCP, built on the FastMCP framework) and REST for clients that connect that way. The server is one process and one [Qdrant](https://qdrant.tech/) database: the embeddings model and the reranking model run inside the server on an NVIDIA GPU, so no other service is needed.
 
 > **Aximem** is maintained by [Axiumine](https://github.com/Axiumine). It starts from the
 > [Forgetful](https://github.com/ScottRBK/forgetful) codebase by Scott Raisbeck (MIT) and goes
@@ -59,7 +60,7 @@ This is just one example. As more agentic applications appear, so will the use c
 
 Knowledge bases are becoming a key infrastructure component for interactions with AI. There are many excellent knowledge base solutions available (many of them free on GitHub), so check them out and find one that works for you, even if it isn't Aximem. Interactions with agents get easier and more rewarding once they know more about you, your work and your previous interactions with them or other AI systems.
 
-What makes **Aximem** different from other memory-based MCP services is that it takes an opinionated view on how AI agents should store and retrieve data.
+What makes **Aximem** different from other memory services is that it takes an opinionated view on how AI agents should store and retrieve data.
 
 **Aximem** imposes the [Zettelkasten principle](https://en.wikipedia.org/wiki/Zettelkasten) when clients wish to record memories, that is, each memory must be atomic (one concept per note). Along with the note (title and content), we also ask the client / agent to provide context around what it was doing when creating the note, along with keywords and tags. With this information we create semantic embeddings and store these to aid with later retrieval and in addition to this we also automatically link the memory to existing memories that have a particular similarity score, allowing for the automatic construction of a knowledge graph.
 
@@ -78,7 +79,7 @@ Aximem does one job: store, link, rank and retrieve memories. It has no task or 
 
 ```mermaid
 flowchart TD
-    Client["MCP client, HTTP client or the aximem client CLI"] --> Tools["Three meta-tools: discover, how to use, execute"]
+    Client["aximem CLI (preferred), MCP client or HTTP client"] --> Tools["Three meta-tools: discover, how to use, execute"]
     Tools --> Services["Memory services"]
     Services --> Repo["Memory repository"]
     Repo --> Qdrant[("Qdrant: one node or a cluster")]
@@ -111,7 +112,7 @@ does not plan to ([roadmap](docs/roadmap.md#not-planned)): use Semantica for tho
 | Job | Store, link, rank and retrieve memories | Context and knowledge graphs, decision intelligence, reasoning, provenance |
 | Store | Qdrant only (one node or a cluster) | Several graph, RDF and vector backends (Neo4j, FalkorDB and others; Qdrant, pgvector and others) |
 | Retrieval | Dense vectors plus a BM25 keyword index, fused by RRF, then cross-encoder reranking | Graph traversal, vector search and hybrid search (dense and sparse, fused by RRF) |
-| Interfaces | MCP (stdio or HTTP), REST, CLI (`aximem` for clients, `aximem-admin` for operators) | Python library, MCP (stdio), REST server, CLI, Explorer UI |
+| Interfaces | CLI (`aximem` for clients, `aximem-admin` for operators), MCP (stdio or HTTP), REST | Python library, MCP (stdio), REST server, CLI, Explorer UI |
 | Authentication | JWT, token introspection or static bearer tokens, one tenant per credential | An API key (`X-API-Key`) on the REST API |
 | Runtime | Python 3.14, Linux, NVIDIA GPU | Python 3.11.5 to 3.13, CPU (a GPU is optional) |
 | License | AGPL-3.0 | MIT |
@@ -184,11 +185,11 @@ uv run main.py --transport http --host 0.0.0.0 --port 8020
 No `EMBEDDING_PROVIDER`, `EMBEDDING_*` or `GATEWAY_*` setting is needed: the defaults are the TensorRT embedder
 and the TensorRT reranker. The `/health` route answers without a token once both engines are loaded.
 
-> **Note**: The first `aximem` release is pending: the earlier name of this project, `axmem`, holds `0.6.0rc1` and `0.6.0rc2` on PyPI (they are not Aximem releases and are to be yanked). Until the first `aximem` release is out, install from a checkout (`uv tool install .` puts the `aximem` and `aximem-admin` commands on the `PATH`), a Git URL or a built wheel, and replace `uvx --from aximem aximem-admin` in the client guides with `aximem-admin`. After it, `uv tool install --extra-index-url https://pypi.nvidia.com aximem` puts both commands on the `PATH` and `uvx --from aximem aximem-admin` runs the server without installing, so the commands in the client guides work as written. All the routes are described in [Installing the package](#installing-the-package).
+> **Note**: `uv tool install --extra-index-url https://pypi.nvidia.com aximem` puts the `aximem` and `aximem-admin` commands on the `PATH`, and `uvx --from aximem aximem-admin` runs the server without installing. The earlier name of this project on PyPI, `axmem`, is yanked: install `aximem`. All the routes are described in [Installing the package](#installing-the-package).
 
 ### Installing the package
 
-Aximem is installed from a checkout, a Git URL or a built wheel, and from PyPI once its first release is out (the two PyPI rows below work from then on). The package pins three TensorRT packages (`tensorrt-cu13`, `tensorrt-cu13-bindings`, `tensorrt-cu13-libs`), and a wheel cannot say where they live: NVIDIA's index (`https://pypi.nvidia.com`) holds the real files of all three. On PyPI, `tensorrt-cu13` and `tensorrt-cu13-libs` are placeholders (source packages that fetch the 3.8 GB of libraries from that index while they are built); only `tensorrt-cu13-bindings` is a real wheel there. `--extra-index-url` points the install at NVIDIA's files (no other package of Aximem is on that index, so everything else still comes from PyPI):
+Aximem is installed from PyPI, a checkout, a Git URL or a built wheel. The package pins three TensorRT packages (`tensorrt-cu13`, `tensorrt-cu13-bindings`, `tensorrt-cu13-libs`), and a wheel cannot say where they live: NVIDIA's index (`https://pypi.nvidia.com`) holds the real files of all three. On PyPI, `tensorrt-cu13` and `tensorrt-cu13-libs` are placeholders (source packages that fetch the 3.8 GB of libraries from that index while they are built); only `tensorrt-cu13-bindings` is a real wheel there. `--extra-index-url` points the install at NVIDIA's files (no other package of Aximem is on that index, so everything else still comes from PyPI):
 
 | Install from | Command |
 |---|---|
@@ -604,7 +605,7 @@ For all environment variables with detailed explanations, see [Configuration Gui
 - [Assurance case](docs/assurance-case.md) – Why the security claims of the project hold, and the evidence for each
 - [Roadmap](docs/roadmap.md) – What the project plans to do next
 - [Governance](GOVERNANCE.md) and [Maintainers](MAINTAINERS.md) – Who decides, who has access and what happens if the lead maintainer is unavailable
-- Releases are signed with cosign (keyless) and carry SLSA level 3 provenance and, since `v0.6.0rc2`, a signed CycloneDX SBOM; PyPI files carry a PEP 740 attestation. To check one, see [Checking a release](docs/release.md#checking-a-release).
+- Releases are built by one GitHub Actions workflow, with a build provenance attestation; PyPI files carry a PEP 740 attestation. To check one, see [Checking a release](docs/release.md#checking-a-release).
 
 ### External Resources
 
@@ -624,26 +625,19 @@ request; the one exception is a pull request that adds Apple silicon with an MLX
 We welcome contributions! Aximem uses integration + E2E testing on a real NVIDIA GPU (the embedder and reranker tests run the actual TensorRT engines; there is no CPU or skip path). Docker is needed to start the real Qdrant node (and the three-node cluster) the suites run against.
 
 See [Contributors Guide](docs/contributors.md) for:
-- Testing workflows (integration tests, E2E tests, GitHub Actions)
+- Testing workflows (integration tests, E2E tests)
 - Development setup and running from source
-- CI/CD pipeline details
+- The quality gates and the release workflow
 - Release process
 
 ### Development
 
 Python 3.14 is the supported version. After `uv sync --locked --all-extras --dev`, enable the
-Git hooks with `uv run python -m scripts.quality install`. Commits and pushes then run every check of the project as a
-gate (lint, shell and workflow lint, type, security, package and wheel, snapshot, coverage (100 %), memory-budget and
-mutation gates) described in
-[docs/quality-gates.md](docs/quality-gates.md), which also explains how to run or bypass a single gate.
-
-The `pre-push` hook is the GPU gate: hosted GitHub Actions runners have no GPU and run only the static checks, so the
-integration, end-to-end and cluster suites, the 100 % coverage gate, the memory budgets and
-Qodana run on the machine that pushes, and a push is refused when one fails or when the machine has no NVIDIA GPU or no
-Docker daemon.
-
-The maintainer's own GPU machine also runs the GPU checks as a self-hosted runner for pull requests from branches of
-this repository ([docs/ci-runner.md](docs/ci-runner.md)).
+Git hooks with `uv run python -m scripts.quality install`. Commits and pushes then run the static checks as gates (lint,
+shell and workflow lint, type, security, size caps, architecture), one at a time, described in
+[docs/quality-gates.md](docs/quality-gates.md), which also explains how to run or bypass a single gate. No hook needs a
+GPU or Docker; the integration and end-to-end suites, the coverage, memory and mutation gates are run by hand until
+after 1.0.0 (`uv run python -m scripts.quality gate tests`).
 
 Before changing code, read the [architecture overview](architecture.md).
 
@@ -664,5 +658,5 @@ work to be released under the AGPL.
 
 The models and the NVIDIA libraries that Aximem uses are not part of this release and have licenses of their own: see
 [Licenses of the models and libraries](docs/gpu-models.md#licenses-of-the-models-and-libraries). The wheel and the sdist
-hold Aximem's source and nothing else: the `package` quality gate, which also checks the files `publish.yml` uploads, refuses
+hold Aximem's source and nothing else: the `package` quality gate, whose check also runs on the files `release.yml` uploads, refuses
 a build that carries model weights, TensorRT engines or NVIDIA libraries.

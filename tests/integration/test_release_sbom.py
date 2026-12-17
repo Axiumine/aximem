@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""Every release carries an SBOM, and a generator that breaks fails a push, not a release.
+"""A generator of the SBOM that breaks fails the ``release`` stage.
 
-``release.yml`` makes the CycloneDX file with ``scripts/release/sbom.py`` and signs it. These cases run the real ``uv`` offline
+These cases run the real ``uv`` offline
 on the real ``uv.lock`` of this checkout (``uv export --frozen`` reads the lock and no index), so a uv whose output changes
 fails here before it fails a tag run, and hold the document to what the control asks: CycloneDX 1.5, one component with a
 name, a version and a purl for each package the lock reaches from the wheel's dependencies and none for the ``dev`` group, the
@@ -460,11 +460,11 @@ def test_verify_refuses_a_file_that_is_not_json_and_a_file_that_is_missing(tmp_p
     assert capsys.readouterr().err.count("cannot be read as JSON") == 2
 
 
-def test_generate_refuses_a_name_the_release_guard_would_not_take_for_an_sbom(tmp_path, capsys):
+def test_generate_refuses_a_name_without_the_suffix_of_an_sbom(tmp_path, capsys):
     out = tmp_path / "aximem-1.2.3.json"
 
     assert _generate(out) == 1
-    assert "does not end with .cdx.json, which the guard looks for" in capsys.readouterr().err
+    assert "does not end with .cdx.json" in capsys.readouterr().err
     assert not out.exists()
 
 

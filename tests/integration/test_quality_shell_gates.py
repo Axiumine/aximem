@@ -125,7 +125,7 @@ def test_shellcheck_follows_a_sourced_file(repo):
 
 def test_an_option_in_the_environment_cannot_turn_a_defect_into_a_pass(repo, monkeypatch):
     write(repo, "bad.sh", BAD_SCRIPT)
-    write(repo, ".github/workflows/ci.yml", BAD_RUN_BLOCK)
+    write(repo, ".github/workflows/release.yml", BAD_RUN_BLOCK)
     monkeypatch.setenv("SHELLCHECK_OPTS", "-e SC2086")
 
     assert gate("shellcheck").status == "FAIL"
@@ -134,7 +134,7 @@ def test_an_option_in_the_environment_cannot_turn_a_defect_into_a_pass(repo, mon
 
 def test_a_removed_shell_script_or_workflow_lints_the_ones_left(repo):
     write(repo, "bad.sh", BAD_SCRIPT)
-    write(repo, ".github/workflows/ci.yml", BAD_WORKFLOW)
+    write(repo, ".github/workflows/release.yml", BAD_WORKFLOW)
 
     for name, removed in (("shellcheck", "old.sh"), ("actionlint", ".github/workflows/old.yml")):
         ctx = core.Ctx(stage="pre-commit", files=[], removed=[removed])
@@ -183,13 +183,13 @@ def test_shellcheck_fails_without_the_pinned_binary_instead_of_skipping(repo, tm
 
 
 def test_actionlint_passes_a_clean_workflow(repo):
-    write(repo, ".github/workflows/ci.yml", CLEAN_WORKFLOW)
+    write(repo, ".github/workflows/release.yml", CLEAN_WORKFLOW)
 
     assert gate("actionlint").status == "PASS"
 
 
 def test_actionlint_finds_a_defect_in_a_workflow(repo):
-    write(repo, ".github/workflows/ci.yml", CLEAN_WORKFLOW)
+    write(repo, ".github/workflows/release.yml", CLEAN_WORKFLOW)
     write(repo, ".github/workflows/release.yaml", BAD_WORKFLOW)
 
     result = gate("actionlint")
@@ -200,7 +200,7 @@ def test_actionlint_finds_a_defect_in_a_workflow(repo):
 
 
 def test_actionlint_lints_the_run_blocks_with_the_pinned_shellcheck_even_when_the_path_has_none(repo, monkeypatch):
-    write(repo, ".github/workflows/ci.yml", BAD_RUN_BLOCK)
+    write(repo, ".github/workflows/release.yml", BAD_RUN_BLOCK)
     monkeypatch.setenv("PATH", os.defpath)  # no shellcheck anywhere on it
     monkeypatch.setattr(static.shutil, "which", lambda _name: None)
 
@@ -221,19 +221,19 @@ def test_actionlint_is_given_the_pinned_shellcheck_first_on_the_path(repo, tmp_p
     monkeypatch.setattr(sys, "executable", str(bin_dir / "python"))
     path = f"/somewhere/else{os.pathsep}{os.environ['PATH']}"
     monkeypatch.setenv("PATH", path)
-    write(repo, ".github/workflows/ci.yml", CLEAN_WORKFLOW)
-    write(repo, ".github/dependabot.yml", "version: 2\n")
+    write(repo, ".github/workflows/release.yml", CLEAN_WORKFLOW)
+    write(repo, ".github/labeler.yml", "version: 2\n")
 
     result = gate("actionlint")
 
     assert result.status == "PASS", result.output
     assert (bin_dir / "actionlint.path").read_text(encoding="utf-8").strip() == f"{bin_dir}{os.pathsep}{path}"
     argv = (bin_dir / "actionlint.argv").read_text(encoding="utf-8").split()
-    assert argv == ["-shellcheck", str(bin_dir / "shellcheck"), ".github/workflows/ci.yml"]
+    assert argv == ["-shellcheck", str(bin_dir / "shellcheck"), ".github/workflows/release.yml"]
 
 
 def test_actionlint_skips_a_project_without_workflows(repo):
-    write(repo, ".github/dependabot.yml", "version: 2\n")
+    write(repo, ".github/labeler.yml", "version: 2\n")
 
     result = gate("actionlint")
 
@@ -241,17 +241,17 @@ def test_actionlint_skips_a_project_without_workflows(repo):
 
 
 def test_a_commit_that_stages_no_workflow_skips_actionlint(repo):
-    write(repo, ".github/workflows/ci.yml", BAD_WORKFLOW)
-    write(repo, ".github/dependabot.yml", "version: 2\n")
+    write(repo, ".github/workflows/release.yml", BAD_WORKFLOW)
+    write(repo, ".github/labeler.yml", "version: 2\n")
 
-    result = gate("actionlint", files=[".github/dependabot.yml", "app/a.py"])
+    result = gate("actionlint", files=[".github/labeler.yml", "app/a.py"])
 
     assert (result.status, result.note) == ("SKIP", "no staged workflow")
 
 
-@pytest.mark.parametrize("staged", [".github/workflows/ci.yml", ".github/actionlint.yaml", ".shellcheckrc"])
+@pytest.mark.parametrize("staged", [".github/workflows/release.yml", ".github/actionlint.yaml", ".shellcheckrc"])
 def test_a_staged_workflow_or_config_lints_every_workflow_of_the_project(repo, staged):
-    write(repo, ".github/workflows/ci.yml", CLEAN_WORKFLOW)
+    write(repo, ".github/workflows/release.yml", CLEAN_WORKFLOW)
     write(repo, ".github/workflows/other.yml", BAD_WORKFLOW)
 
     result = gate("actionlint", files=[staged])
@@ -262,7 +262,7 @@ def test_a_staged_workflow_or_config_lints_every_workflow_of_the_project(repo, s
 
 @pytest.mark.parametrize("tool", ["actionlint", "shellcheck"])
 def test_actionlint_fails_without_either_pinned_binary_instead_of_skipping(repo, tmp_path, monkeypatch, tool):
-    write(repo, ".github/workflows/ci.yml", CLEAN_WORKFLOW)
+    write(repo, ".github/workflows/release.yml", CLEAN_WORKFLOW)
     an_environment_without(monkeypatch, tmp_path, tool)
 
     result = gate("actionlint")
@@ -279,7 +279,7 @@ def test_the_shell_scripts_and_the_workflows_of_this_checkout_pass(monkeypatch):
 
     assert gate("shellcheck").output == ""
     assert gate("actionlint").output == ""
-    assert {".githooks/pre-push", "scripts/check-package.sh"} <= {n for n in core.repo_files() if static.is_shell_script(n)}
+    assert {".githooks/pre-push", "scripts/release.sh"} <= {n for n in core.repo_files() if static.is_shell_script(n)}
 
 
 def test_the_pinned_tools_are_not_taken_from_the_bin_directory_of_a_system_interpreter(monkeypatch):

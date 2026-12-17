@@ -6,8 +6,8 @@ All notable changes to Aximem are recorded here. Aximem is derived from
 behind each change is in [docs/changes-from-forgetful.md](docs/changes-from-forgetful.md).
 
 The format follows [Keep a Changelog](https://keepachangelog.com/). The first release is [v0.6.0rc1] (commit
-`16e8ec8`), a release candidate that was published on PyPI as `axmem`, the earlier name of this project (the first release
-as `aximem` is pending); changes after it go under [Unreleased] until the next release stamps them.
+`16e8ec8`), a release candidate that was published on PyPI as `axmem`, the earlier name of this project (that name is
+yanked; releases from `1.0.0` are published as `aximem`); changes after it go under [Unreleased] until the next release stamps them.
 Entries marked **(planned)** are decided but have not landed; each is moved to its section
 without the mark, with the commit that landed it, in the commit that lands it.
 
@@ -15,6 +15,23 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **The `code-caps` gate holds every Python file to size caps, with a baseline that only goes down.** `scripts/check_code_caps.py`
+  (standard library only) reads the `*.py` files that git tracks, tests included, and measures with `ast`: a file at most 500
+  lines, a function or method 50 (from its `def` line to its last, a nested function on its own), a class 300, 4 parameters per
+  function (a leading `self` or `cls` is not counted, `*args`, `**kwargs` and keyword-only ones are) and 4 levels of nested blocks
+  in a function. The 321 violations that the tree held when the gate was added (220 parameter lists, 47 functions, 45 files,
+  7 classes, 2 nestings) are in `.code-caps-baseline.json` with their measured value, and the code was not changed to remove
+  them. The gate fails for a violation that the baseline lacks and for one whose value grew, passes (and says so) when one
+  shrank, and `--update-baseline` refuses to add or grow an entry unless `--allow-growth` is given, so the baseline only goes
+  down. It runs in `pre-commit`, `pre-push`, `ci` and the job `static` of `quality.yml`, over the whole repository whichever
+  files are staged; a change of Markdown files alone leaves it out. `scripts/check_code_caps.py`, `scripts/quality/static.py`,
+  `scripts/quality/registry.py`, `.github/workflows/quality.yml`; documented under "The code-caps gate" in
+  `docs/quality-gates.md`, and proved by `tests/integration/test_quality_code_caps.py` and `test_quality_code_caps_ratchet.py`.
+
+- **A change of Markdown files alone skips the checks it cannot fail.** `pre-push` runs `reuse`, `trivy`, `architecture`,
+  `package` and, without coverage, only the test files that read a document; hosted CI leaves out the linters, type checks,
+  `malware`, `vex`, the wheel and CodeQL; GPU CI leaves out coverage, memory budgets and mutation. The steps are skipped,
+  never the jobs, so every required check still reports. `QUALITY_FULL=1` runs everything.
 - **The size limit of a memory follows the window, the special tokens and the prefix of each model, and a remote model is counted too.**
   The limit was a constant of 512 tokens for every model; it is now each model's own window: the embedder counts the embedding
   text against its profile's window minus the special tokens around a text minus the tokens of its document prefix (510 for
@@ -281,6 +298,20 @@ without the mark, with the commit that landed it, in the commit that lands it.
     embedder's tokens whatever the reranker's tokenizer is).
 
 ### Changed
+
+- **One long-lived branch and one workflow** (owner decision 2026-12-17). `main` is the only long-lived branch: short-lived
+  branches start from it and come back by pull request; `dev` and `staging` are gone. `.github/workflows/release.yml` is the only
+  workflow. A pushed tag `v<version>` runs, one job after the other: the `release` stage on a hosted runner, `uv build`, a GitHub
+  release (the notes of this file, the wheel and the sdist, a GitHub build provenance attestation) and the upload to PyPI by
+  trusted publishing in the environment `pypi`. A run started by hand is a dry run that publishes nothing. No workflow runs on a
+  branch or a pull request. `scripts/release.sh prepare X.Y.Z` and `tag X.Y.Z` are the release steps ([docs/release.md](docs/release.md)).
+- **The hooks run one gate at a time, stop at the first failure and need no GPU and no Docker** (owner decision 2026-12-17).
+  `pre-commit` runs ruff, imports, bandit, vulture, radon-cc, radon-mi, code-caps, shellcheck, actionlint and reuse; `pre-push`
+  runs those, then semgrep, mypy, pylint and architecture. The new stage `release` runs the gates of `pre-push`, then package,
+  wheel, sbom, trivy, malware and vex, and replaces the stage `ci`. `snapshots`, `tests-fast`, `tests`, `e2e-qdrant`, `coverage`,
+  `memray`, `model-matrix`, `qodana` and `mutation` stay available as `gate <name>` and join the pipeline after 1.0.0. The rules
+  that left gates out of a change of Markdown files alone are gone. The base of `mutation`, `model-matrix` and `e2e-qdrant` is
+  where the branch left the remote `main`.
 
 - **Breaking: the command line is split into `aximem`, for clients, and `aximem-admin`, for operators** (owner decision 2026-12-11).
   People give the CLI to their agents to save tokens, and one program held both the client verbs and the operator verbs, so an
@@ -665,6 +696,13 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Removed
 
+- **The other workflows, Dependabot and the old release flow** (owner decision 2026-12-17): the workflows `ci.yml`,
+  `quality.yml`, `codeql.yml`, `scorecard.yml`, `gpu-ci.yml`, `publish.yml` and `publish-testpypi.yml`; `.github/dependabot.yml`;
+  `scripts/release-pypi.sh`, `release-testpypi.sh`, `smoke-release.sh`, `check-package.sh` and the modules of `scripts/release/`
+  other than the notes and the SBOM; `release-digests.json` and `release-superseded.json`. A release therefore has no cosign
+  signatures, no SLSA-3 provenance, no SBOM asset, no TestPyPI rehearsal and no second build to compare with, and the repository
+  has no CodeQL, no OpenSSF Scorecard and no automatic dependency updates. The scripts of the self-hosted GPU runner stay
+  ([docs/ci-runner.md](docs/ci-runner.md)); no workflow uses it.
 - **GitNexus** (owner decision 2026-12-07): the `gitnexus` quality gate (`gate_gitnexus` in `scripts/quality/security.py`, its
   entry in `scripts/quality/registry.py` and its place at the end of the `pre-commit` and `pre-push` stages), the `post-commit`
   hook that refreshed the local GitNexus index, the `.gitnexus` entries of the exclude lists of bandit, radon, semgrep, trivy,

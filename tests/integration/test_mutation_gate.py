@@ -79,45 +79,6 @@ def _clone_of_a_branch(tmp_path, monkeypatch, *, upstream=None, origin_main=Fals
     monkeypatch.setattr(core, "ROOT", tmp_path)
 
 
-def test_base_ref_is_the_upstream_of_the_branch_even_when_origin_main_exists(tmp_path, monkeypatch):
-    _clone_of_a_branch(tmp_path, monkeypatch, upstream="axiumine/main", origin_main=True)
-
-    assert core.base_ref() == "axiumine/main"
-
-
-def test_base_ref_is_origin_main_for_a_branch_without_an_upstream(tmp_path, monkeypatch):
-    _clone_of_a_branch(tmp_path, monkeypatch, origin_main=True)
-
-    assert core.base_ref() == "origin/main"
-
-
-def test_base_ref_is_main_of_the_remote_being_pushed_to_for_a_branch_without_an_upstream(tmp_path, monkeypatch):
-    _clone_of_a_branch(tmp_path, monkeypatch, origin_main=True)
-    _git(tmp_path, "update-ref", "refs/remotes/axiumine/main", "HEAD")
-    monkeypatch.setenv("QUALITY_PUSH_REMOTE", "axiumine")
-
-    assert core.base_ref() == "axiumine/main"
-
-
-def test_base_ref_ignores_a_pushed_remote_that_holds_no_main_and_the_upstream_still_wins(tmp_path, monkeypatch):
-    _clone_of_a_branch(tmp_path, monkeypatch, origin_main=True)
-    monkeypatch.setenv("QUALITY_PUSH_REMOTE", "git@example.org:team/project.git")  # a push to a URL names no remote
-
-    assert core.base_ref() == "origin/main"
-
-    _track(tmp_path, "mirror", "main")
-    _git(tmp_path, "update-ref", "refs/remotes/axiumine/main", "HEAD")
-    monkeypatch.setenv("QUALITY_PUSH_REMOTE", "axiumine")
-
-    assert core.base_ref() == "mirror/main"
-
-
-def test_base_ref_is_the_commit_before_head_without_an_upstream_and_without_origin_main(tmp_path, monkeypatch):
-    _clone_of_a_branch(tmp_path, monkeypatch)
-
-    assert core.base_ref() == "HEAD~1"
-
-
 def _commit(repo, name):
     (repo / name).write_text("x = 1\n", encoding="utf-8")
     _git(repo, "add", name)
@@ -130,61 +91,33 @@ def _head(repo):
     ).stdout.strip()
 
 
-def _branch_that_left_dev_at_the_first_commit(tmp_path, monkeypatch, *, upstream="axiumine/work", dev_remote="axiumine"):
-    """``work`` with two commits that tracks ``upstream`` (at its own head) and whose remote ``dev`` is the first commit."""
-    _clone_of_a_branch(tmp_path, monkeypatch)
+@pytest.mark.parametrize("case", [
+    ("axiumine/main", "", "axiumine"),
+    ("axiumine/work", "", "axiumine"),  # a stale upstream of its own does not count: the whole branch does
+    (None, "axiumine", "axiumine"),  # a first push: no upstream yet, the hook names the remote
+    (None, "git@example.org:team/project.git", "origin"),  # a push to a URL names no remote
+])
+def test_base_ref_is_where_the_branch_left_the_remote_main(tmp_path, monkeypatch, case):
+    upstream, pushed, main_of = case
+    _clone_of_a_branch(tmp_path, monkeypatch, upstream=upstream)
     first = _head(tmp_path)
-    _git(tmp_path, "update-ref", f"refs/remotes/{dev_remote}/dev", first)
+    _git(tmp_path, "update-ref", f"refs/remotes/{main_of}/main", first)
     _commit(tmp_path, "second.py")
-    remote, _, branch = upstream.partition("/")
-    _track(tmp_path, remote, branch)
-    return first
-
-
-def test_base_ref_of_a_feature_branch_is_where_it_left_the_remote_dev_not_its_own_stale_upstream(tmp_path, monkeypatch):
-    first = _branch_that_left_dev_at_the_first_commit(tmp_path, monkeypatch)
-    _commit(tmp_path, "third.py")  # the branch moved on since the last push: the upstream is behind
+    monkeypatch.setenv("QUALITY_PUSH_REMOTE", pushed)
 
     assert core.base_ref() == first
 
 
-def test_base_ref_of_a_branch_without_an_upstream_is_where_it_left_the_dev_of_the_remote_being_pushed_to(tmp_path, monkeypatch):
-    _clone_of_a_branch(tmp_path, monkeypatch, origin_main=True)
-    first = _head(tmp_path)
-    _git(tmp_path, "update-ref", "refs/remotes/axiumine/dev", first)
-    _commit(tmp_path, "second.py")
-    monkeypatch.setenv("QUALITY_PUSH_REMOTE", "axiumine")
-
-    assert core.base_ref() == first
-
-
-def test_base_ref_falls_back_to_the_dev_of_origin(tmp_path, monkeypatch):
-    _clone_of_a_branch(tmp_path, monkeypatch)
-    first = _head(tmp_path)
-    _git(tmp_path, "update-ref", "refs/remotes/origin/dev", first)
-    _commit(tmp_path, "second.py")
-
-    assert core.base_ref() == first
-
-
-def test_base_ref_of_a_branch_that_never_met_the_remote_dev_is_the_upstream_again(tmp_path, monkeypatch):
+def test_base_ref_of_a_branch_that_never_met_the_remote_main_is_its_upstream(tmp_path, monkeypatch):
     _clone_of_a_branch(tmp_path, monkeypatch, upstream="axiumine/work")
-    _git(tmp_path, "checkout", "-q", "--orphan", "other")
-    _git(tmp_path, "commit", "-q", "--allow-empty", "-m", "unrelated")
-    _git(tmp_path, "update-ref", "refs/remotes/axiumine/dev", "HEAD")
-    _git(tmp_path, "checkout", "-q", "work")
 
     assert core.base_ref() == "axiumine/work"
 
 
-@pytest.mark.parametrize("promoted", ["dev", "staging", "main"])
-def test_the_base_of_a_promoted_branch_is_still_its_upstream(tmp_path, monkeypatch, promoted):
-    _branch_that_left_dev_at_the_first_commit(tmp_path, monkeypatch, upstream=f"axiumine/{promoted}")
-    _git(tmp_path, "branch", "-m", promoted)
-    _git(tmp_path, "config", f"branch.{promoted}.remote", "axiumine")
-    _git(tmp_path, "config", f"branch.{promoted}.merge", f"refs/heads/{promoted}")
+def test_base_ref_is_the_commit_before_head_without_an_upstream_and_without_a_remote_main(tmp_path, monkeypatch):
+    _clone_of_a_branch(tmp_path, monkeypatch)
 
-    assert core.base_ref() == f"axiumine/{promoted}"
+    assert core.base_ref() == "HEAD~1"
 
 
 def _push_changing(tmp_path, *names):

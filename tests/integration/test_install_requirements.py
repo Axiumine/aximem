@@ -8,8 +8,8 @@ URL, but they are not part of a built wheel: its metadata names ``tensorrt-cu13`
 ``tensorrt-cu13-libs`` with their pins and no index, and on PyPI the first and the last are placeholders (only the
 bindings are a real wheel there). A wheel installed with pip or ``uv tool install`` therefore needs
 ``--extra-index-url`` with the index of ``pyproject.toml``.
-These tests keep every command of the documentation in step with that file; the CI smoke test resolves the built
-wheel with the same flag (``tests/architecture/test_workflows.py`` keeps that step in step as well).
+These tests keep every command of the documentation in step with that file; the ``wheel`` gate resolves the built
+wheel with the same flag.
 """
 import re
 import tomllib
@@ -103,6 +103,6 @@ def test_the_documentation_names_the_two_pypi_placeholders_and_not_the_bindings(
         assert "only `tensorrt-cu13-bindings` is a real wheel" in text, path
     stale = ("PyPI projects of those names", "PyPI projects of the same names", "PyPI only holds placeholders",
              "resolving the PyPI placeholders")
-    for path in (*DOCS, "CHANGELOG.md", "docs/quality-gates.md", ".github/workflows/ci.yml"):
+    for path in (*DOCS, "CHANGELOG.md", "docs/quality-gates.md", ".github/workflows/release.yml"):
         text = " ".join((ROOT / path).read_text(encoding="utf-8").split())
         assert not [phrase for phrase in stale if phrase in text], path

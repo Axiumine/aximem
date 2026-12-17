@@ -62,7 +62,7 @@ This stops a mistaken run by another account. It is not a wall: the wall is the 
 `--extra-index-url` is the NVIDIA index that holds the real TensorRT packages ([Installing the package](../README.md#installing-the-package)).
 Run it with a root `umask` of `022`: the service account must be able to read and execute everything under `/opt/aximem`.
 
-> **Note**: the first `aximem` release is pending (see the README). Until it is out, replace the last word of the command with
+> **Note**: to install an unreleased commit, replace the last word of the command with
 > `"git+https://github.com/Axiumine/aximem"`, or with the path of a built wheel.
 
 ## 3. Write the settings file

@@ -2,11 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# The one place that runs the GPU, Docker and Qdrant gates (hosted CI has none of them): static gates and trivy, types,
-# the architecture, integration and end-to-end suites with 100% coverage, the Qdrant cluster suite, memory budgets,
-# Qodana, mutation testing of the app/ functions the push changes (the slowest gate, limited to 24 hours; MUTATION_TIMEOUT_S changes the cap).
-# A failing gate, a machine without an NVIDIA GPU or a Docker daemon, and a tool that is missing all
-# refuse the push; bypass a gate on purpose with  SKIP=qodana,trivy git push ...   (see docs/quality-gates.md)
+# The static gates, semgrep, the type checks and the architecture tests, one at a time: the first failure refuses the push.
+# No GPU and no Docker. A failing gate and a tool that is missing refuse the push; bypass a gate on purpose with
+# SKIP=semgrep git push ...   (see docs/quality-gates.md)
 #
 # The gates check the working tree, so they only prove the commit being pushed when it is the checked-out HEAD. A push
 # of any other commit (for example `git push origin fix/some-branch` from another branch) is refused instead of passing

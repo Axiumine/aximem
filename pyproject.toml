@@ -1,7 +1,7 @@
 [project]
 name = "aximem"
 dynamic = ["version"]
-description = "MCP Server for AI Agent Memory - persistent, semantically-searchable memory for AI agents"
+description = "CLI-first memory server for AI agents - persistent, semantically-searchable memory, also served over MCP and REST"
 readme = "README.md"
 requires-python = ">=3.14"
 license = "AGPL-3.0-only AND MIT"
@@ -10,7 +10,7 @@ authors = [{name = "Giovanni Manzoni", email = "dev@giovannimanzoni.com"}]
 classifiers = [
     "Programming Language :: Python :: 3.14",
     "Operating System :: POSIX :: Linux",
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
@@ -112,7 +112,7 @@ aximem = "app.routes.cli.client:cli"
 aximem-admin = "main:cli"
 
 [build-system]
-# Exact versions: the build of the release commit here and the rebuild of release.yml must produce the same bytes.
+# Exact versions: release.yml builds with the backend that was tested, not with the newest of the day of the tag.
 requires = ["hatchling==1.33.0", "hatch-vcs==0.5.0"]
 build-backend = "hatchling.build"
 
@@ -452,9 +452,8 @@ also_copy = [
     "pytest.ini", "main.py", "pyproject.toml", "ruff.toml",
     ".env.example",  # test_reference_docs parses it
     "trivy.yaml", ".gitignore",  # test_workflows checks that the trivy gate skips mutants/, which git ignores
-    "release-digests.json",  # the release commit adds it; test_release_workflow names it (mutmut skips a path that does not exist yet)
     ".githooks/",  # the hook tests (test_commit_msg_hook, test_denylist_check_hook) run the scripts of the repository
-    ".github/",  # test_workflows reads the CI workflows
+    ".github/",  # test_workflows reads release.yml
     "test_harness/", "scripts/", "skills/", "docs/", "architecture.md", "README.md",
     "CHANGELOG.md",  # test_install_requirements and test_reference_docs read it
 ]
@@ -480,14 +479,15 @@ pytest_add_cli_args = [
     "--ignore=tests/integration/test_harness_throwaway_server.py",
     "--ignore=tests/integration/test_harness_walkthrough.py",
     "--ignore=tests/integration/test_main_lifespan_and_routes.py",
+    "--ignore-glob=tests/integration/test_quality_code_caps*.py",  # scratch Git repositories for scripts/check_code_caps.py; tests scripts/, not app/
     "--ignore=tests/integration/test_quality_malware_gate.py",  # OSV stood in for by a loopback server, per case; tests scripts/quality, not app/
     "--ignore=tests/integration/test_quality_reuse_gate.py",  # the real tool on scratch repositories and on the checkout
     "--ignore=tests/integration/test_quality_runner.py",
     "--ignore=tests/integration/test_quality_vex_gate.py",  # reads security/ and .trivyignore of the checkout; tests scripts/quality, not app/
     "--ignore=tests/integration/test_quality_shell_gates.py",  # real tools on scratch repositories and on the checkout
     "--ignore=tests/integration/test_quality_wheel_gate.py",  # builds the real package of the checkout
-    # The release scripts tests run the scripts of a copy of scripts/ in scratch repositories and read git metadata
-    # that the sandbox does not hold; they do not test app/, which is what mutmut mutates.
+    # The release tests run scripts/release.sh in scratch repositories and `uv export` on the lock; they do not test
+    # app/, which is what mutmut mutates.
     "--ignore-glob=tests/integration/test_release_*.py",
     "--ignore=tests/integration/test_startup_config_wiring.py",
     "--ignore=tests/integration/test_tensorrt_startup_refusal.py",

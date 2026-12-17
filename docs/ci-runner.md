@@ -1,60 +1,20 @@
 # The self-hosted CI runner on the GPU machine
 
-Aximem's heavy checks need an NVIDIA GPU and a real Qdrant: the integration and end-to-end suites (real TensorRT embedder and
-reranker), 100 % coverage, memory budgets and mutation testing. GitHub's hosted runners have no GPU and cannot reach the
-maintainer's Qdrant cluster (a private LAN address), so those checks ran only in the `pre-push` hook of the
-machine that pushed, and nothing stopped a pull request from merging before the full pass.
+**No workflow uses the runner until the GPU stages come back after 1.0.0**; the scripts, this page and their tests are kept for that.
 
-This page describes the one runner that changes that: a GitHub Actions runner on the maintainer's GPU PC (`pcgio`), locked down,
-that runs `.github/workflows/gpu-ci.yml` and reports its two checks on the pull requests that promote code. The repository is
+Aximem's heavy checks need an NVIDIA GPU and a real Qdrant: the integration and end-to-end suites (real TensorRT embedder and
+reranker), 100 % coverage, memory budgets and mutation testing. GitHub's hosted runners have no GPU. This page describes the
+runner made for those checks: a GitHub Actions runner on the maintainer's GPU PC (`pcgio`), locked down. The repository is
 public and the PC has the maintainer's LAN around it, so most of this page is about what the runner is **not** allowed to do.
 
 | | |
 |---|---|
-| Decision | The maintainer, December 2026: the GPU PC runs the GPU checks, and the checks must be able to reach the Qdrant cluster. The old rule "never add a self-hosted runner" is replaced by the narrower rule below |
+| Decision | The maintainer, December 2026: the GPU PC runs the GPU checks, and the checks must be able to reach the Qdrant cluster |
 | Runner | `actions/runner` 2.338.2, registered to `Axiumine/aximem` (repository level, so it can serve no other repository), name `pcgio-gpu`, labels `self-hosted, Linux, X64, gpu` |
-| Workflow | `.github/workflows/gpu-ci.yml`, the only workflow that runs on it. Checks: `gpu gates (tests, coverage, memory)` and `gpu mutation (changed modules)` |
 | Installed by | `scripts/runner/install-runner.sh`, run once by the maintainer as root ([Installing](#installing)) |
-| Turned off by | `sudo systemctl disable --now aximem-ci-runner` ([Runbook](#runbook)) |
-| Status | **Not installed yet.** Everything here is written, tested without root and waiting for the maintainer's command |
+| Turned off by | `sudo systemctl disable --now aximem-ci-runner` ([Runbook](#runbook)); keep it off while no workflow uses it |
 
-## The rule
-
-`AGENTS.md` used to say: never add a self-hosted runner, a schedule, or a GPU or Docker job to `.github/workflows`. It now says:
-
-* exactly **one** workflow runs on a self-hosted runner, `gpu-ci.yml`, with the fixed labels `[self-hosted, linux, gpu]`;
-* it runs only on a push to `dev`, `staging` or `main` and on a pull request from a branch **of this repository**; a Dependabot
-  pull request runs only after the maintainer has put the label `run-gpu` on it;
-* it has a read-only token and no secret, no `pull_request_target`, no `workflow_run`, no schedule, no container and no Docker;
-* it calls only the gates that need the GPU (`tests`, `coverage`, `memray`, `mutation`), and every action is pinned to a commit;
-* any other self-hosted workflow, schedule or GPU or Docker job in a hosted workflow is still forbidden.
-
-`tests/architecture/test_workflows.py` holds the hosted workflows and `tests/architecture/test_gpu_ci_workflow.py` holds this
-one; a pull request that widens any of the above fails them, and has to change the test and say why in the same commit.
-
-## What runs there
-
-| Job (check name) | Steps | Needs |
-|---|---|---|
-| `gpu gates (tests, coverage, memory)` | preflight (free VRAM), `uv sync --locked`, a Qdrant node of the job, `gate tests`, `gate coverage`, `gate memray` | GPU |
-| `gpu mutation (changed modules)` | the same preflight, install and node, then `gate mutation` on the functions of `app/` that the change touches (left out when it touches no module of `app/`; the job names the base of its event in `MUTATION_BASE`) | GPU, hours |
-
-The mutation job runs only for a change into `dev`. A promotion into `staging` or `main` carries changes that the job already
-mutated on their way into `dev`, and mutating the functions of a whole promotion takes hours for nothing, so the job's condition
-leaves it out there. The check stays required on `staging` and `main`: a job that its condition leaves out counts as passed for the
-ruleset. The gates job runs for every target.
-
-What does **not** run there, and stays in the manual `stage promotion` and in `pre-push`:
-
-* **The node-control tests** (`tests/cluster`: stop, kill and start Qdrant nodes). They need Docker, and Docker for the runner user
-  can only be rootless Docker or Podman. That needs `newuidmap`, a setuid program, which the job cannot use
-  (it runs with `no_new_privs`), and the runner user must never join the `docker` group (that is root on the PC). Loosening the unit
-  for one suite is the wrong trade; if the maintainer wants them in CI, the safe shape is a second, separate unit with its own
-  user, not this one. They also must never touch a live node, which the plan already says.
-* **Qodana** (Docker, and a token from a secrets manager, which the runner must not reach).
-* `e2e-qdrant` (the same Docker cluster), until the faster-gates work splits it.
-
-### The Qdrant node of a job
+## The Qdrant node of a job
 
 The first run on the runner showed that the LAN cluster is the wrong server for the suites: a snapshot belongs to one node and the
 cluster's address answers from any (the backup, restore and standalone tests got 404), the same suites take 30 minutes on it
@@ -71,34 +31,7 @@ whatever happened, and the runner ends any process of a job that carries its tra
 Raising the Qdrant version means changing `VERSION` and `SHA256` there together with `IMAGE` in `tests/qdrant_support.py`; a test
 fails when they differ.
 
-Until the stage names of the faster-gates work (`stage <name>`) are merged, the workflow calls the gates by name. Moving to the
-stage names is a one-line change per step, and the test that holds the file names the gates, so it will say what to change.
-
-## Who can run code on the runner
-
-A job on this runner runs with the Qdrant key in its environment, on the maintainer's PC. Whoever can start a job can run arbitrary
-code there. So the triggers are the ones that need **write access to the repository**, and the rest is refused:
-
-| Event | Runs? | Why |
-|---|---|---|
-| Push to `dev`, `staging`, `main` | yes | Only writers can push; the three branches take changes only through pull requests |
-| Pull request from a branch of this repository | yes | Only writers can make such a branch. The `if` of every job checks `head.repo.full_name == github.repository` |
-| Pull request from a fork | **no** | The `if` is false. The repository also asks for approval of every outside contributor's workflow, and a fork's workflow file is not used for `pull_request_target`, which the workflow does not have |
-| Dependabot pull request | only with the label `run-gpu` | A dependency bump runs new third-party code on the runner. The maintainer reads the diff of `uv.lock`, then labels it. Removing the label stops later runs |
-| Any other label added | no | `labeled` starts a run only for `run-gpu` |
-| `pull_request_target`, `workflow_run`, `schedule`, `workflow_dispatch`, comments | not present | Nothing can start it from outside the repository or on its own |
-
-A pull request from a branch of this repository can **change `gpu-ci.yml` itself** and run its own version. That is why the
-people with write access are part of the trust base (below), and why `main`, `staging` and `dev` have rules that need a pull
-request, signed commits and passing checks.
-
-The concurrency group is `${{ github.workflow }}-${{ github.ref }}` with `cancel-in-progress: false`. One group for the whole
-workflow would be wrong: GitHub keeps only one *pending* run per group and cancels the others, which would leave the required
-check of an older pull request cancelled. Per ref, a newer run of the same pull request waits for the older one, and different
-pull requests queue at the runner. "One GPU job at a time" comes from there being **one runner**, which runs one job at a time;
-the preflight then waits for the GPU memory that the live service and other processes use.
-
-### Repository settings (checked 2026-12-09)
+## Repository settings (checked 2026-12-09)
 
 | Setting | Value | Done by |
 |---|---|---|
@@ -253,9 +186,9 @@ reads the file with `grep`, never sources it, and never prints the key. A second
 
 What it means, in plain words: **the key is the cluster key.** It opens every collection of the cluster, including the live
 `aximem_memories*` of this PC and the other projects' data. A job on the runner can read it (it is in the job's environment) and
-could delete collections or send it to any public host. That is why the triggers above are limited to people who can already
-write to the repository, why a Dependabot update waits for the maintainer's label, and why the Qdrant side has the backups it has
-(the live Aximem service has its own backup timer and export).
+could delete collections or send it to any public host. A workflow that uses the runner must therefore be limited to people who
+can already write to the repository, and the Qdrant side has the backups it has (the live Aximem service has its own backup
+timer and export).
 
 Hardening to do next, in this order:
 
@@ -315,46 +248,6 @@ The preconditions it refuses on (so the maintainer is not surprised): a missing 
 restricted by AppArmor, a resolver on loopback, a Qdrant URL that is not `https` or does not resolve, less than 40 GiB free, a
 state directory under `/home`, `/media` or `/mnt` (the unit hides them), a bad checksum.
 
-## Required checks
-
-Prepared, not applied yet. Once the runner has made its first green run, the two checks become required on `staging` and `main` and stay out of `dev`, so
-that an offline runner cannot freeze every pull request (a required check that never reports leaves a pull request pending
-forever). Rulesets of the repository, read 2026-12-09: `dev branch` 29096231, `staging branch` 29096230, `main branch` 29096228.
-Each has the required checks `lint (py3.14)`, `static (3.14)`, `trivy`, `smoke-test`, `analyze (python)`, `analyze (actions)`. The
-change adds two contexts to the two rulesets and nothing else:
-
-```bash
-for id in 29096230 29096228; do   # staging, main
-  gh api "repos/Axiumine/aximem/rulesets/$id" \
-    | jq '{name, target, enforcement, conditions, bypass_actors,
-           rules: (.rules | map({type} + (if .parameters then {parameters: .parameters} else {} end)
-                 | if .type == "required_status_checks"
-                   then .parameters.required_status_checks += [{"context": "gpu gates (tests, coverage, memory)"},
-                                                              {"context": "gpu mutation (changed modules)"}]
-                   else . end))}' \
-    | gh api -X PUT "repos/Axiumine/aximem/rulesets/$id" --input -
-done
-```
-
-The `jq` part was run against the live ruleset without the `PUT`: it yields the eight contexts above and keeps the five rules.
-To take them out again (for example while the runner is offline), the same loop with the two contexts filtered out:
-
-```bash
-for id in 29096230 29096228; do
-  gh api "repos/Axiumine/aximem/rulesets/$id" \
-    | jq '{name, target, enforcement, conditions, bypass_actors,
-           rules: (.rules | map({type} + (if .parameters then {parameters: .parameters} else {} end)
-                 | if .type == "required_status_checks"
-                   then .parameters.required_status_checks |= map(select(.context | startswith("gpu ") | not))
-                   else . end))}' \
-    | gh api -X PUT "repos/Axiumine/aximem/rulesets/$id" --input -
-done
-```
-
-With `strict_required_status_checks_policy: true` (as set), a promotion pull request must be up to date with its base before it
-merges, so the GPU run is of the code that will be merged. The check names are held by `test_gpu_ci_workflow.py`: renaming a job
-fails the test, because it would silently unrequire the check.
-
 ## Runbook
 
 **Turn it off, now.** One command, and nothing else of the PC changes:
@@ -364,10 +257,9 @@ sudo systemctl disable --now aximem-ci-runner
 ```
 
 The runner goes offline at GitHub; a job that is running is killed; queued jobs wait. The guard table stays loaded (it only
-restricts the runner user). To stop new runs without touching the PC, `gh workflow disable gpu-ci.yml`. To remove everything:
+restricts the runner user). To remove everything:
 `sudo scripts/runner/install-runner.sh rollback --all --purge` (then delete the runner at GitHub if it is still listed:
 `gh api -X DELETE repos/Axiumine/aximem/actions/runners/<id>`; `gh api repos/Axiumine/aximem/actions/runners` lists the ids).
-While it is off, the manual `stage promotion` is the way to promote, and the two checks must not be required.
 
 **The runner shows offline.** `systemctl status aximem-ci-runner`, then `journalctl -u aximem-ci-runner -e`. Common causes: the guard
 table was flushed (`systemctl restart aximem-ci-guard aximem-ci-runner`; `nft list table inet aximem_ci_guard` shows the counters);
@@ -409,9 +301,9 @@ table again. The unit-level `IPAddressDeny` keeps the LAN closed meanwhile.
 Written down so that nobody has to guess what is accepted:
 
 * **The Qdrant key is the cluster key and a job sees it.** A malicious job, or a compromised dependency that a pull request pulls
-  in, could delete or read any collection of the cluster, and send the key to any public host. Mitigations are the trigger rules,
-  the label for Dependabot, the backups, and the key rotation in the runbook. The fix is a scoped key (above).
-* **People with write access are trusted.** They can change `gpu-ci.yml` in a pull request and run the change. A compromised
+  in, could delete or read any collection of the cluster, and send the key to any public host. Mitigations are the backups and
+  the key rotation in the runbook. The fix is a scoped key (above).
+* **People with write access are trusted.** They can add a workflow to a pull request that runs on the runner. A compromised
   account of a writer is a compromised runner. Two-factor authentication is required in the organisation.
 * **The public Internet is open to jobs.** Like a hosted runner, with the difference that the key is in the environment.
 * **It is not a virtual machine.** A job runs on the PC's kernel with unprivileged user namespaces enabled (this host's default);

@@ -16,7 +16,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from . import changed_functions, core, test_inputs
+from . import changed_functions, core
 from .core import (
     SUITES,
     Ctx,
@@ -42,9 +42,6 @@ ARCHITECTURE_INPUTS = (
     # notice is checked in the next push.
     "fuzz/", "test_harness/", "REUSE.toml", "LICENSE", "LICENSES/",
 )
-# What the integration tests read besides code: the documents, the settings example and the release inputs. A docs-only
-# commit that breaks one of them would otherwise pass pre-commit and fail first at pre-push.
-TEST_INPUTS = ("docs/", "README.md", "CHANGELOG.md", ".env.example", "release-superseded.json", ".github/")
 # The cluster suite starts real Qdrant nodes (three, four, and a second three) and waits for replicas to settle; it
 # outgrew the half hour every other gate gets
 E2E_QDRANT_TIMEOUT_SECONDS = 10800
@@ -92,7 +89,6 @@ HARDWARE_TESTS = "(gpu or qdrant) and not cluster"
 LIGHT_TESTS = "not gpu and not qdrant and not cluster"
 LIGHT_WORKERS_MAX = 8
 NO_HARDWARE_ENV = {"CUDA_VISIBLE_DEVICES": "-1", "DOCKER_HOST": "unix:///nonexistent/aximem-no-docker.sock"}
-NO_TESTS_SELECTED_EXIT_CODE = 5
 # The Qdrant server of the suites: by default a throwaway single node that tests/qdrant_support.py starts through Docker. A server
 # that already runs is used only when both AXIMEM_TEST_QDRANT_URL and AXIMEM_TEST_QDRANT_API_KEY name it (process environment first,
 # then the git-ignored .env, never printed and never put on a command line). The cluster suite needs Docker either way.
@@ -150,7 +146,7 @@ def check_tests(argv: list[str], **kwargs: Any) -> tuple[bool, str]:
 
 
 def gate_architecture(ctx: Ctx) -> tuple[bool, str]:
-    """Import contracts, their rule proofs and the rules of the workflows: no GPU, no Docker, so hosted CI runs it too."""
+    """Import contracts, their rule proofs and the rules of the workflows: no GPU, no Docker, so a release runs it too."""
     if ctx.scoped and not ctx.touches(*ARCHITECTURE_INPUTS):
         raise Skip("no staged file that an architecture rule reads")
     return check_tests([*venv_tool("pytest"), "tests/architecture", *PYTEST])
@@ -167,15 +163,13 @@ def light_workers() -> int:
     return max(1, min(LIGHT_WORKERS_MAX, os.cpu_count() or 1))
 
 
-def run_half(argv: list[str], env: dict[str, str], timeout: int, *, allow_empty: bool) -> tuple[bool, str]:
-    """One of the two pytest processes of a test gate; a selection that holds no test passes only when ``allow_empty``."""
+def run_half(argv: list[str], env: dict[str, str], timeout: int) -> tuple[bool, str]:
+    """One of the two pytest processes of a test gate."""
     code, out = run(argv, env=env, timeout=timeout, scrub_git=True)
-    return code == 0 or (allow_empty and code == NO_TESTS_SELECTED_EXIT_CODE), out
+    return code == 0, out
 
 
-def run_in_two_processes(
-    targets: list[str], extra: list[str], *, coverage: bool, timeout: int, allow_empty: bool = False,
-) -> tuple[bool, str]:
+def run_in_two_processes(targets: list[str], extra: list[str], *, coverage: bool, timeout: int) -> tuple[bool, str]:
     """Run ``targets`` as two pytest processes at the same time and pass when both pass.
 
     The tests marked ``gpu`` or ``qdrant`` go to one process on the real GPU and Qdrant, in order, as a single run did
@@ -192,30 +186,18 @@ def run_in_two_processes(
     heavy_env = {**qdrant_environment(), **(coverage_env("tests") if coverage else {})}
     light_env = {**NO_HARDWARE_ENV, **(coverage_env("tests-light") if coverage else {})}
     with ThreadPoolExecutor(max_workers=2) as pool:
-        heavy = pool.submit(run_half, heavy_argv, heavy_env, timeout, allow_empty=allow_empty)
-        light = pool.submit(run_half, light_argv, light_env, timeout, allow_empty=allow_empty)
+        heavy = pool.submit(run_half, heavy_argv, heavy_env, timeout)
+        light = pool.submit(run_half, light_argv, light_env, timeout)
         halves = {"on the GPU and Qdrant, in order": heavy.result(), "without them, on xdist workers": light.result()}
     failed = {name: out for name, (ok, out) in halves.items() if not ok}
     return not failed, "\n".join(f"=== pytest {name} ===\n{out}" for name, out in failed.items())
 
 
 def gate_tests_fast(ctx: Ctx) -> tuple[bool, str]:
-    """``tests/integration`` for staged code or tests; for documents alone, only the test files that read them.
-
-    A commit that stages no Python file and no test but one of ``TEST_INPUTS`` can break only what reads those files
-    (``scripts/quality/test_inputs.py`` finds the readers from the source of the tests), so it runs those test files and not
-    the other thousands; the push runs the whole suite again, with coverage.
-    """
-    targets, partial = ["tests/integration"], False
-    if ctx.scoped:
-        changes_code = ctx.py_changed(CODE_PREFIXES) or ctx.touches("tests/")
-        touched = [entry for entry in TEST_INPUTS if ctx.touches(entry)]
-        if not (changes_code or touched):
-            raise Skip("no code or test changes")
-        if not changes_code:
-            readers = test_inputs.readers(core.ROOT, touched)
-            targets, partial = readers or targets, bool(readers)
-    return run_in_two_processes(targets, ["-x"], coverage=False, timeout=TESTS_TIMEOUT_SECONDS, allow_empty=partial)
+    """``tests/integration``; with staged files, only when they hold code or tests."""
+    if ctx.scoped and not (ctx.py_changed(CODE_PREFIXES) or ctx.touches("tests/")):
+        raise Skip("no code or test changes")
+    return run_in_two_processes(["tests/integration"], ["-x"], coverage=False, timeout=TESTS_TIMEOUT_SECONDS)
 
 
 def coverage_file(gate: str | None = None) -> Path:
@@ -383,7 +365,7 @@ def mutant_statuses(results: str, targets: list[str]) -> dict[str, str]:
 
 def models_dir(data_home: Path | None = None) -> Path:
     """Where Aximem keeps its models and engines: in the data directory of the user, or under ``data_home`` as XDG_DATA_HOME."""
-    # Imported here: the trivy job of quality.yml runs the gates with the standard library alone.
+    # Imported here: release.yml runs `dist-check` of this package with the standard library alone.
     from platformdirs import user_data_dir
 
     own = Path(user_data_dir("aximem", ensure_exists=False))

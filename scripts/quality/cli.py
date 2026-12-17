@@ -6,6 +6,7 @@
     uv run python -m scripts.quality list
     uv run python -m scripts.quality stage pre-commit      # what the hook runs
     uv run python -m scripts.quality stage pre-push
+    uv run python -m scripts.quality stage release         # what release.yml runs
     uv run python -m scripts.quality gate mypy             # one gate, whole project
     uv run python -m scripts.quality gate ruff --staged    # one gate, staged files only
     uv run python -m scripts.quality install               # point core.hooksPath at .githooks
@@ -125,6 +126,18 @@ def run_group(names: list[str], ctx: Ctx) -> list[Result]:
     return results
 
 
+def runnable(group: list[str]) -> tuple[list[str], int]:
+    """The gates of a group that run, and how many ``SKIP`` or ``ONLY`` left out; says why each of the others does not."""
+    names, left_out = [], 0
+    for name in group:
+        if why := registry.left_out(name):
+            left_out += 1
+            print(f"  SKIP  {name}  ({why})", flush=True)
+        else:
+            names.append(name)
+    return names, left_out
+
+
 def run_stage_groups(stage: str, ctx: Ctx) -> tuple[bool, int]:
     """Run the stage's selected groups in order; print what was left out and the failures, stop at the first bad group.
 
@@ -132,11 +145,8 @@ def run_stage_groups(stage: str, ctx: Ctx) -> tuple[bool, int]:
     """
     left_out = 0
     for group in registry.STAGES[stage]:
-        for name in group:
-            if why := registry.left_out(name):
-                left_out += 1
-                print(f"  SKIP  {name}  ({why})", flush=True)
-        names = [n for n in group if registry.selected(n)]
+        names, skipped = runnable(group)
+        left_out += skipped
         if not names:
             continue
         results = run_group(names, ctx)
@@ -250,7 +260,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("list", help="list gates and stages")
     sub.add_parser("install", help="enable the hooks in .githooks/")
     sub.add_parser("uninstall", help="disable the hooks")
-    st = sub.add_parser("stage", help="run a stage (pre-commit, pre-push, ci)")
+    st = sub.add_parser("stage", help="run a stage (pre-commit, pre-push, release)")
     st.add_argument("stage")
     gt = sub.add_parser("gate", help="run a single gate")
     gt.add_argument("name")

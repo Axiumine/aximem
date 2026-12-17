@@ -7,9 +7,8 @@ Custom agents and skills for using Aximem with [GitHub Copilot CLI](https://gith
 Ensure you have:
 - [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli) installed
 - A GitHub Copilot subscription (Pro, Pro+, Business, or Enterprise)
-- Aximem installed. Its first PyPI release is pending (before it, `uv tool install .` in a checkout puts the `aximem` and `aximem-admin` commands
-  on your `PATH`); after it, `uv tool install --extra-index-url https://pypi.nvidia.com aximem` does, and `uvx --from aximem aximem-admin`
-  runs the server without installing (`aximem-admin` starts it)
+- Aximem installed: `uv tool install --extra-index-url https://pypi.nvidia.com aximem` puts the `aximem` and `aximem-admin` commands
+  on your `PATH`, and `uvx --from aximem aximem-admin` runs the server without installing (`aximem-admin` starts it)
 - A Qdrant server and an NVIDIA GPU for the default embedder, as in the [README](../../README.md#quick-start)
 
 ## MCP Server Configuration

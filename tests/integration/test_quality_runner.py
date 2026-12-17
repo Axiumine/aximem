@@ -37,9 +37,8 @@ def test_every_stage_gate_is_registered():
 def test_required_tools_are_gated_before_push():
     pre_push = {name for group in registry.STAGES["pre-push"] for name in group}
     assert {
-        "ruff", "mypy", "pylint", "bandit", "vulture", "semgrep", "radon-cc", "radon-mi",
-        "tests", "e2e-qdrant", "coverage", "memray", "trivy", "qodana",
-        "mutation", "package", "wheel", "shellcheck", "actionlint", "reuse", "architecture",
+        "ruff", "mypy", "pylint", "bandit", "vulture", "semgrep", "radon-cc", "radon-mi", "code-caps",
+        "shellcheck", "actionlint", "reuse", "architecture",
     } <= pre_push
 
 

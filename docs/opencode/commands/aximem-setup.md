@@ -28,9 +28,9 @@ Ask the user which setup they prefer:
 1. **Standard (Recommended)** - Runs the installed `aximem-admin` command against a Qdrant on `http://127.0.0.1:6333`, as the one local tenant (`AUTH_MODE=none`). Perfect for most users.
 2. **Custom** - For advanced setups: remote HTTP server, another Qdrant, custom embeddings, a bearer token, etc.
 
-The first `aximem` release is pending on PyPI; once it is out, `uvx --from aximem aximem-admin` runs the server without installing. To have `aximem-admin` on the `PATH`
-(`which aximem-admin`), install it from a checkout with `uv tool install .` or, after the first release, with
-`uv tool install --extra-index-url https://pypi.nvidia.com aximem`.
+`uvx --from aximem aximem-admin` runs the server without installing. To have `aximem-admin` on the `PATH`
+(`which aximem-admin`), install it with `uv tool install --extra-index-url https://pypi.nvidia.com aximem`, or from a checkout with
+`uv tool install .`.
 
 ## Step 3a: Standard Setup
 

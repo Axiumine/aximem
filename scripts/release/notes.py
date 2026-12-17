@@ -3,14 +3,14 @@
 
 """Cut the notes of a release out of CHANGELOG.md.
 
-``scripts/release-pypi.sh`` renames ``## [Unreleased]`` to ``## [v<version>] - <date>`` in the release commit, so the
-changelog at the tag holds, under that heading, the log of what the version changed (Added, Changed, Fixed, Security and
-so on). ``release.yml`` runs this module before it builds anything and gives the file it writes to the GitHub release as
-its body (``body_path``), so a release shows the log of its own version and nothing else.
+``scripts/release.sh prepare`` renames ``## [Unreleased]`` to ``## [v<version>] - <date>``, so the changelog at the
+tag holds, under that heading, the log of what the version changed (Added, Changed, Fixed, Security and so on).
+``release.yml`` runs this module first and gives the file it writes to the GitHub release as its notes, so a release
+shows the log of its own version and nothing else.
 
 It refuses, with the reason on stderr and no file written, when the changelog has no section of the tag or more than one,
 when the section holds no entry (headings and blank lines only), and when the text is longer than GitHub accepts as the
-body of a release: the API answers 422 to a longer one, which would stop the run after the files were signed. A heading
+body of a release: the API answers 422 to a longer one. A heading
 inside a fenced code block neither opens nor ends a section.
 
 Stdlib only, on purpose: it runs in CI before anything is installed.
@@ -59,7 +59,7 @@ def _bounds(lines: list[str], tag: str) -> tuple[int, int]:
         found = "no section" if not mine else f"{len(mine)} sections"
         raise NotesError(
             f"has {found} headed '## [{tag}]', expected one: the release commit must hold the "
-            "changelog stamped for this version, which scripts/release-pypi.sh does",
+            "changelog stamped for this version, which `scripts/release.sh prepare` does",
         )
     return mine[0], next((number for number in opens if number > mine[0]), len(lines))
 

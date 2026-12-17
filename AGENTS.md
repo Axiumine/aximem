@@ -73,45 +73,31 @@ Docker is only a test dependency. The project has no container deployment: it ru
 
 
 ## Quality gates
-Commits and pushes are gated by `.githooks/` (enable with `uv run python -m scripts.quality install`).
-The pipeline (ruff, import-linter, bandit, semgrep, shellcheck, actionlint, reuse, vulture, radon cc/mi, mypy, pylint,
-the architecture tests, the package and wheel checks, snapshot
-tests, coverage at 100%, Qdrant e2e, memray, trivy, malware, vex, sbom, Qodana, mutmut)
-and how to run or bypass single gates is documented in
-[docs/quality-gates.md](docs/quality-gates.md). Run `uv run python -m scripts.quality stage pre-commit`
-before committing; do not weaken a threshold to make a gate pass, fix the code or justify the exception.
+Commits and pushes are gated by `.githooks/` (enable with `uv run python -m scripts.quality install`). Gates run one at
+a time and the first failure stops the stage; no stage needs a GPU or Docker:
+- `pre-commit`: ruff, import-linter, bandit, vulture, radon cc/mi, code-caps, shellcheck, actionlint, reuse.
+- `pre-push`: the same, then semgrep, mypy, pylint and the architecture tests.
+- `release` (what `release.yml` runs before it builds): the same as `pre-push`, then package, wheel, sbom, trivy,
+  malware, vex.
 
-Every check that guards this project is a named gate in `scripts/quality/registry.py` that a hook stage runs
-(`pre-commit` and `pre-push` call `python -m scripts.quality stage <name>`). A new check is added as a gate and to a
-stage, with its tool pinned in the `dev` group; it is never only a manual command, a step of a workflow or a line of a
-script that no hook reaches. Two analysis services exist only on GitHub and have no local equivalent: `scorecard.yml`
-(OpenSSF Scorecard) and `codeql.yml` (CodeQL). They publish a report, are not quality gates, and are the narrow exception
-to "a check is never only a step of a workflow"; `tests/architecture/test_workflows.py` fixes their names.
+The other gates (snapshots, tests-fast, tests, e2e-qdrant, coverage, memray, model-matrix, qodana, mutation) are in no
+stage until after 1.0.0: run them with `uv run python -m scripts.quality gate <name>` on a machine with a GPU. How to run
+or bypass single gates is in [docs/quality-gates.md](docs/quality-gates.md). Run
+`uv run python -m scripts.quality stage pre-commit` before committing; do not weaken a threshold to make a gate pass, fix
+the code or justify the exception. Commit before pushing: the gates test the working tree.
 
-The `pre-push` hook is the GPU gate. Hosted CI has no GPU, so GitHub Actions runs on hosted runners only
-the static gates (ruff, import-linter, bandit, semgrep, shellcheck, actionlint, reuse, vulture, radon, mypy, pylint, trivy, malware, vex), the
-architecture tests and the package and wheel gates, each called by its gate name, the same name the hooks run. Everything that needs the NVIDIA GPU, Docker or a real Qdrant (tests, e2e, the cluster suite, coverage,
-memray, Qodana, mutation) runs in `pre-push` on the developer machine, where a missing GPU or Docker daemon fails the
-push instead of skipping a gate. Commit before pushing: the gates test the working tree.
+Every check that guards this project is a named gate in `scripts/quality/registry.py`. A new check is added as a gate and
+to a stage, with its tool pinned in the `dev` group; it is never only a manual command or a step of the workflow.
 
-One workflow is the exception, and only this one: `.github/workflows/gpu-ci.yml` runs the GPU gates (`tests`,
-`coverage`, `memray`, `mutation`) on the **self-hosted runner** of the owner's GPU machine, and reports the checks
-`gpu gates (tests, coverage, memory)` and `gpu mutation (changed modules)` ([docs/ci-runner.md](docs/ci-runner.md)). The runner is a
-PC with the owner's LAN around it and the repository is public, so the rule is narrow and a test holds each part of it:
-exactly one self-hosted workflow, the labels `[self-hosted, linux, gpu]`, only a push to `dev`, `staging` or `main` and a
-pull request whose head is a branch **of this repository** (a Dependabot one only with the label `run-gpu`), a read-only token
-and no secret, actions pinned by commit, no Docker or container. Never add a second self-hosted workflow or label, a schedule,
-`pull_request_target`, `workflow_run`, a GPU or Docker job to a hosted workflow, or a condition that lets a fork or an unlabelled
-dependency update reach the runner (`tests/architecture/test_workflows.py` and `tests/architecture/test_gpu_ci_workflow.py` fail on
-it). Each job starts a Qdrant node of its own on loopback (`scripts/runner/qdrant_node.py`); no job touches the cluster of the LAN. Never put a Qdrant key in a workflow or a repository secret.
+`.github/workflows/release.yml` is the only workflow: a tag `v<version>` (or a manual dry run) on hosted runners
+([docs/release.md](docs/release.md)). No workflow runs on a branch or a pull request, none uses the self-hosted GPU runner
+([docs/ci-runner.md](docs/ci-runner.md)) and there is no Dependabot. `tests/architecture/test_workflows.py` holds these
+rules. Never put a secret in a workflow or a repository secret.
 
 ## Branches
-- Start every branch from `dev`, and open every PR into `dev`.
-- `staging` and `main` change only through the promotion PRs `dev -> staging` and `staging -> main`, opened when the
-  owner says so. No agent promotes on its own.
-- Never open a feature PR into `staging` or `main`.
-- The live server runs `main`; `staging` is tested on its own instance before it is promoted.
-- Releases are tagged on `main` only ([docs/release.md](docs/release.md)).
+- `main` is the only long-lived branch. Start every branch from `main`; it comes back only by a pull request into `main`.
+- The live server runs `main`.
+- Releases are tagged on `main` only, with `scripts/release.sh` ([docs/release.md](docs/release.md)), when the owner says so.
 
 ## Changelog
 Every commit that changes behaviour updates [CHANGELOG.md](CHANGELOG.md) and

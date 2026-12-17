@@ -26,11 +26,11 @@ above names no other command). The last section is for the operator, who runs `a
 ## Install
 
 ```bash
-uv tool install --extra-index-url https://pypi.nvidia.com aximem   # from PyPI, after the first release: puts `aximem` and `aximem-admin` on the PATH
+uv tool install --extra-index-url https://pypi.nvidia.com aximem   # from PyPI: puts `aximem` and `aximem-admin` on the PATH
 aximem --version
 ```
 
-The first `aximem` release is pending on PyPI (the earlier name `axmem` holds `0.6.0rc1` and `0.6.0rc2`); until it is out, install from a checkout. Python 3.14 is required, and after the first release `uvx aximem` runs the client without installing. `--extra-index-url` takes the TensorRT packages from NVIDIA's index. From a checkout of the repository (development), `uv tool install .` installs the working tree.
+Python 3.14 is required, and `uvx aximem` runs the client without installing. `--extra-index-url` takes the TensorRT packages from NVIDIA's index. From a checkout of the repository (development), `uv tool install .` installs the working tree.
 A built wheel (`uv build`) or a pip install needs the NVIDIA index for the TensorRT packages: `uv tool install --extra-index-url https://pypi.nvidia.com dist/aximem-*.whl` or the same flag with `pip install` (the README, section Installing the package, lists every way).
 The package has two console scripts: `aximem` (the client) and `aximem-admin` (the operator's command, see the last section).
 

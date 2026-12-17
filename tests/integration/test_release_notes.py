@@ -1,16 +1,14 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""A GitHub release carries the log of its own version: the section of CHANGELOG.md that the release script stamped.
+"""A GitHub release carries the log of its own version: the section of CHANGELOG.md of its tag.
 
-``release.yml`` runs ``scripts.release.notes`` before it builds anything and hands the file to the release as its body.
-These cases run the module on changelogs of several shapes and on the repository's own ``CHANGELOG.md``: the notes are
-the section of the tag and nothing else, a missing, repeated or empty section and a text that GitHub would refuse stop
-the run without a file, and the heading that ``stamp_changelog`` of ``scripts/release-pypi.sh`` writes is the heading
-that the module reads. The structure of the step is pinned in ``tests/architecture/test_release_workflow.py``.
+``release.yml`` runs ``scripts.release.notes`` first and hands the file to the release as its notes. These cases run
+the module on changelogs of several shapes and on the repository's own ``CHANGELOG.md``: the notes are the section of
+the tag and nothing else, and a missing, repeated or empty section or a text that GitHub would refuse stop the run
+without a file. ``test_release_script.py`` proves that ``scripts/release.sh`` writes the heading that the module reads.
 """
 
-import os
 import re
 import subprocess
 import sys
@@ -19,8 +17,8 @@ from pathlib import Path
 import pytest
 
 from scripts.release import notes
-from tests.release_support.script import REPO_ROOT, run_functions
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
 TAG = "v1.2.3"
 UNRELEASED = "## [Unreleased]"
 BULLETS = "### Added\n\n- **A new tool.** Text.\n\n### Fixed\n\n- **The newest fix.** Text.\n  A second line.\n"
@@ -204,44 +202,6 @@ class TestWhatGitHubAcceptsAsTheBodyOfARelease:
 
         assert f"is {notes.BODY_LIMIT + 1} characters" in said
         assert "shorten it" in said
-
-
-class TestTheHeadingOfTheStampIsTheHeadingOfTheNotes:
-    """``stamp_changelog`` writes the heading and ``notes`` reads it: a change to one without the other is found here."""
-
-    @staticmethod
-    def _stamp(tmp_path: Path, text: str) -> Path:
-        changelog = tmp_path / "CHANGELOG.md"
-        changelog.write_text(text, encoding="utf-8", newline="")
-        tmp = tmp_path / "tmp"
-        tmp.mkdir()
-        done = run_functions(
-            ("stamp_changelog",),
-            f'stamp_changelog "{changelog}" "{TAG}"',
-            {"PATH": os.environ["PATH"], "TMPDIR": str(tmp)},
-            tmp_path,
-        )
-        assert done.returncode == 0, done.stderr
-        return changelog
-
-    def test_what_was_unreleased_is_the_notes_of_the_release(self, tmp_path):
-        changelog = self._stamp(tmp_path, f"# Changelog\n\n{UNRELEASED}\n\n{BULLETS}\n## [v1.0.0] - 2026-10-01\n\n- old\n")
-        output = tmp_path / "release-notes.md"
-
-        status = notes.main(["--changelog", str(changelog), "--tag", TAG, "--output", str(output)])
-
-        assert status == 0
-        assert output.read_text(encoding="utf-8") == BULLETS.strip() + "\n"
-
-    def test_a_release_cut_with_nothing_unreleased_has_no_notes_and_is_refused(self, tmp_path, capsys):
-        changelog = self._stamp(tmp_path, f"# Changelog\n\n{UNRELEASED}\n\n## [v1.0.0] - 2026-10-01\n\n- old\n")
-        output = tmp_path / "release-notes.md"
-
-        status = notes.main(["--changelog", str(changelog), "--tag", TAG, "--output", str(output)])
-
-        assert status == 1
-        assert not output.exists()
-        assert "holds no entry" in capsys.readouterr().err
 
 
 class TestTheChangelogOfTheRepository:

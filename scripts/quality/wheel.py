@@ -8,9 +8,9 @@
 console script and the import of the entry module from another directory, and the resolution of the wheel's own
 metadata with the index that the README documents (the TensorRT packages have no index in the metadata of the wheel).
 
-Nothing is written to the repository: the gate builds into a temporary directory (never ``dist/``, which the release
-flow checks and signs) and the clean environment lives there too, never in ``.venv``. ``check_wheel`` also checks a
-``dist/`` that was built elsewhere: ``scripts/check-package.sh`` runs it on the files it is about to release.
+Nothing is written to the repository: the gate builds into a temporary directory (never ``dist/``) and the clean
+environment lives there too, never in ``.venv``. ``check_wheel`` also checks a ``dist/`` that was built elsewhere
+(``python -m scripts.quality wheel-check dist``).
 """
 
 from __future__ import annotations
@@ -27,8 +27,7 @@ from .core import ROOT, Ctx, MissingToolError, Skip, run, venv_binary
 
 # The staged files that can change how the wheel installs or what it resolves to.
 WHEEL_INPUTS = (
-    *package.PACKAGE_INPUTS, "uv.lock", ".python-version", "scripts/lib/project.sh", "scripts/check-package.sh",
-    "scripts/quality/wheel.py",
+    *package.PACKAGE_INPUTS, "uv.lock", ".python-version", "scripts/quality/wheel.py",
 )
 # check-wheel-contents codes to ignore. W005: the top-level package is called `app`, which the tool lists among the
 # common names a wheel should not claim. W009: the wheel holds two top-level entries, the package `app/` and the module

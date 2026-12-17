@@ -24,8 +24,8 @@ object). Roughly 500 tokens of surface, with everything else disclosed at runtim
 
 - **stdio** — the client spawns the server per session: command `aximem-admin serve --transport stdio` with
   `AUTH_MODE=none`, because the server refuses to start without an auth mode and stdio carries no bearer
-  token. The first `aximem` release is pending on PyPI; until it is out, `uv tool install .` in a checkout puts `aximem-admin` on the PATH. After it,
-  `uvx --from aximem aximem-admin serve --transport stdio` runs it without installing, and `uv tool install --extra-index-url https://pypi.nvidia.com aximem` does the same as the checkout.
+  token. `uvx --from aximem aximem-admin serve --transport stdio` runs it without installing, `uv tool install --extra-index-url https://pypi.nvidia.com aximem`
+  puts `aximem-admin` on the PATH, and in a checkout `uv tool install .` does the same.
   Right for a personal, local setup. The server then runs as the user of the client, with the Qdrant key in that user's reach:
   the single-user setup, with no wall between the agent and the data ([Security: Two CLIs](../../docs/security.md#two-clis)).
 - **HTTP** — the client connects to a running server at `<server>/mcp`, e.g.

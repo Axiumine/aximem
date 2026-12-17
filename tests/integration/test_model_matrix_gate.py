@@ -105,15 +105,13 @@ def test_the_push_is_read_from_the_diff_against_the_upstream_and_only_in_a_push(
     assert model_matrix.gate_model_matrix(core.Ctx(stage="manual", files=None)) == (True, "")
 
 
-def test_the_gate_is_registered_in_the_pre_push_stage_alone_and_counts_one_process_on_the_gpu():
-    pre_commit = {name for group in registry.STAGES["pre-commit"] for name in group}
-    pre_push = [name for group in registry.STAGES["pre-push"] for name in group]
+def test_the_gate_is_registered_outside_the_stages_and_counts_one_process_on_the_gpu():
+    staged = {name for groups in registry.STAGES.values() for group in groups for name in group}
 
     assert registry.GATES["model-matrix"][0] is model_matrix.gate_model_matrix
-    assert "model-matrix" not in pre_commit
-    assert pre_push.count("model-matrix") == 1
+    assert "model-matrix" not in staged
     assert registry.GPU_PROCESSES["model-matrix"] == 1
-    assert cli.gpu_gates(["ruff", "model-matrix"]) == ["model-matrix"]  # its group takes the machine-wide GPU lock
+    assert cli.gpu_gates(["ruff", "model-matrix"]) == ["model-matrix"]  # its run takes the machine-wide GPU lock
 
 
 def test_the_suite_it_runs_ends_the_run_without_a_gpu_and_without_docker():
