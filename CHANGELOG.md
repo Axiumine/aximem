@@ -13,6 +13,8 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ## [Unreleased]
 
+## [v1.0.0] - 2026-12-17
+
 ### Added
 
 - **The `code-caps` gate holds every Python file to size caps, with a baseline that only goes down.** `scripts/check_code_caps.py`
