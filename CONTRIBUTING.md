@@ -83,7 +83,9 @@ These are enforced by tools, so a change that breaks them cannot be merged. The 
 * **Layering.** routes -> services -> protocols -> repositories/adapters. No integration or implementation detail in the
   service layer (`uv run pytest tests/architecture/` proves the import boundaries).
 * **Typing and style.** `mypy`, `ruff` (Python 3.14 built-in generics), `pylint` at 8/10 or better. Complexity is rank B
-  at most (`radon`), and the dead-code check (`vulture`) is clean. The style guide behind these tools is in
+  at most (`radon`), and the dead-code check (`vulture`) is clean. Size caps hold for every Python file (`code-caps`: a file
+  500 lines, a function 50, a class 300, 4 parameters, 4 nested blocks), and the baseline of the existing violations only goes
+  down: new code stays under the caps, and fixing an old violation lowers its number. The style guide behind these tools is in
   [Coding standards](#coding-standards).
 * **Tests.** New functionality comes with automated tests in `tests/`, and a bug fix with a test that fails without the fix.
   They are integration or end-to-end tests on the real stack, covering the critical workflows rather than every edge case

@@ -34,6 +34,10 @@ GATES: dict[str, tuple[GateFn, str]] = {
     "vulture": (static.gate_vulture, "dead code"),
     "radon-cc": (static.gate_radon_cc, "cyclomatic complexity, no function below B"),
     "radon-mi": (static.gate_radon_mi, "maintainability index, all files grade A"),
+    "code-caps": (
+        static.gate_code_caps,
+        "AST caps: file 500, function 50, class 300, params 4, nesting 4, ratchet against .code-caps-baseline.json",
+    ),
     "mypy": (static.gate_mypy, "static typing"),
     "pylint": (static.gate_pylint, "pylint score >= 8/10"),
     "architecture": (testing.gate_architecture, "tests/architecture: import contracts, rule proofs, workflow rules"),
@@ -60,7 +64,9 @@ GATES: dict[str, tuple[GateFn, str]] = {
     "mutation": (testing.gate_mutation, "mutmut mutation testing of the app/ functions the push changes"),
 }
 
-_STATIC = ["ruff", "imports", "bandit", "semgrep", "vulture", "radon-cc", "radon-mi", "shellcheck", "actionlint", "reuse"]
+_STATIC = [
+    "ruff", "imports", "bandit", "semgrep", "vulture", "radon-cc", "radon-mi", "code-caps", "shellcheck", "actionlint", "reuse",
+]
 
 # What needs neither a GPU nor Docker: the static gates, trivy and the two gates that read the same lock file and
 # accepted findings (malware, vex), the type checks, the architecture tests and the package.

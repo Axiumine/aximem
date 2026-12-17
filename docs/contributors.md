@@ -88,6 +88,9 @@ MUTATION_TARGETS='app.utils.*' git push                      # mutate these modu
 When a change alters a public surface (CLI flags, settings defaults, routes, MCP tools, collections, payload fields)
 the syrupy snapshots fail on purpose: review the diff, then refresh them with
 `uv run pytest -m snapshot --snapshot-update` and commit the snapshot files with the change. A new
+file, function, class, parameter list or nesting that goes over a cap of the `code-caps` gate fails it; the committed
+`.code-caps-baseline.json` lists the older violations and only goes down (`python3 scripts/check_code_caps.py --update-baseline`
+after a fix, never with `--allow-growth` unless a commit explains the move). A new
 vulture false positive goes into `vulture_whitelist.py` with a comment naming its consumer. Suppress a
 bandit or semgrep finding inline with the reason on the same line (`# nosec B603 - argv list, no shell`,
 `# nosemgrep: <rule-id> - reason`) and only for code that is safe by construction. The memory budgets

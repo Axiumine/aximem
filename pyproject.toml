@@ -480,6 +480,7 @@ pytest_add_cli_args = [
     "--ignore=tests/integration/test_harness_throwaway_server.py",
     "--ignore=tests/integration/test_harness_walkthrough.py",
     "--ignore=tests/integration/test_main_lifespan_and_routes.py",
+    "--ignore-glob=tests/integration/test_quality_code_caps*.py",  # scratch Git repositories for scripts/check_code_caps.py; tests scripts/, not app/
     "--ignore=tests/integration/test_quality_malware_gate.py",  # OSV stood in for by a loopback server, per case; tests scripts/quality, not app/
     "--ignore=tests/integration/test_quality_reuse_gate.py",  # the real tool on scratch repositories and on the checkout
     "--ignore=tests/integration/test_quality_runner.py",

@@ -147,13 +147,13 @@ the gate gives, so all 36 run there.
 The cluster suite always starts its own nodes: three for the shared cluster, and a four-node cluster and a second three-node cluster for the restore tests of `tests/cluster/test_cluster_backup_restore_other_clusters.py`. These gates do not report `SKIP` without a GPU or without Docker: The `e2e-qdrant` gate gets 3 hours instead of the 30 every other gate gets (`E2E_QDRANT_TIMEOUT_SECONDS` in `scripts/quality/testing.py`), because the suite starts three clusters and waits for their replicas. The `tests-fast` and `tests` gates get 3 hours as well (`TESTS_TIMEOUT_SECONDS`), because the integration and end-to-end suites take 22 to 29 minutes on the maintainer's machine and a busy machine pushed them past the half hour.
 they fail. See
 [GPU models](gpu-models.md) for the host requirements. The static gates (ruff, imports, bandit, semgrep,
-vulture, radon, shellcheck, actionlint, reuse, mypy, pylint), `tests/architecture`, `package` and `wheel` need no GPU.
+vulture, radon, code-caps, shellcheck, actionlint, reuse, mypy, pylint), `tests/architecture`, `package` and `wheel` need no GPU.
 
 | Stage | Pipeline |
 |---|---|
-| `pre-commit` (staged files) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse → mypy, pylint, architecture, package, malware, vex → snapshots, tests-fast |
-| `pre-push` (whole project) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel → sbom → tests, e2e-qdrant, qodana → coverage, memray → model-matrix → mutation |
-| `ci` (the gates hosted CI runs) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel |
+| `pre-commit` (staged files) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, code-caps, shellcheck, actionlint, reuse → mypy, pylint, architecture, package, malware, vex → snapshots, tests-fast |
+| `pre-push` (whole project) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, code-caps, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel → sbom → tests, e2e-qdrant, qodana → coverage, memray → model-matrix → mutation |
+| `ci` (the gates hosted CI runs) | ruff, imports, bandit, semgrep, vulture, radon-cc, radon-mi, code-caps, shellcheck, actionlint, reuse, trivy, malware, vex → mypy, pylint, architecture, package, wheel |
 
 `pre-push` puts the cheap gates first (trivy needs a few seconds and the network, the suites need minutes), so a
 finding there refuses the push before the GPU suites start. Gates in one group (the names between commas above) run at the
@@ -214,7 +214,7 @@ described [below](#the-self-hosted-gpu-runner):
 
 | Workflow and job | What runs |
 |---|---|
-| `quality.yml` job `static` | ruff, imports, bandit, semgrep (with `p/python p/security-audit`, the default of the gate), shellcheck, actionlint, reuse, vulture, radon-cc, radon-mi, mypy, pylint |
+| `quality.yml` job `static` | ruff, imports, bandit, semgrep (with `p/python p/security-audit`, the default of the gate), shellcheck, actionlint, reuse, vulture, radon-cc, radon-mi, code-caps, mypy, pylint |
 | `quality.yml` job `trivy` | `vex` and `malware` first (standard library only, on the bare setup-python of the job), then `trivy`, with the pinned release binary downloaded and checked against its SHA-256 (no Docker image). The job is a required status check, so the two gates are part of it and add no check name |
 | `ci.yml` job `lint` | the `architecture` gate (`tests/architecture`: the import contracts, the rule proofs and the rules of these workflow files) and the `ruff` gate |
 | `ci.yml` job `smoke-test` | the `package` gate and the `wheel` gate, see [The wheel gate](#the-wheel-gate); the checkout is shallow, because both gates build a copy without git history and pin the version themselves |
@@ -273,7 +273,8 @@ the runbook are in [docs/ci-runner.md](ci-runner.md).
 When every changed file ends in `.md` (`scripts/quality/changes.py`), the gates that a document cannot fail are left out:
 
 - `pre-push` runs `reuse`, `trivy` (secret scan), `architecture`, `package` (README.md is the long description) and
-  `tests`, which then runs only the test files that read a document, without coverage.
+  `tests`, which then runs only the test files that read a document, without coverage. `code-caps` is left out: it reads
+  Python files only.
 - Hosted CI runs the architecture tests, `reuse`, `trivy` and `package`; CodeQL analyses nothing.
 - GPU CI runs `tests` narrowed the same way; coverage, memory budgets and mutation are left out.
 
@@ -401,6 +402,7 @@ wheel or the sdist.
 | `vulture` | dead code, min confidence 60 | `[tool.vulture]`, `vulture_whitelist.py` |
 | `radon-cc` | no function/method rated C or worse (minimum rating B), tests included | `radon.cfg` |
 | `radon-mi` | every file maintainability grade A (score above 19), tests included | `radon.cfg` |
+| `code-caps` | AST size caps over every tracked `*.py` file of the repository, tests included: a file at most 500 lines, a function or method 50, a class 300, 4 parameters, 4 levels of nested blocks; held to a baseline that only goes down, see [The code-caps gate](#the-code-caps-gate) | `scripts/check_code_caps.py`, `.code-caps-baseline.json` |
 | `mypy` | type check of `app`, `main.py`, `scripts`, `fuzz` in `strict` mode (every function annotated, no bare generic, no implicit re-export, no stale `type: ignore`), plus `warn_unreachable`, `disallow_any_unimported` and nine optional error codes that the code already satisfies (`redundant-expr`, `truthy-bool` and `explicit-override` are left off, see [Warnings](#warnings)) | `[tool.mypy]` |
 | `pylint` | score at least 8/10 (the score is 8.00; most of the findings are `line-too-long` at 100 columns, a limit that ruff does not enforce: it stops at 140; `pre-commit` runs pylint on the staged files without the convention and refactor checks, `--disable=C,R`, so the 100 columns are counted only by the project-wide run in `pre-push` and `ci`), with the extensions that the code base satisfies completely | `[tool.pylint]` |
 | `architecture` | `tests/architecture`: the import contracts and the proofs of their rules, the rules of the workflow files, the shape of the release workflows; no GPU and no Docker | `[tool.importlinter]`, `tests/architecture/` |
@@ -422,6 +424,57 @@ wheel or the sdist.
 
 `radon cc . -a -nc` and `radon mi . -s` work from the repository root and report the same files the
 gates check (`radon.cfg` excludes virtualenvs and generated paths).
+
+### The code-caps gate
+
+`scripts/check_code_caps.py` (standard library only) holds every Python file of the repository to five size caps, so that the
+files, functions and classes of the project stop growing while the existing ones are brought down at the pace of the changes
+that touch them. It reads the files that `git ls-files '*.py'` lists, so `app/`, `scripts/`, `tests/`, `test_harness/`,
+`fuzz/`, `main.py` and every other tracked Python file count, tests included. The generated `app/_version.py` (made by
+hatch-vcs, git-ignored) is skipped by name should it ever be tracked; a file that git does not track is not read until it is added.
+
+| Cap | Limit | What is counted |
+|---|---|---|
+| `file` | 500 lines | the lines of the file |
+| `function` | 50 lines | `end_lineno - lineno + 1` of a `def` or `async def`, from the `def` line (decorators are not counted) to its last line; a method and a nested function are each measured on their own, so an outer function still holds the lines of the inner one |
+| `class` | 300 lines | the same measure for a `class`, methods included |
+| `params` | 4 | every parameter of one function: positional-only, positional, `*args`, keyword-only and `**kwargs`; a first parameter named `self` or `cls` is not counted |
+| `nesting` | 4 | the deepest chain of blocks (`if`, `for`, `while`, `try`, `with`, `match` and the `async` forms) in one function. The statements of the function body are at depth 0, so the first `if` is depth 1. An `elif` stays on the level of its `if`; an `if` under `else:` is one level deeper. A `try` counts once, whichever of its branches holds the deeper block. A nested `def` or `class` starts a count of its own and adds nothing to the outer function |
+
+A violation is keyed by the path, the cap and the qualified name (`app/a.py::function::Class.method`, a nested function is
+`outer.inner`, the file itself is `<module>`), and `.code-caps-baseline.json` at the repository root stores the measured value
+of each one that existed when the gate was added: a JSON object sorted by key, two-space indent, a final newline. Two
+definitions with one name (a property and its setter) are one key, with the larger value. The gate **fails** for
+
+- a violation that is not in the baseline: new code that goes over a cap, and code that moved (a renamed file or function is a
+  new key; a rename that keeps the numbers is a reason for `--update-baseline --allow-growth`, named in the commit);
+- a violation whose value is larger than the baseline holds: a function that grew from 60 to 61 lines.
+
+A violation that shrank, or is gone, passes, and the run prints `baseline can be tightened: run --update-baseline`. Each offence is
+one line, `path:line: kind name value > cap (baseline N)` (`baseline none` for a new one), in the order of path and line, then a
+summary line; the exit code is 0 or 1. The summary of a passing run is shown only by the script itself: the stage prints
+the output of a gate that failed, so run the script by hand to see the hint.
+
+```bash
+uv run python -m scripts.quality gate code-caps                     # what the hooks and CI run
+python3 scripts/check_code_caps.py                                 # the same, with the hint on a pass
+python3 scripts/check_code_caps.py --update-baseline               # after fixing: lower the baseline
+python3 scripts/check_code_caps.py --update-baseline --allow-growth   # only to create it, or for a justified move
+```
+
+**The baseline only goes down.** `--update-baseline` rewrites the file from the current tree and refuses, with the offences
+listed and the file left as it was, to add an entry or raise a value unless `--allow-growth` is given as well. So the normal
+way to pass the gate is to fix the code (split the function, take a parameter object, flatten the nesting), then run
+`--update-baseline` to lock in the lower number and commit the file in the same change. `--allow-growth` exists to create the
+first baseline and for a move that cannot keep its numbers (a file renamed, a function split in two whose halves are both
+still over a cap); a commit that uses it says why. Never edit the numbers of the file by hand and never raise a cap to make a
+change pass. The gate always measures the whole repository (it takes about a second), whichever files are staged; a change of
+Markdown files alone leaves it out (`DOCS_GATES`), and `ONLY=code-caps` or `QUALITY_FULL=1` runs it anyway.
+
+It runs in `pre-commit`, `pre-push`, `ci` and the job `static` of `quality.yml`. `tests/integration/test_quality_code_caps.py` writes
+files into scratch repositories and proves each cap, `self` and `cls`, async and nested definitions, the ratchet and the refusal of
+`--update-baseline`. The script sits outside the coverage report (`[tool.coverage.run] source` is `app` and `main`) and outside
+mutation testing (`source_paths` is `app/`); its tests cover every line and branch of it.
 
 ### Warnings
 
@@ -1224,6 +1277,9 @@ untested.
   `filterwarnings = error` stay on, and a finding is fixed in the code. A new `# noqa`, `type: ignore` or `ignore:` warning
   filter names one rule or one message and gives its reason on the same line; a rule that has to go off for the whole
   project is listed in `ruff.toml` with its reason and the count of findings.
+* The caps of `code-caps` are never raised and the baseline never grows: `--update-baseline` refuses an entry that is new or higher
+  (see [The code-caps gate](#the-code-caps-gate)), and `--allow-growth` is for the first baseline and for a justified move, named
+  in the commit.
 * Coverage must stay at 100 %. Use `# pragma: no cover` only for code that cannot execute in any
   supported configuration, with a one-line reason. `[tool.coverage.report]` already excludes
   `TYPE_CHECKING` blocks, `@overload`, `raise NotImplementedError`, bare `...` bodies and the

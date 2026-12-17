@@ -30,8 +30,8 @@ HOSTED = [path for path in WORKFLOWS if path.name != SELF_HOSTED_WORKFLOW]
 GATE_COMMAND = re.compile(r"scripts\.quality\s+gate\s+([\w-]+)")
 # What a workflow may ask `scripts.quality` for: the gates that run on any Linux machine, none of them on a GPU or Docker.
 HOSTED_GATES = {
-    "ruff", "imports", "bandit", "semgrep", "shellcheck", "actionlint", "reuse", "vulture", "radon-cc", "radon-mi", "mypy",
-    "pylint", "architecture", "trivy", "malware", "vex", "package", "wheel",
+    "ruff", "imports", "bandit", "semgrep", "shellcheck", "actionlint", "reuse", "vulture", "radon-cc", "radon-mi", "code-caps",
+    "mypy", "pylint", "architecture", "trivy", "malware", "vex", "package", "wheel",
 }
 # Words of a step that only a GPU or a Docker host can act on.
 GPU_OR_DOCKER_WORDS = re.compile(

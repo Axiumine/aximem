@@ -21,7 +21,9 @@ from scripts.quality import changes, cli, core, registry, security, static, test
 from tests import gpu_preflight
 
 ROOT = Path(__file__).resolve().parents[2]
-STATIC_GATES = ["ruff", "imports", "bandit", "semgrep", "vulture", "radon-cc", "radon-mi", "shellcheck", "actionlint", "reuse"]
+STATIC_GATES = [
+    "ruff", "imports", "bandit", "semgrep", "vulture", "radon-cc", "radon-mi", "code-caps", "shellcheck", "actionlint", "reuse",
+]
 HOSTED_GATES = [*STATIC_GATES, "trivy", "malware", "vex", "mypy", "pylint", "architecture", "package", "wheel"]
 DOCUMENTED_CARD_BYTES = 24 * 1024**3  # docs/gpu-models.md: an RTX PRO 4000 Blackwell
 NEEDS_GPU_OR_DOCKER = {

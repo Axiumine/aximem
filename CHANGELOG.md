@@ -15,6 +15,19 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Added
 
+- **The `code-caps` gate holds every Python file to size caps, with a baseline that only goes down.** `scripts/check_code_caps.py`
+  (standard library only) reads the `*.py` files that git tracks, tests included, and measures with `ast`: a file at most 500
+  lines, a function or method 50 (from its `def` line to its last, a nested function on its own), a class 300, 4 parameters per
+  function (a leading `self` or `cls` is not counted, `*args`, `**kwargs` and keyword-only ones are) and 4 levels of nested blocks
+  in a function. The 321 violations that the tree held when the gate was added (220 parameter lists, 47 functions, 45 files,
+  7 classes, 2 nestings) are in `.code-caps-baseline.json` with their measured value, and the code was not changed to remove
+  them. The gate fails for a violation that the baseline lacks and for one whose value grew, passes (and says so) when one
+  shrank, and `--update-baseline` refuses to add or grow an entry unless `--allow-growth` is given, so the baseline only goes
+  down. It runs in `pre-commit`, `pre-push`, `ci` and the job `static` of `quality.yml`, over the whole repository whichever
+  files are staged; a change of Markdown files alone leaves it out. `scripts/check_code_caps.py`, `scripts/quality/static.py`,
+  `scripts/quality/registry.py`, `.github/workflows/quality.yml`; documented under "The code-caps gate" in
+  `docs/quality-gates.md`, and proved by `tests/integration/test_quality_code_caps.py` and `test_quality_code_caps_ratchet.py`.
+
 - **A change of Markdown files alone skips the checks it cannot fail.** `pre-push` runs `reuse`, `trivy`, `architecture`,
   `package` and, without coverage, only the test files that read a document; hosted CI leaves out the linters, type checks,
   `malware`, `vex`, the wheel and CodeQL; GPU CI leaves out coverage, memory budgets and mutation. The steps are skipped,

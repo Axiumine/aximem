@@ -10,6 +10,8 @@ import os
 import shutil
 from pathlib import Path
 
+from scripts import check_code_caps
+
 from .core import (
     PYLINT_PATHS,
     RADON_PATHS,
@@ -111,6 +113,16 @@ def gate_radon_cc(ctx: Ctx) -> tuple[bool, str]:
         header = "functions rated C or worse (minimum allowed rating is B):\n"
         return False, header + "\n".join(offenders)
     return True, ""
+
+
+def gate_code_caps(_ctx: Ctx) -> tuple[bool, str]:
+    """The size caps over every tracked Python file, held to ``.code-caps-baseline.json`` (see the script).
+
+    Always the whole project, not only the staged files: a split file, a removed function or a renamed module changes what
+    the baseline holds for files that nothing staged touches.
+    """
+    code, out = check_code_caps.run(ROOT)
+    return code == 0, out
 
 
 def gate_radon_mi(ctx: Ctx) -> tuple[bool, str]:

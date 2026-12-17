@@ -76,6 +76,9 @@ jobs:
       - name: radon maintainability (grade A)
         if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen python -m scripts.quality gate radon-mi
+      - name: code caps (file, function, class, parameters, nesting; the baseline only goes down)
+        if: steps.changes.outputs.docs_only != 'true'
+        run: uv run --frozen python -m scripts.quality gate code-caps
       - name: mypy
         if: steps.changes.outputs.docs_only != 'true'
         run: uv run --frozen python -m scripts.quality gate mypy
