@@ -6,8 +6,8 @@ All notable changes to Aximem are recorded here. Aximem is derived from
 behind each change is in [docs/changes-from-forgetful.md](docs/changes-from-forgetful.md).
 
 The format follows [Keep a Changelog](https://keepachangelog.com/). The first release is [v0.6.0rc1] (commit
-`16e8ec8`), a release candidate that was published on PyPI as `axmem`, the earlier name of this project (the first release
-as `aximem` is pending); changes after it go under [Unreleased] until the next release stamps them.
+`16e8ec8`), a release candidate that was published on PyPI as `axmem`, the earlier name of this project (that name is
+yanked; releases from `1.0.0` are published as `aximem`); changes after it go under [Unreleased] until the next release stamps them.
 Entries marked **(planned)** are decided but have not landed; each is moved to its section
 without the mark, with the commit that landed it, in the commit that lands it.
 
