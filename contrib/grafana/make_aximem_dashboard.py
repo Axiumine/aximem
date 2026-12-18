@@ -103,7 +103,8 @@ class Board:
         )
 
     def ts(self, title: str, targets: list[Target], pos: tuple[int, int], **opts: Any) -> None:
-        """A time series panel at (x, y); ``w`` and ``h`` default to 8, ``bars`` draws bars, ``stack`` stacks the series."""
+        """A time series panel at (x, y); ``w`` and ``h`` default to 8, ``bars`` draws bars, ``stack`` stacks the series,
+        ``soft_max`` keeps the axis at least that high (without it Grafana draws a series of zeros up to 100)."""
         custom: dict[str, Any] = {"lineWidth": 2, "fillOpacity": 10, "showPoints": "never", "spanNulls": True}
         if opts.get("stack"):
             custom["stacking"] = {"mode": "normal", "group": "A"}
@@ -112,6 +113,8 @@ class Board:
         defaults: dict[str, Any] = {"unit": opts.get("unit", "short"), "custom": custom, "min": 0}
         if "novalue" in opts:
             defaults["noValue"] = opts["novalue"]
+        if "soft_max" in opts:
+            custom["axisSoftMax"] = opts["soft_max"]
         self.panels.append(
             {
                 "type": "timeseries",
@@ -164,7 +167,7 @@ def tool_calls(b: Board) -> None:
          overrides=fixed_colors(("rejected", "yellow"), ("conflict", "orange"), ("error", "red")))
     share = (f'(sum(rate(aximem_tool_calls_total{{{JOB},outcome="error"}}[10m])) or vector(0)) / '
              f"sum(rate(aximem_tool_calls_total{{{JOB}}}[10m]))")
-    b.ts("Error share", [tgt(share, "errors")], (12, 14), w=12, unit="percentunit",
+    b.ts("Error share", [tgt(share, "errors")], (12, 14), w=12, unit="percentunit", soft_max=0.05,
          desc="Suggested alert: above 5% for 10 minutes, with at least 5 calls")
 
 

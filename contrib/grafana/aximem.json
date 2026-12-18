@@ -734,7 +734,8 @@
       "lineWidth": 2,
       "fillOpacity": 10,
       "showPoints": "never",
-      "spanNulls": true
+      "spanNulls": true,
+      "axisSoftMax": 0.05
      },
      "min": 0
     },
