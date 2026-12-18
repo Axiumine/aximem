@@ -9,6 +9,8 @@ python contrib/grafana/make_aximem_dashboard.py                      # writes co
 python contrib/grafana/make_aximem_dashboard.py --gpu-hostname NAME  # picks one card of a DCGM exporter shared by several hosts
 ```
 
+[Screenshots of the dashboard](screenshots/README.md) (three images, 1920x1080) show every row.
+
 ## What Prometheus must scrape
 
 | Job | Series | Panels |
