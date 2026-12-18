@@ -10,10 +10,12 @@ isolated because their dependency trees conflict with the application pins.
 its tool pinned in the `dev` group, never only as a command to remember or as a step of the workflow. The flake defines no
 check of its own (see [Nix](nix.md)).
 
-**Where they run.** The hooks and the release run only gates that need neither a GPU nor Docker, one at a time. The gates
-that run the real TensorRT embedder and reranker or a real Qdrant (snapshots, tests, the Qdrant cluster suite, coverage,
-memory budgets, the model matrix, mutation) and Qodana are in no stage yet: run them with `gate <name>` on a GPU machine.
-They join the pipeline after 1.0.0. See [Where the gates run](#where-the-gates-run).
+**Where they run.** The hooks and the stage `release` run only gates that need neither a GPU nor Docker, one at a time. The
+gates that run the real TensorRT embedder and reranker or a real Qdrant (snapshots, tests, the Qdrant cluster suite, coverage,
+memory budgets, the model matrix, mutation) and Qodana are in no stage: run them with `gate <name>` on a GPU machine. A
+release runs the heaviest of them, one after the other: `tests`, `coverage`, `memray` and `mutation` in jobs of `release.yml` on
+the self-hosted GPU runner, and `qodana` and `e2e-qdrant` in `scripts/release.sh tag` before the tag exists. See
+[Where the gates run](#where-the-gates-run).
 
 ```bash
 uv sync --locked --all-extras --dev          # install the toolchain
@@ -158,17 +160,22 @@ whole project.
 |---|---|
 | `git commit` | stage `pre-commit` |
 | `git push` | stage `pre-push` |
+| `scripts/release.sh tag`, before the tag exists | gates `qodana`, then `e2e-qdrant`, on the machine of whoever releases (Docker, and the Qodana token) |
 | `release.yml`, job `checks`, on a tag `v<version>` or started by hand | stage `release`, on a GitHub-hosted Ubuntu runner ([release.md](release.md)) |
+| `release.yml`, job `gpu-tests`, then job `gpu-mutation`, on a tag or a run of `main` by hand | the GPU preflight, a Qdrant node of the job, then gates `tests`, `coverage`, `memray`, and then gate `mutation`, on the self-hosted GPU runner ([ci-runner.md](ci-runner.md)) |
 
 No workflow runs on a branch or a pull request, so a merge into `main` is checked only by the hooks of the machine that
-pushed, and a push made with `git push --no-verify` or with `SKIP=` skipped that check. No hook and no workflow runs the
-test suites before 1.0.0.
+pushed, and a push made with `git push --no-verify` or with `SKIP=` skipped that check. No hook runs the test suites; a
+release does, before it builds anything: each job and each gate starts only when the one before it passed, so the first failure
+stops the release. The dry run of `release.yml` does not run `qodana` or `e2e-qdrant`.
 
-`release.yml` installs the environment with `--locked` and without `tensorrt-cu13-libs`, and downloads the trivy binary
-pinned by version and SHA-256. `tests/architecture/test_workflows.py` holds the rules of the workflow: it is the only one,
-it runs on a release tag or by hand only, on hosted runners, its jobs one after the other, every action pinned to a
-commit, a read-only token except in the two jobs that publish, and no secret. No workflow uses the self-hosted GPU runner
-([ci-runner.md](ci-runner.md)).
+`release.yml` installs the environment of `checks` with `--locked` and without `tensorrt-cu13-libs`, and downloads the trivy
+binary pinned by version and SHA-256; the GPU jobs install the whole environment, TensorRT libraries included.
+`tests/architecture/test_workflows.py` and `tests/architecture/test_gpu_release_jobs.py` hold the rules of the workflow: it is
+the only one, it runs on a release tag or by hand only, its jobs one after the other, every action pinned to a commit, a
+read-only token except in the two jobs that publish, and no secret. Exactly two jobs use the self-hosted GPU runner, only for a
+tag push or a run of `main` by hand, with no container or Docker and the gates `tests`, `coverage`, `memray` and `mutation`
+alone.
 
 ### The pre-push hook
 
@@ -1002,7 +1009,8 @@ Without any `INFISICAL_*` setting, or when the folder answers and holds no `QODA
 When the connection is set but cannot be used (only part of it, the server unreachable, the identity refused) the gate **fails
 with the cause** and does not use the second place: a refused identity has to be seen and mended, not hidden by an old token in
 the `.env`. Nothing the gate prints holds the token, the client secret or what Infisical answered; the token reaches the `qodana` command through its
-environment, never a command-line argument. Qodana runs only on the developer machine and no workflow reads a secret. Do not put
+environment, never a command-line argument. Qodana runs only on the machine of whoever releases (`scripts/release.sh tag` runs it before the tag) or on a developer machine,
+and no workflow reads a secret. Do not put
 the token in `qodana.yaml`.
 
 ## Bypassing, deliberately

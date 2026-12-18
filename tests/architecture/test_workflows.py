@@ -3,8 +3,9 @@
 
 """The rules of the pipeline: one workflow, ``release.yml``, and hooks that run one gate at a time without a GPU.
 
-No workflow runs on a branch or a pull request and none uses the self-hosted runner (docs/ci-runner.md). ``release.yml``
-runs on a release tag, or by hand as a dry run that publishes nothing, on hosted runners, its jobs one after the other.
+No workflow runs on a branch or a pull request. ``release.yml`` runs on a release tag, or by hand as a dry run that publishes
+nothing, its jobs strictly one after the other: four on hosted runners and exactly two (``gpu-tests``, ``gpu-mutation``) on the
+self-hosted GPU runner (docs/ci-runner.md), whose rules are in ``test_gpu_release_jobs.py``.
 """
 
 import re
@@ -25,7 +26,10 @@ DOCUMENT = yaml.safe_load(TEXT)
 TRIGGERS = DOCUMENT.get("on", DOCUMENT.get(True))  # YAML reads a bare `on` as the boolean True
 JOBS = DOCUMENT["jobs"]
 STEPS = [(name, step) for name, job in JOBS.items() for step in job["steps"]]
-CHAIN = ["checks", "build", "github-release", "publish"]
+CHAIN = ["checks", "gpu-tests", "gpu-mutation", "build", "github-release", "publish"]
+GPU_JOBS = ["gpu-tests", "gpu-mutation"]
+HOSTED_JOBS = [name for name in CHAIN if name not in GPU_JOBS]
+PUBLISHING_JOBS = ["github-release", "publish"]
 PINNED_ACTION = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
 
 COMMIT_GATES = [
@@ -50,11 +54,22 @@ def test_it_runs_on_a_version_tag_or_by_hand_and_on_nothing_else():
 
 def test_the_jobs_run_one_after_the_other():
     assert list(JOBS) == CHAIN
-    assert [job.get("needs") for job in JOBS.values()] == [None, *CHAIN[:-1]]
+    assert [job.get("needs") for job in JOBS.values()] == [None, *CHAIN[:-1]]  # a name, never a list: one chain, no fan-out
 
 
-@pytest.mark.parametrize("name", CHAIN)
-def test_every_job_runs_on_a_hosted_runner_without_a_container(name):
+def test_a_job_never_starts_after_a_job_that_failed_or_was_left_out():
+    """A job that names no status function gets ``success()`` of its needs; ``always()`` and friends would lift that."""
+    for name, job in JOBS.items():
+        assert not re.search(r"always\(\)|failure\(\)|cancelled\(\)|success\(\)|needs\.", str(job.get("if", ""))), name
+    assert JOBS["checks"].get("if") is None  # a tag or a run by hand: the first job starts for both
+
+
+def test_a_new_run_waits_for_the_one_before_it_and_cancels_nothing():
+    assert DOCUMENT["concurrency"] == {"group": "release-${{ github.ref }}", "cancel-in-progress": False}
+
+
+@pytest.mark.parametrize("name", HOSTED_JOBS)
+def test_every_other_job_runs_on_a_hosted_runner_without_a_container(name):
     assert re.fullmatch(r"ubuntu-[\w.-]+", JOBS[name]["runs-on"])
     assert not {"container", "services", "strategy"} & set(JOBS[name])
 
@@ -82,7 +97,7 @@ def test_no_checkout_keeps_the_token_and_no_job_restores_a_cache():
 
 
 def test_nothing_is_published_by_a_run_started_by_hand():
-    assert [name for name, job in JOBS.items() if job.get("if") == "github.event_name == 'push'"] == CHAIN[2:]
+    assert [name for name, job in JOBS.items() if job.get("if") == "github.event_name == 'push'"] == PUBLISHING_JOBS
     assert JOBS["publish"]["environment"] == "pypi"
     assert JOBS["publish"]["steps"][-1]["uses"].startswith("pypa/gh-action-pypi-publish@")
 

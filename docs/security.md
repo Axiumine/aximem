@@ -247,7 +247,8 @@ These are known limits. Several are the operator's job; none is hidden.
   or engine directories can change what the embedder runs, and the check notices damage, not an attacker.
 * **Native code is not covered.** TensorRT, CUDA, NumPy and the tokenizers run native code. Aximem's analysis tools read
   Python, and `trivy` reports only vulnerabilities that already have a fix.
-* **No hook and no workflow runs the tests.** The GPU, Docker and Qdrant suites are run by hand until after 1.0.0, and no
+* **No hook and no pull request workflow runs the tests.** The GPU, Docker and Qdrant suites are run by hand and by the release
+  (on the maintainer's self-hosted runner, and `scripts/release.sh tag` for the Docker ones), and no
   workflow checks a pull request ([Quality gates](quality-gates.md#where-the-gates-run)).
 * **The release approval is one person today.** The environment `pypi` requires a reviewer, and the only reviewer at the time of
   writing is the lead maintainer ([Releasing Aximem](release.md)).

@@ -203,10 +203,10 @@ repository, cover known vulnerabilities only.
 | Known-vulnerable dependencies stop a release | the `trivy` gate (`trivy.yaml`: HIGH and CRITICAL, fixed vulnerabilities only) |
 | Layering cannot erode | the `imports` and `architecture` gates, `tests/architecture/test_contracts.py` |
 | The gates cannot be skipped by mistake | `tests/integration/test_pre_push_pipeline.py`, `tests/architecture/test_workflows.py`; a deliberate `--no-verify` is not prevented |
-| Behaviour is covered | the `coverage` (100 % line and branch of `app` and `main.py`) and `mutation` gates, run by hand until after 1.0.0 |
+| Behaviour is covered | the `coverage` (100 % line and branch of `app` and `main.py`) and `mutation` gates, run by hand and by the release workflow before it publishes |
 | Three functions that read data a client or an identity provider controls are fuzzed | `fuzz/fuzz_token_claims.py`, `fuzz/fuzz_request_arguments.py`, `fuzz/fuzz_terminal_text.py`; `tests/integration/test_fuzz_targets.py` runs each for 300 inputs with a fixed seed; [Fuzzing](fuzzing.md) |
 
-Weak points: no hook and no workflow runs the tests; they depend on the maintainer running them. The fuzz harnesses (Atheris)
+Weak points: no hook and no pull request workflow runs the tests; a release runs them, and before that they depend on the maintainer running them. The fuzz harnesses (Atheris)
 cover the claims of a token (scopes and tenant), the coercion of tool arguments and of one query parameter, and the cleaning
 of terminal text; they do not cover the HTTP surface or the parsing of request bodies by the models. The test gates run each
 harness for a few hundred inputs only, and no service runs them continuously: a longer run is a command the maintainer
@@ -297,7 +297,7 @@ Two weaknesses outside the Top 25 that the TLS option and the headers address:
 6. **Little fuzzing, and no dynamic scanner against the HTTP surface.** Three Atheris harnesses cover token claims, the
    coercion of tool arguments and terminal text, run for a few hundred inputs by the test gates ([Fuzzing](fuzzing.md)); the
    end-to-end suite is the only dynamic check of the HTTP surface.
-7. **No hook and no workflow runs the tests.** They are run by hand until after 1.0.0, and no workflow checks a pull request.
+7. **No hook and no pull request workflow runs the tests.** They are run by hand, and by the release before it publishes; no workflow checks a pull request.
 8. **Supply chain edges.** Models are trusted on first use, only security updates of the dependencies are proposed and
    one maintainer merges them without a second reviewer, and native libraries are checked only for known, fixed
    vulnerabilities.

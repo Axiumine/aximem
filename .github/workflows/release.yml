@@ -1,8 +1,17 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# The only workflow of the repository (docs/release.md). A pushed tag v<version> runs the checks, the build, the GitHub
-# release and the upload to PyPI, in that order. A run started by hand is a dry run: the checks and the build only.
+# The only workflow of the repository (docs/release.md). A pushed tag v<version> runs, strictly one job after the other, the
+# static checks, the GPU suites, the mutation run, the build, the GitHub release and the upload to PyPI. A job never starts when
+# an earlier one failed or was left out. A run started by hand on main is a dry run: everything up to the build, and no release.
+# A run started by hand on another branch runs the checks only: the GPU jobs are left out, and so is everything after them.
+#
+# Two jobs run on the self-hosted runner of the owner's GPU machine (docs/ci-runner.md): gpu-tests and gpu-mutation. The
+# rules that keep a stranger's code off that machine are held by tests/architecture/test_gpu_release_jobs.py and
+# tests/architecture/test_workflows.py: only a tag push or a run of main by hand starts them (never a pull request, a schedule,
+# pull_request_target or workflow_run), the token is read-only, there is no secret, no Docker or container, every action is
+# pinned to a commit, and no job touches the Qdrant cluster of the LAN. Qodana and the three-node cluster suite need Docker
+# and a secret, so they run in scripts/release.sh, before the tag exists.
 # PyPI knows this file by its name (trusted publisher, environment pypi): do not rename it.
 
 name: Release
@@ -56,8 +65,119 @@ jobs:
           echo "TRIVY_BIN=$RUNNER_TEMP/trivy/trivy" >> "$GITHUB_ENV"
       - run: uv run --frozen --no-sync python -m scripts.quality stage release
 
-  build:
+  # The jobs below run on the self-hosted runner of the GPU machine (docs/ci-runner.md). The condition is the whole list of what
+  # may start them: a tag push, or a run of main started by hand (a dry run). tests/architecture/test_gpu_release_jobs.py holds it.
+  # Each starts a throwaway single Qdrant node of its own on loopback (scripts/runner/qdrant_node.py): the suites take snapshots
+  # and restore them, which a cluster behind one address cannot serve, and no gate touches the LAN's cluster. The jobs call the
+  # gates by name, one step each, so that a step that fails is the gate that failed.
+  gpu-tests:
     needs: checks
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, gpu]
+    timeout-minutes: 240
+    # The job runs as "root" of a user namespace that maps to the runner user and holds no capability (docs/ci-runner.md): a tar
+    # that runs as that root tries to give the files of an archive the owner that the archive names, which the namespace cannot
+    # map. An action that unpacks a tool (setup-uv) fails on it; this keeps the owner of the runner for every file.
+    env:
+      TAR_OPTIONS: --no-same-owner
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Free GPU memory (the live Aximem service and other processes share the card; waits up to ten minutes for it). Fails with
+      # the cause, before anything is installed. Stop the worker model services before a release (docs/release.md).
+      - name: Check the GPU
+        run: python3 -m scripts.runner.preflight
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      # The whole environment, TensorRT libraries included: the suites load the real engines. uv's cache and the managed Python
+      # are in the state directory of the runner (UV_CACHE_DIR, UV_PYTHON_INSTALL_DIR), so this is quick after the first run.
+      - name: Install dependencies
+        run: uv sync --locked --all-extras --dev
+
+      - name: Start a Qdrant node for this job
+        run: python3 -m scripts.runner.qdrant_node start
+
+      - name: Run the architecture, integration and end-to-end suites with coverage
+        run: uv run --frozen python -m scripts.quality gate tests
+
+      - name: Check 100% line and branch coverage
+        run: uv run --frozen python -m scripts.quality gate coverage
+
+      - name: Check the memory budgets
+        run: uv run --frozen python -m scripts.quality gate memray
+
+      - name: Stop the Qdrant node
+        if: always()
+        run: python3 -m scripts.runner.qdrant_node stop
+
+  gpu-mutation:
+    needs: gpu-tests
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, gpu]
+    timeout-minutes: 300
+    env:
+      TAR_OPTIONS: --no-same-owner
+    steps:
+      # The whole history and the tags: the base of the mutation run is the release tag before this one.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the GPU
+        run: python3 -m scripts.runner.preflight
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      - name: Install dependencies
+        run: uv sync --locked --all-extras --dev
+
+      - name: Start a Qdrant node for this job
+        run: python3 -m scripts.runner.qdrant_node start
+
+      # The gate mutates the functions of app/ that a change touches (MUTATION_SCOPE, default: functions) since MUTATION_BASE. A
+      # release mutates what changed since the previous release: the tag before the one being built, or, for a dry run of main,
+      # the latest tag. Tags that are not X.Y.Z are no release. With no earlier release tag (the first release) MUTATION_BASE
+      # stays unset and the gate keeps what it does without a base (scripts/quality/testing.py, base_ref: the merge base of HEAD
+      # with the remote main, which for a tag on main is HEAD itself): it reports SKIP, so nothing is mutated.
+      - name: Name the previous release
+        run: |
+          set -euo pipefail
+          releases="$(git tag --list 'v*.*.*' | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V)"
+          if [[ "${GITHUB_REF_TYPE}" == tag ]]; then
+            previous="$(printf '%s\n' "${releases}" | awk -v current="${GITHUB_REF_NAME}" '$0 == current { print last; exit } { last = $0 }')"
+          else
+            previous="$(printf '%s\n' "${releases}" | tail -n 1)"
+          fi
+          if [[ -n "${previous}" ]]; then
+            echo "MUTATION_BASE=$(git rev-parse "refs/tags/${previous}^{commit}")" >> "${GITHUB_ENV}"
+            echo "mutation base: ${previous}"
+          else
+            echo "no earlier release tag: the mutation gate keeps its own base"
+          fi
+
+      - name: Run mutation testing on the functions changed since the previous release
+        env:
+          MUTATION_TIMEOUT_S: "14400"
+        run: uv run --frozen python -m scripts.quality gate mutation
+
+      - name: Stop the Qdrant node
+        if: always()
+        run: python3 -m scripts.runner.qdrant_node stop
+
+  build:
+    needs: gpu-mutation
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

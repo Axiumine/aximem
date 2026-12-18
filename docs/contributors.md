@@ -50,7 +50,7 @@ Hooks table in [docs/quality-gates.md](quality-gates.md#hooks).
 workflows, license notices); `pre-push` runs those over the whole project, then semgrep, types, pylint and the architecture
 tests. Gates run one at a time and the first failure stops the hook. No hook needs a GPU or Docker.
 
-**No hook and no workflow runs the tests before 1.0.0.** Run the suites of the code you touched yourself (see
+**No hook and no pull request workflow runs the tests; only a release does, before it publishes.** Run the suites of the code you touched yourself (see
 [Testing Philosophy](#testing-philosophy)); the coverage, memory, model-matrix, Qodana and mutation gates run by
 `uv run python -m scripts.quality gate <name>` (to add a model see [Adding a model](quality-gates.md#adding-a-model)).
 Commit before you push: the gates test the working tree. The details are in [quality-gates.md](quality-gates.md).
@@ -249,7 +249,7 @@ suite. Four modules protect the storage design and are worth reading first:
 uv run pytest tests/e2e/
 ```
 
-**CI Status**: Not run by any hook or workflow before 1.0.0; the `tests` gate runs it.
+**CI Status**: Not run by any hook or by a workflow on a pull request; the `tests` gate runs it, and so does the release workflow before it publishes.
 
 The suite is large (several thousand tests across the integration and e2e directories), so run a single file or `-k` selection
 while iterating and the whole directory before you open the pull request.
