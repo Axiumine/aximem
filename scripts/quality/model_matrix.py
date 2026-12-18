@@ -8,13 +8,20 @@ real GPU and compares it with the reference recorded in its fixture (golden vect
 prefixes, retrieval and relevance order, pad and special tokens, size limit, start-up line, GPU
 memory), and runs each embedder and reranker pair from a save to a reranked search on a real
 Qdrant node. A model is on the list of supported models only when the gate runs it, so the gate
-needs the GPU and Docker and never skips: a machine without either fails it
-(``SKIP=model-matrix`` leaves it out on purpose).
+needs the GPU and a Qdrant node (a server that already runs, or Docker to start one) and never
+skips: a machine with neither fails it (``SKIP=model-matrix`` leaves it out on purpose).
 
 It is slow (an engine is built for every model the first time, and again after a TensorRT or
-model change), so a push runs it only when it touches what the models depend on
-(``MATRIX_INPUTS``); ``ONLY=model-matrix`` or ``gate model-matrix`` runs it anyway. It writes no
-coverage data: the coverage of ``app/`` comes from ``tests`` and ``e2e-qdrant``.
+model change), so it runs only when what the models depend on changed (``MATRIX_INPUTS``):
+
+* a push (``pre-push``) compares its commits with the remote ``main``;
+* the release (``gpu-model-matrix`` of ``release.yml``) sets ``MODEL_MATRIX_BASE`` to the commit of
+  the release before the one being built and compares ``HEAD`` with it; without that variable (no
+  earlier release) it runs;
+* ``ONLY=model-matrix``, ``MODEL_MATRIX_FORCE=1`` (the input ``model_matrix`` of a run of the
+  workflow by hand) and ``gate model-matrix`` with no base run it whatever changed.
+
+It writes no coverage data: the coverage of ``app/`` comes from ``tests`` and ``e2e-qdrant``.
 """
 
 from __future__ import annotations
@@ -22,9 +29,9 @@ from __future__ import annotations
 import os
 
 from . import testing
-from .core import Ctx, MissingToolError, Skip, docker_ready, venv_tool
+from .core import Ctx, MissingToolError, Skip, docker_ready, git_lines, venv_tool
 
-# What a push has to touch to run the matrix: the adapters and the table of supported models, the
+# What a push or a release has to touch to run the matrix: the adapters and the table of supported models, the
 # settings of the models (one file holds every setting), the arithmetic of the size limit, the
 # matrix itself (tests, fixtures, recorder and this gate) and the lock, which pins TensorRT and
 # the model libraries: a new TensorRT release can change the numbers of every engine.
@@ -45,29 +52,57 @@ MATRIX_INPUTS = (
 # An engine is built for each model the first time and a large model takes minutes: the matrix
 # gets what the other test gates get
 MODEL_MATRIX_TIMEOUT_SECONDS = 10800
+# The commit of the release before the one being built (``scripts/release/previous-release.sh`` sets it in the job), and the
+# switch that runs the matrix whatever changed (the input ``model_matrix`` of a run by hand sets it)
+BASE_NAME = "MODEL_MATRIX_BASE"
+FORCE_NAME = "MODEL_MATRIX_FORCE"
+SHORT_COMMIT = 12
 
 
-def gate_model_matrix(ctx: Ctx) -> tuple[bool, str]:
-    """``tests/models`` on the real GPU and a real Qdrant node.
+def changes_to_judge(ctx: Ctx) -> tuple[list[str], str] | None:
+    """The files that decide whether the matrix runs and who changed them, or ``None`` when it runs whatever changed.
 
-    In a push it runs only when the push touches ``MATRIX_INPUTS``; ``ONLY=model-matrix`` or
-    ``gate model-matrix`` runs it anyway.
+    A push names the files it adds to the upstream; a release names those that differ from ``MODEL_MATRIX_BASE`` (a failed
+    ``git diff`` fails the gate: an empty answer would pass it). ``ONLY=model-matrix`` and ``MODEL_MATRIX_FORCE=1`` run it
+    anyway, and so does a run with no base (a gate run by hand, or the first release).
     """
     named = "model-matrix" in os.environ.get("ONLY", "").replace(" ", "").split(",")
-    pushed = testing.pushed_files() if ctx.stage == "pre-push" and not named else None
-    if pushed is not None and not any(f.startswith(MATRIX_INPUTS) for f in pushed):
-        raise Skip(
-            "the push touches no file of the models or of the matrix "
-            f"({', '.join(MATRIX_INPUTS)}); ONLY=model-matrix runs it anyway",
-        )
-    if not docker_ready():
+    if named or os.environ.get(FORCE_NAME) == "1":
+        return None
+    if ctx.stage == "pre-push":
+        return testing.pushed_files(), "the push touches"
+    base = os.environ.get(BASE_NAME, "").strip()
+    if not base:
+        return None
+    return git_lines("diff", "--name-only", base, "HEAD", strict=True), f"the changes since {base[:SHORT_COMMIT]} touch"
+
+
+def qdrant_node() -> dict[str, str]:
+    """The Qdrant settings of the run: a node that already runs, else Docker has to answer (the suite starts a node through it)."""
+    settings = testing.qdrant_environment()
+    if not settings["AXIMEM_TEST_QDRANT_URL"] and not docker_ready():
         raise MissingToolError(
             "no Docker daemon answers: the pairs of the matrix run on a real Qdrant node and are "
             "never skipped (start Docker, or leave the gate out on purpose with "
             "SKIP=model-matrix)",
         )
+    return settings
+
+
+def gate_model_matrix(ctx: Ctx) -> tuple[bool, str]:
+    """``tests/models`` on the real GPU and a real Qdrant node.
+
+    In a push, and in a release that names a base (``MODEL_MATRIX_BASE``), it runs only when the change touches ``MATRIX_INPUTS``;
+    ``ONLY=model-matrix``, ``MODEL_MATRIX_FORCE=1`` or ``gate model-matrix`` with no base run it anyway.
+    """
+    judged = changes_to_judge(ctx)
+    if judged is not None and not any(f.startswith(MATRIX_INPUTS) for f in judged[0]):
+        raise Skip(
+            f"{judged[1]} no file of the models or of the matrix "
+            f"({', '.join(MATRIX_INPUTS)}); ONLY=model-matrix or MODEL_MATRIX_FORCE=1 runs it anyway",
+        )
     return testing.check_tests(
         [*venv_tool("pytest"), "tests/models", *testing.PYTEST],
-        env=testing.qdrant_environment(),
+        env=qdrant_node(),
         timeout=MODEL_MATRIX_TIMEOUT_SECONDS,
     )

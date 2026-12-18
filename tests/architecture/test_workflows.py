@@ -4,8 +4,8 @@
 """The rules of the pipeline: one workflow, ``release.yml``, and hooks that run one gate at a time without a GPU.
 
 No workflow runs on a branch or a pull request. ``release.yml`` runs on a release tag, or by hand as a dry run that publishes
-nothing, its jobs strictly one after the other: four on hosted runners and exactly two (``gpu-tests``, ``gpu-mutation``) on the
-self-hosted GPU runner (docs/ci-runner.md), whose rules are in ``test_gpu_release_jobs.py``.
+nothing, its jobs strictly one after the other: four on hosted runners and exactly three (``gpu-tests``, ``gpu-model-matrix``,
+``gpu-mutation``) on the self-hosted GPU runner (docs/ci-runner.md), whose rules are in ``test_gpu_release_jobs.py``.
 """
 
 import re
@@ -26,8 +26,8 @@ DOCUMENT = yaml.safe_load(TEXT)
 TRIGGERS = DOCUMENT.get("on", DOCUMENT.get(True))  # YAML reads a bare `on` as the boolean True
 JOBS = DOCUMENT["jobs"]
 STEPS = [(name, step) for name, job in JOBS.items() for step in job["steps"]]
-CHAIN = ["checks", "gpu-tests", "gpu-mutation", "build", "github-release", "publish"]
-GPU_JOBS = ["gpu-tests", "gpu-mutation"]
+CHAIN = ["checks", "gpu-tests", "gpu-model-matrix", "gpu-mutation", "build", "github-release", "publish"]
+GPU_JOBS = ["gpu-tests", "gpu-model-matrix", "gpu-mutation"]
 HOSTED_JOBS = [name for name in CHAIN if name not in GPU_JOBS]
 PUBLISHING_JOBS = ["github-release", "publish"]
 PINNED_ACTION = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
@@ -49,11 +49,22 @@ def test_release_yml_is_the_only_workflow_and_there_is_no_dependabot():
 
 
 def test_it_runs_on_a_version_tag_or_by_hand_and_on_nothing_else():
-    assert TRIGGERS == {"push": {"tags": ["v*.*.*"]}, "workflow_dispatch": None}
+    assert set(TRIGGERS) == {"push", "workflow_dispatch"}
+    assert TRIGGERS["push"] == {"tags": ["v*.*.*"]}
+
+
+def test_a_run_by_hand_has_one_input_that_is_off_by_default_and_a_tag_push_has_none():
+    """The input lets one dry run prove the model matrix without a model change (``gpu-model-matrix``); a release never asks for it."""
+    (name, spec), = TRIGGERS["workflow_dispatch"]["inputs"].items()
+
+    assert (name, spec["type"], spec["default"]) == ("model_matrix", "boolean", False)
+    assert set(TRIGGERS["workflow_dispatch"]) == {"inputs"}
+    assert "inputs" not in TRIGGERS["push"]
 
 
 def test_the_jobs_run_one_after_the_other():
     assert list(JOBS) == CHAIN
+    assert [job.get("needs") for job in JOBS.values()][1:] == CHAIN[:-1]
     assert [job.get("needs") for job in JOBS.values()] == [None, *CHAIN[:-1]]  # a name, never a list: one chain, no fan-out
 
 

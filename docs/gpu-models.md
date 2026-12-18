@@ -59,7 +59,7 @@ To bump: change the three pins, run `uv lock`, then run the whole test suite on 
 golden tests in `tests/integration/test_tensorrt_embedder.py` (embedding vectors) and
 `tests/integration/test_tensorrt_reranker.py` (rerank scores) compare the outputs with values
 recorded from the fp32 models on the CPU, so a numerical change in a new release fails visibly
-instead of shipping. The `model-matrix` gate does the same for every supported model (a change of `uv.lock` runs it).
+instead of shipping. The `model-matrix` gate does the same for every supported model (a change of `uv.lock` runs it, in a push and in a release).
 Move to a new minor release only after that passes; never loosen the tolerances to make a bump pass.
 
 ## Supported models
@@ -67,7 +67,7 @@ Move to a new minor release only after that passes; never loosen the tolerances 
 `EMBEDDING_MODEL` and `RERANKING_MODEL` name a Hugging Face repository that holds an ONNX export. The models below are
 the supported ones: `SUPPORTED_MODELS` (`app/repositories/embeddings/supported_models.py`) lists each of them with what
 its own files do not say, their files are pinned (see [Model files](#model-files-and-offline-hosts)), and the
-`model-matrix` gate holds each of them to its CPU fp32 reference on every push that touches the models
+`model-matrix` gate holds each of them to its CPU fp32 reference on every push and every release that touches the models
 ([quality gates](quality-gates.md#the-model-matrix-gate)). A repository that is not on the list still loads, with a
 warning at every start, and nothing proves that it works (see [Models that are not listed](#models-that-are-not-listed)).
 

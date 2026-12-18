@@ -82,8 +82,9 @@ a time and the first failure stops the stage; no stage needs a GPU or Docker:
 
 The other gates (snapshots, tests-fast, tests, e2e-qdrant, coverage, memray, model-matrix, qodana, mutation) are in no hook
 stage: run them with `uv run python -m scripts.quality gate <name>` on a machine with a GPU. A release runs the heavy ones
-itself, strictly one after the other and stopping at the first failure: `tests`, `coverage`, `memray` and `mutation` in
-`release.yml`, on the self-hosted GPU runner, and `qodana` and `e2e-qdrant` (they need Docker, Qodana a secret too) in
+itself, strictly one after the other and stopping at the first failure: `tests`, `coverage`, `memray`, `model-matrix` (only when
+a file of the models changed since the previous release) and `mutation` in `release.yml`, on the self-hosted GPU runner, and
+`qodana` and `e2e-qdrant` (they need Docker, Qodana a secret too) in
 `scripts/release.sh tag`, before the tag exists ([docs/release.md](docs/release.md)). How to run or bypass single gates is in
 [docs/quality-gates.md](docs/quality-gates.md). Run `uv run python -m scripts.quality stage pre-commit` before committing; do
 not weaken a threshold to make a gate pass, fix the code or justify the exception. Commit before pushing: the gates test the
@@ -94,11 +95,13 @@ to a stage or to a job of `release.yml`, with its tool pinned in the `dev` group
 step of the workflow.
 
 `.github/workflows/release.yml` is the only workflow: a tag `v<version>` (or a manual dry run of `main`) runs, one job after
-the other, `checks` on a hosted runner, `gpu-tests` and `gpu-mutation` on the self-hosted GPU runner
+the other, `checks` on a hosted runner, `gpu-tests`, `gpu-model-matrix` and `gpu-mutation` on the self-hosted GPU runner
 ([docs/ci-runner.md](docs/ci-runner.md)), then the build, the GitHub release and the upload to PyPI
 ([docs/release.md](docs/release.md)). No workflow runs on a branch or a pull request and there is no Dependabot. Exactly those
-two jobs use the runner, and only for a tag push or a run of `main` by hand: with a read-only token, no secret, no Docker or
-container, and every action pinned to a commit. `tests/architecture/test_workflows.py` and
+three jobs use the runner, and only for a tag push or a run of `main` by hand: with a read-only token, no secret, no Docker or
+container, and every action pinned to a commit. `gpu-model-matrix` is never left out by a condition (that would leave out every
+job after it): its gate reports `SKIP` when no file of the models changed since the previous release, and the job passes.
+A run of `main` by hand has the input `model_matrix` that makes the gate run whatever changed. `tests/architecture/test_workflows.py` and
 `tests/architecture/test_gpu_release_jobs.py` hold these rules; never add a second self-hosted job, workflow or label, a
 schedule, `pull_request`, `pull_request_target` or `workflow_run`, or a condition that lets anything else reach the runner. Never
 put a secret in a workflow or a repository secret.

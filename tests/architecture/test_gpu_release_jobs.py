@@ -1,14 +1,15 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""The two jobs of ``release.yml`` that run on the self-hosted runner, and everything that decides who can run code there.
+"""The three jobs of ``release.yml`` that run on the self-hosted runner, and everything that decides who can run code there.
 
 The runner is a PC of the maintainer with the LAN around it, and the repository is public. The rule this file enforces replaces
-"no workflow uses the self-hosted runner": exactly **two jobs** of the **one** workflow, ``gpu-tests`` and ``gpu-mutation``, run
-there, with fixed labels. Only a push of a release tag, or a run of ``main`` started by hand, starts them: never a pull request,
-a fork, a schedule or a workflow that another one triggers. They hold a read-only token and no secret, start no container, call
-only the gates that need the GPU, and run strictly after the static checks and before the build. Any change that widens one of
-these fails here, and the commit that makes it has to say why (docs/ci-runner.md, "Who can run code on the runner").
+"no workflow uses the self-hosted runner": exactly **three jobs** of the **one** workflow, ``gpu-tests``, ``gpu-model-matrix``
+and ``gpu-mutation``, run there, with fixed labels. Only a push of a release tag, or a run of ``main`` started by hand, starts
+them: never a pull request, a fork, a schedule or a workflow that another one triggers. They hold a read-only token and no secret,
+start no container, call only the gates that need the GPU, and run strictly after the static checks and before the build. Any
+change that widens one of these fails here, and the commit that makes it has to say why (docs/ci-runner.md, "Who can run code on
+the runner").
 """
 
 import os
@@ -20,7 +21,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from scripts.quality import registry
+from scripts.quality import model_matrix, registry
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS_DIR = ROOT / ".github" / "workflows"
@@ -31,23 +32,30 @@ TRIGGERS = DOCUMENT.get("on", DOCUMENT.get(True))  # YAML reads a bare `on` as t
 ALL_JOBS = DOCUMENT["jobs"]
 
 LABELS = ["self-hosted", "linux", "gpu"]
-GPU_JOBS = ["gpu-tests", "gpu-mutation"]
+GPU_JOBS = ["gpu-tests", "gpu-model-matrix", "gpu-mutation"]
 JOBS = {name: ALL_JOBS[name] for name in GPU_JOBS}
 # The minutes a job may take: the ones of the first version of these jobs. A change may tighten them, never widen them.
-TIMEOUTS = {"gpu-tests": 240, "gpu-mutation": 300}
+TIMEOUTS = {"gpu-tests": 240, "gpu-model-matrix": 240, "gpu-mutation": 300}
 # The gates a job calls, in order. What the runner may ask scripts.quality for: the gates that need the GPU and a real Qdrant. The
 # static gates run on a hosted runner; qodana and e2e-qdrant need Docker and run in scripts/release.sh.
-GATES = {"gpu-tests": ["tests", "coverage", "memray"], "gpu-mutation": ["mutation"]}
+GATES = {"gpu-tests": ["tests", "coverage", "memray"], "gpu-model-matrix": ["model-matrix"], "gpu-mutation": ["mutation"]}
 GATE_COMMAND = re.compile(r"scripts\.quality\s+gate\s+([\w-]+)")
 ALLOWED_COMMANDS = (
     re.compile(r"uv run --frozen python -m scripts\.quality gate [\w-]+"),
     re.compile(r"uv sync --locked --all-extras --dev"),
     re.compile(r"python3 -m scripts\.runner\.preflight"),
     re.compile(r"python3 -m scripts\.runner\.qdrant_node (start|stop)"),
+    re.compile(r"bash scripts/release/previous-release\.sh [A-Z_]+"),
 )
-# The one condition of both jobs: a tag push, or a run of main started by hand.
+# The one condition of the jobs: a tag push, or a run of main started by hand. It says nothing of the models: a job that a condition
+# leaves out leaves out every job after it, so the model matrix decides by itself (its gate reports SKIP) and the job succeeds.
 CONDITION = "github.event_name == 'push' || github.ref == 'refs/heads/main'"
 NAME_THE_BASE = "Name the previous release"
+PREVIOUS_RELEASE = ROOT / "scripts" / "release" / "previous-release.sh"
+# The variable that each job hands the commit of the previous release to, and the step env that the matrix job has beyond that.
+BASE_VARIABLES = {"gpu-model-matrix": model_matrix.BASE_NAME, "gpu-mutation": "MUTATION_BASE"}
+STEP_ENV = {"gpu-tests": set(), "gpu-model-matrix": {model_matrix.FORCE_NAME}, "gpu-mutation": {"MUTATION_TIMEOUT_S"}}
+FORCE = "${{ github.event_name == 'workflow_dispatch' && inputs.model_matrix && '1' || '0' }}"
 START = "python3 -m scripts.runner.qdrant_node start"
 STOP = "python3 -m scripts.runner.qdrant_node stop"
 INSTALL = "uv sync --locked --all-extras --dev"
@@ -72,7 +80,7 @@ def _gpu_text(name):
     return " ".join(f"{step.get('name', '')} {step.get('uses', '')} {step.get('run', '')} {step.get('env', '')}" for step in job["steps"])
 
 
-def test_exactly_two_jobs_of_the_one_workflow_run_on_a_self_hosted_runner():
+def test_exactly_three_jobs_of_the_one_workflow_run_on_a_self_hosted_runner():
     on_self_hosted = [name for name, job in ALL_JOBS.items() if _self_hosted(job.get("runs-on"))]
     mentioning = [path.name for path in WORKFLOWS_DIR.glob("*") if "self-hosted" in path.read_text(encoding="utf-8")]
 
@@ -118,8 +126,8 @@ def test_a_gpu_job_starts_only_for_a_tag_push_or_a_run_of_main_by_hand(name):
 
 
 def test_the_gpu_jobs_come_after_the_checks_and_before_the_build_and_one_after_the_other():
-    assert list(ALL_JOBS)[:3] == ["checks", *GPU_JOBS]
-    assert [ALL_JOBS[name]["needs"] for name in (*GPU_JOBS, "build")] == ["checks", "gpu-tests", "gpu-mutation"]
+    assert list(ALL_JOBS)[:4] == ["checks", *GPU_JOBS]
+    assert [ALL_JOBS[name]["needs"] for name in (*GPU_JOBS, "build")] == ["checks", "gpu-tests", "gpu-model-matrix", "gpu-mutation"]
 
 
 def test_the_token_is_read_only_and_no_gpu_job_asks_for_more_or_for_a_secret():
@@ -132,7 +140,7 @@ def test_the_token_is_read_only_and_no_gpu_job_asks_for_more_or_for_a_secret():
         assert job["env"] == {"TAR_OPTIONS": "--no-same-owner"}, name  # tar cannot map owners in the namespace of a job
         text = _gpu_text(name)
         assert not re.search(r"github\.token|GH_TOKEN|GITHUB_TOKEN|id-token|AXIMEM_TEST_QDRANT|qdrant\.gio\.lan", text), name
-        assert all("env" not in step or set(step["env"]) <= {"MUTATION_TIMEOUT_S"} for step in job["steps"]), name
+        assert all("env" not in step or set(step["env"]) <= STEP_ENV[name] for step in job["steps"]), name
 
 
 @pytest.mark.parametrize("name", GPU_JOBS)
@@ -161,8 +169,6 @@ def test_every_checkout_forgets_the_token_so_that_the_code_under_test_cannot_pus
 def test_every_command_is_one_of_a_few_known_shapes(name):
     """A new `run:` line on the runner is a decision: it has to be added here, with the reason, in the same commit."""
     for command in _commands(JOBS[name]):
-        if "\n" in command:
-            continue  # the step that names the previous release; held by its own tests
         assert any(shape.fullmatch(command) for shape in ALLOWED_COMMANDS), command
 
 
@@ -213,20 +219,72 @@ def test_a_gate_that_runs_the_suites_never_waits_on_a_condition_of_its_own():
         conditional = [step["run"] for step in job["steps"] if "if" in step and "run" in step]
 
         assert conditional == [STOP], name
+        assert not any("continue-on-error" in step for step in job["steps"]), name  # a failed gate fails the job
+    assert "continue-on-error" not in TEXT
 
 
-def test_the_mutation_job_takes_the_whole_history_and_names_the_base_of_a_release():
-    steps = {step.get("name"): step for step in JOBS["gpu-mutation"]["steps"]}
+def _step(name, title):
+    (step,) = [step for step in JOBS[name]["steps"] if step.get("name") == title]
+    return step
+
+
+@pytest.mark.parametrize("name", ["gpu-model-matrix", "gpu-mutation"])
+def test_a_job_that_compares_with_the_previous_release_takes_the_whole_history_and_names_the_base_before_its_gate(name):
+    steps = JOBS[name]["steps"]
+    variable = BASE_VARIABLES[name]
+    naming = _step(name, NAME_THE_BASE)
+    gate = next(step for step in steps if "scripts.quality gate" in step.get("run", ""))
+
+    assert steps[0]["with"]["fetch-depth"] == 0  # the tags are fetched with the history
+    assert naming["run"] == f"bash scripts/release/previous-release.sh {variable}"
+    assert "if" not in naming
+    assert steps.index(naming) < steps.index(gate)
+    assert "fetch-depth" not in JOBS["gpu-tests"]["steps"][0].get("with", {})
+
+
+def test_the_mutation_job_mutates_since_the_previous_release_and_is_left_out_by_no_condition():
     mutate = JOBS["gpu-mutation"]["steps"][-2]
 
-    assert JOBS["gpu-mutation"]["steps"][0]["with"]["fetch-depth"] == 0  # the tags are fetched with the history
-    assert "fetch-depth" not in JOBS["gpu-tests"]["steps"][0].get("with", {})
-    assert "MUTATION_BASE=" in steps[NAME_THE_BASE]["run"]
-    assert JOBS["gpu-mutation"]["steps"].index(steps[NAME_THE_BASE]) < JOBS["gpu-mutation"]["steps"].index(mutate)
     assert mutate["run"] == "uv run --frozen python -m scripts.quality gate mutation"
     assert "if" not in mutate  # left out by no condition: with no change in app/ the gate reports SKIP by itself
     assert "MUTATION_TARGETS" not in TEXT  # a list of modules would win over the scope of the gate: whole modules
     assert int(mutate["env"]["MUTATION_TIMEOUT_S"]) <= 4 * 3600  # inside the 300 minutes of the job, with its set-up and the retries
+
+
+def test_the_matrix_job_runs_the_gate_by_name_in_one_step_that_no_condition_can_leave_out():
+    """The jobs after it need it: a job or a step that a condition leaves out is not a pass, it is a release that goes on unchecked."""
+    job = JOBS["gpu-model-matrix"]
+    (matrix,) = [step for step in job["steps"] if "scripts.quality gate" in step.get("run", "")]
+
+    assert matrix["run"] == "uv run --frozen python -m scripts.quality gate model-matrix"
+    assert "if" not in matrix
+    assert _normalized(job["if"]) == CONDITION
+    assert "model" not in job["if"]  # the gate decides whether the models changed; the job always runs
+    assert "continue-on-error" not in job
+
+
+def test_only_the_input_of_a_run_by_hand_forces_the_matrix_and_a_tag_push_never_does():
+    matrix = JOBS["gpu-model-matrix"]["steps"][-2]
+    inputs = TRIGGERS["workflow_dispatch"]["inputs"]
+
+    assert inputs == {"model_matrix": {
+        "description": inputs["model_matrix"]["description"], "type": "boolean", "default": False,
+    }}
+    assert matrix["env"] == {model_matrix.FORCE_NAME: FORCE}
+    assert FORCE.startswith("${{ github.event_name == 'workflow_dispatch' && ")  # a tag push has no input and stays at '0'
+    assert [e for e in re.findall(r"\$\{\{.*?\}\}", TEXT) if "inputs." in e] == [FORCE]  # no other expression reads an input
+    assert model_matrix.FORCE_NAME not in " ".join(_gpu_text(name) for name in GPU_JOBS if name != "gpu-model-matrix")
+
+
+def test_the_script_that_names_the_previous_release_only_reads_git_and_writes_one_variable():
+    text = PREVIOUS_RELEASE.read_text(encoding="utf-8")
+    lines = text.splitlines()
+
+    assert lines[0] == "#!/usr/bin/env bash"
+    assert "set -euo pipefail" in lines[:8]
+    assert os.access(PREVIOUS_RELEASE, os.X_OK)
+    assert not re.search(r"docker|podman|curl|wget|secrets|token|\bgh\b|git (fetch|pull|push|clone)", text, re.IGNORECASE)
+    assert text.count('>> "${GITHUB_ENV}"') == 1
 
 
 # The step that names the previous release, run on a scratch repository: the one part of the two jobs that is a script.
@@ -258,13 +316,12 @@ def _scratch(tmp_path, tags):
     return repo, commits
 
 
-def _base(repo, ref_type, ref_name):
-    """What the step of the mutation job writes to ``GITHUB_ENV`` for a run of that ref, and what it says."""
-    script = {step.get("name"): step for step in JOBS["gpu-mutation"]["steps"]}[NAME_THE_BASE]["run"]
+def _base(repo, ref_type, ref_name, variable="MUTATION_BASE"):
+    """What the script writes to ``GITHUB_ENV`` for a run of that ref, and what it says."""
     environment = repo.parent / "github_env"
     environment.write_text("", encoding="utf-8")
-    done = subprocess.run(  # noqa: S603 - bash with the step of the workflow, over a scratch repository
-        [BASH, "-c", script], cwd=repo, check=False, capture_output=True, text=True,
+    done = subprocess.run(  # noqa: S603 - bash with the script of the repository, over a scratch repository
+        [BASH, str(PREVIOUS_RELEASE), variable], cwd=repo, check=False, capture_output=True, text=True,
         env={**os.environ, **GIT_ENV, "GITHUB_REF_TYPE": ref_type, "GITHUB_REF_NAME": ref_name, "GITHUB_ENV": str(environment)},
     )
     assert done.returncode == 0, done.stderr
@@ -277,7 +334,7 @@ def test_a_tag_is_mutated_since_the_release_before_it_in_version_order(tmp_path)
     written, said = _base(repo, "tag", "v1.1.0")
 
     assert written == f"MUTATION_BASE={commits['v1.0.10']}\n"  # 1.0.10 is above 1.0.2, and a release candidate is no release
-    assert "mutation base: v1.0.10" in said
+    assert "the release before this one is v1.0.10" in said
 
 
 def test_the_first_tag_after_a_release_candidate_is_mutated_since_the_last_release_not_the_candidate(tmp_path):
@@ -309,6 +366,31 @@ def test_with_no_earlier_release_the_gate_keeps_its_own_base(tmp_path, tags, ref
 
     assert written == ""  # MUTATION_BASE stays unset: scripts/quality/testing.py does what it does without a base
     assert "no earlier release tag" in said
+
+
+def test_the_matrix_and_the_mutation_run_get_the_same_commit_under_the_name_each_gate_reads(tmp_path):
+    repo, commits = _scratch(tmp_path, ["v1.0.0", "v1.1.0"])
+
+    for name, variable in BASE_VARIABLES.items():
+        written, _ = _base(repo, "tag", "v1.1.0", variable)
+
+        assert written == f"{variable}={commits['v1.0.0']}\n", name
+
+
+@pytest.mark.parametrize("variable", ["", "lower", "A B", "A;B", "1A", "A=B"])
+def test_the_script_refuses_a_name_that_is_no_variable_and_writes_nothing(tmp_path, variable):
+    repo, _ = _scratch(tmp_path, ["v1.0.0", "v1.1.0"])
+    environment = tmp_path / "github_env"
+    environment.write_text("", encoding="utf-8")
+
+    done = subprocess.run(  # noqa: S603 - bash with the script of the repository, over a scratch repository
+        [BASH, str(PREVIOUS_RELEASE), variable], cwd=repo, check=False, capture_output=True, text=True,
+        env={**os.environ, **GIT_ENV, "GITHUB_REF_TYPE": "tag", "GITHUB_REF_NAME": "v1.1.0", "GITHUB_ENV": str(environment)},
+    )
+
+    assert done.returncode == 2
+    assert "usage: previous-release.sh VARIABLE" in done.stderr
+    assert environment.read_text(encoding="utf-8") == ""
 
 
 def test_no_job_after_the_gpu_jobs_is_left_without_them():

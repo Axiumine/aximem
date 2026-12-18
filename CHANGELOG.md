@@ -36,6 +36,29 @@ without the mark, with the commit that landed it, in the commit that lands it.
   `tests/architecture/test_workflows.py` the chain, and `tests/integration/test_release_script.py` the order of the local gates and
   that a failing one stops the script before any tag exists.
 
+- **The `model-matrix` gate joins the release: a new job `gpu-model-matrix` runs it when the models changed** (owner decision
+  2026-12-18). `release.yml` now chains `checks`, `gpu-tests`, `gpu-model-matrix`, `gpu-mutation`, `build`, `github-release` and
+  `publish`; the new job is on the self-hosted GPU runner, with the same `if`, labels, read-only token, no secret and no Docker as the
+  other two, and at most 240 minutes. It runs the runner preflight, `uv sync --locked`, a Qdrant node of its own, names the previous
+  release and runs `gate model-matrix`. The job is never left out by a condition, because a job that is left out leaves out every job
+  after it: the gate decides. With `MODEL_MATRIX_BASE` set (the commit of the release tag before the one being built, for a dry run of
+  `main` the latest release tag), the gate runs the matrix only when `git diff --name-only <base> HEAD` touches `MATRIX_INPUTS`
+  (`scripts/quality/model_matrix.py`: the embeddings adapters, the model settings, the matrix tests and fixtures, `pyproject.toml`,
+  `uv.lock`) and otherwise reports `SKIP`, which passes the job; with no earlier release there is no base and the matrix runs. The
+  push path (`pre-push`), `ONLY=model-matrix` and `gate model-matrix` by hand are as before. A run of `release.yml` by hand has a new
+  boolean input `model_matrix` (default false): when true the job sets `MODEL_MATRIX_FORCE=1` and the gate runs whatever changed, so the
+  job can be proven once on `main` without a model change (`gh workflow run release.yml --ref main -f model_matrix=true`); a pushed
+  tag has no inputs. The gate no longer asks Docker whether a Qdrant server is already given: it fails for want of Docker only when
+  neither `AXIMEM_TEST_QDRANT_URL` nor a running Docker daemon is there (the same message), which is what lets the runner, which has no
+  Docker, run it on the node of its job. The step that names the previous release is now one script,
+  `scripts/release/previous-release.sh VARIABLE`, that `gpu-model-matrix` (`MODEL_MATRIX_BASE`) and `gpu-mutation` (`MUTATION_BASE`)
+  both call. The first run that runs the matrix on the runner downloads every model from Hugging Face and builds an engine for each
+  (both are cached there); its time has not been measured. The workflow has not run on the runner yet. `.github/workflows/release.yml`,
+  `scripts/quality/model_matrix.py`, `scripts/release/previous-release.sh`, `AGENTS.md`, `docs/release.md`, `docs/ci-runner.md`,
+  `docs/quality-gates.md`; `tests/architecture/test_gpu_release_jobs.py` and `tests/architecture/test_workflows.py` hold the third
+  job, its place in the chain, its `if`, the lack of a secret or Docker step and the input; `tests/integration/test_model_matrix_gate.py`
+  runs the gate against a real scratch repository (base set, unset, forced, a bad base) and with a fake `docker` on the `PATH`.
+
 ## [v1.0.0] - 2026-12-17
 
 ### Added
