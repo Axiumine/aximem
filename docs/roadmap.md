@@ -60,7 +60,7 @@ These are decisions, not omissions. A request for one of them is closed.
 | Resources: audio, images, video, and the ingestion and parsing of documents and media | Ingesting and parsing media and documents is the job of [Semantica](https://github.com/semantica-agi/semantica), which has ingestors and parsers for them. An agent saves the conclusions it draws from such material as memories ([README](../README.md#aximem-and-semantica), [features_roadmap.md](features_roadmap.md)) |
 | Decision records and causal chains, entity and relation extraction, ontologies, reasoning, graph analytics | These are the job of [Semantica](https://github.com/semantica-agi/semantica), which is built for them. Aximem does one job: store, link, rank and retrieve memories ([README](../README.md#aximem-and-semantica)) |
 | Python older than 3.14 | 3.14 is the only supported version ([Quality gates](quality-gates.md)) |
-| A GPU or self-hosted job outside the release workflow, and any Docker job in a workflow | The one workflow is the release; its two GPU jobs are the only use of the self-hosted runner, and no job runs Docker ([AGENTS.md](../AGENTS.md#quality-gates)) |
+| A GPU or self-hosted job outside the release workflow, and any Docker job in a workflow | The one workflow is the release; its three GPU jobs are the only use of the self-hosted runner, and no job runs Docker ([AGENTS.md](../AGENTS.md#quality-gates)) |
 | Merging the later commits of upstream Forgetful | Aximem was forked at one upstream commit and does not follow upstream ([CHANGELOG.md](../CHANGELOG.md)) |
 
 ## How this page is kept

@@ -162,7 +162,7 @@ whole project.
 | `git push` | stage `pre-push` |
 | `scripts/release.sh tag`, before the tag exists | gates `qodana`, then `e2e-qdrant`, on the machine of whoever releases (Docker, and the Qodana token) |
 | `release.yml`, job `checks`, on a tag `v<version>` or started by hand | stage `release`, on a GitHub-hosted Ubuntu runner ([release.md](release.md)) |
-| `release.yml`, job `gpu-tests`, then job `gpu-mutation`, on a tag or a run of `main` by hand | the GPU preflight, a Qdrant node of the job, then gates `tests`, `coverage`, `memray`, and then gate `mutation`, on the self-hosted GPU runner ([ci-runner.md](ci-runner.md)) |
+| `release.yml`, jobs `gpu-tests`, then `gpu-model-matrix`, then `gpu-mutation`, on a tag or a run of `main` by hand | the GPU preflight, a Qdrant node of the job, then gates `tests`, `coverage`, `memray`; then gate `model-matrix` (it runs only when a file of the models changed since the previous release, else it reports `SKIP`); then gate `mutation`, on the self-hosted GPU runner ([ci-runner.md](ci-runner.md)) |
 
 No workflow runs on a branch or a pull request, so a merge into `main` is checked only by the hooks of the machine that
 pushed, and a push made with `git push --no-verify` or with `SKIP=` skipped that check. No hook runs the test suites; a
@@ -173,9 +173,9 @@ stops the release. The dry run of `release.yml` does not run `qodana` or `e2e-qd
 binary pinned by version and SHA-256; the GPU jobs install the whole environment, TensorRT libraries included.
 `tests/architecture/test_workflows.py` and `tests/architecture/test_gpu_release_jobs.py` hold the rules of the workflow: it is
 the only one, it runs on a release tag or by hand only, its jobs one after the other, every action pinned to a commit, a
-read-only token except in the two jobs that publish, and no secret. Exactly two jobs use the self-hosted GPU runner, only for a
-tag push or a run of `main` by hand, with no container or Docker and the gates `tests`, `coverage`, `memray` and `mutation`
-alone.
+read-only token except in the two jobs that publish, and no secret. Exactly three jobs use the self-hosted GPU runner, only for a
+tag push or a run of `main` by hand, with no container or Docker and the gates `tests`, `coverage`, `memray`, `model-matrix` and
+`mutation` alone.
 
 ### The pre-push hook
 
@@ -219,7 +219,7 @@ the stage and that a missing tool fails its gate.
 | `e2e-qdrant` | `tests/cluster` (`-m cluster`) against a real three-node Qdrant cluster (replication factor 3, write consistency 2, strong ordering, API key and internal authentication; the restore tests also start a four-node and a second three-node cluster), with its coverage written to `.coverage-data/e2e-qdrant/.coverage` (fails without a GPU or without Docker) | `tests/cluster/conftest.py`, `tests/qdrant_support.py` |
 | `coverage` | combined **100 %** line and branch coverage of `app` and `main.py`, from the single-node and cluster runs together (`coverage combine --keep` of the two data files written since the stage began, then `coverage report --fail-under=100`) | `[tool.coverage.report]` |
 | `memray` | memory budgets (`@pytest.mark.limit_memory`) via pytest-memray, run as `pytest tests/e2e -m memory --memray` (Linux/macOS only) | `tests/e2e/test_memory_budget_e2e.py` |
-| `model-matrix` | `tests/models` against `tests/fixtures/models`: the engine of every embedder and reranker of `SUPPORTED_MODELS` on the real GPU, held to its CPU fp32 reference, and each embedder and reranker pair from a save to a reranked search on a real Qdrant node; in a push, only when the push touches `MATRIX_INPUTS`; see [The model matrix gate](#the-model-matrix-gate) | `tests/models/support.py`, `scripts/quality/model_matrix.py` |
+| `model-matrix` | `tests/models` against `tests/fixtures/models`: the engine of every embedder and reranker of `SUPPORTED_MODELS` on the real GPU, held to its CPU fp32 reference, and each embedder and reranker pair from a save to a reranked search on a real Qdrant node; in a push or a release, only when the push or the release touches `MATRIX_INPUTS`; see [The model matrix gate](#the-model-matrix-gate) | `tests/models/support.py`, `scripts/quality/model_matrix.py` |
 | `trivy` | HIGH/CRITICAL vulnerabilities (fixed ones), secrets and misconfigurations (`fs` scan); the binary named by `TRIVY_BIN` or on `PATH`, else the pinned Docker image; fails when neither is available; it skips `mutants/` (mutmut's untracked copy of the project, whose own `uv.lock` holds the old pins until the next mutation run) like `.venv` and `test_harness/runs`; what is done with a finding, and with the ones it does not report, is in [Dependency findings](#dependency-findings) | `trivy.yaml`, `.trivyignore` |
 | `malware` | no locked dependency is a malicious package: `uv.lock` (read with `tomllib`) and the `package-lock.json` of the test harness image are read, and OSV (`POST https://api.osv.dev/v1/querybatch`, ecosystem `PyPI` and `npm`) is asked about every package at its locked version; an id that starts with `MAL-` fails the gate. An unreachable API, a malformed answer and a package from a git, path or URL source (it cannot be asked about) fail it too; nothing passes by not looking. Standard library only. Accepted findings are the entries of `.trivyignore`. See [Malicious dependencies](#malicious-dependencies) | `scripts/quality/malware.py`, `.trivyignore` |
 | `vex` | `security/aximem.openvex.json` is an OpenVEX v0.2.0 document in the shape the specification gives, and every entry of `.trivyignore` still in force has a `not_affected` statement with a justification and an impact statement. Standard library only; reads two local files. See [Vulnerabilities that do not affect Aximem](#vulnerabilities-that-do-not-affect-aximem-vex) | `scripts/quality/vex.py`, `security/aximem.openvex.json`, `.trivyignore` |
@@ -395,13 +395,29 @@ ONNX Runtime computed on the CPU in fp32 from the same file:
   default embedder with each reranker, and each embedder with the default reranker, so every model runs end to end at least once.
 
 The gate is slow (an engine is built for every model the first time, and again after a TensorRT or model change; it is stopped after
-3 hours, `MODEL_MATRIX_TIMEOUT_SECONDS`), so as a gate of `pre-push` (after 1.0.0) it runs only when the push touches what the models
-depend on, `MATRIX_INPUTS` in `scripts/quality/model_matrix.py`: the embeddings adapters and the table of supported models
+3 hours, `MODEL_MATRIX_TIMEOUT_SECONDS`), so it runs only when what the models depend on changed, `MATRIX_INPUTS` in
+`scripts/quality/model_matrix.py`: the embeddings adapters and the table of supported models
 (`app/repositories/embeddings/`), `app/config/settings.py`, `app/utils/token_window.py`, the matrix itself (`tests/models/`,
 `tests/fixtures/models/`, the recorder and the reference scripts, the gate) and the lock (`pyproject.toml`, `uv.lock`: a
-new TensorRT release can change the numbers of every engine). `uv run python -m
-scripts.quality gate model-matrix` runs it whatever the branch touches. It needs the GPU and Docker and never skips: a machine without
-either fails it. It writes no coverage data.
+new TensorRT release can change the numbers of every engine). What "changed" is compared with depends on who runs it:
+
+| Who runs it | What it compares | Runs when |
+|---|---|---|
+| a push (`pre-push`, after 1.0.0) | the commits of the push with the remote `main` | the push touches `MATRIX_INPUTS` |
+| the release: the job `gpu-model-matrix` of `release.yml` | `HEAD` with `MODEL_MATRIX_BASE`, the commit of the release tag before the one being built (`scripts/release/previous-release.sh`; for a dry run of `main`, the latest release tag) | `git diff --name-only $MODEL_MATRIX_BASE HEAD` touches `MATRIX_INPUTS`, or there is no earlier release (no base) |
+| `uv run python -m scripts.quality gate model-matrix` by hand | nothing, when `MODEL_MATRIX_BASE` is not set | always |
+
+Three switches run it whatever changed: `ONLY=model-matrix`, `gate model-matrix` with no `MODEL_MATRIX_BASE`, and
+`MODEL_MATRIX_FORCE=1` (only the value `1`), which the job sets when a run of `release.yml` by hand has the input `model_matrix`
+(`gh workflow run release.yml --ref main -f model_matrix=true`); a pushed tag has no inputs, so the job sets `0` for it. When the
+gate leaves itself out it reports `SKIP` with the files it looked at, and the job `gpu-model-matrix` passes: the job is not left out
+by a condition, because a job that is left out leaves out every job after it. A `MODEL_MATRIX_BASE` that `git` cannot resolve fails
+the gate with the git error (an empty answer would pass it).
+
+The matrix needs the GPU and a Qdrant server, and never skips. The server is the one named by `AXIMEM_TEST_QDRANT_URL` and
+`AXIMEM_TEST_QDRANT_API_KEY` when both are set (the job `gpu-model-matrix` has the node of its own: the runner has no Docker); only
+when neither is set does the gate ask Docker for a throwaway node, and a machine with neither a server nor a Docker daemon that
+answers fails it with the cause (`SKIP=model-matrix` leaves it out on purpose). It writes no coverage data.
 
 ### Adding a model
 

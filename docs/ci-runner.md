@@ -1,10 +1,10 @@
 # The self-hosted CI runner on the GPU machine
 
-**Two jobs of the release workflow use the runner**, `gpu-tests` and `gpu-mutation` of `.github/workflows/release.yml`, and only for
+**Three jobs of the release workflow use the runner**, `gpu-tests`, `gpu-model-matrix` and `gpu-mutation` of `.github/workflows/release.yml`, and only for
 a pushed release tag or a dry run of `main` started by hand ([release.md](release.md)). No other workflow, job or event uses it.
 
 Aximem's heavy checks need an NVIDIA GPU and a real Qdrant: the integration and end-to-end suites (real TensorRT embedder and
-reranker), 100 % coverage, memory budgets and mutation testing. GitHub's hosted runners have no GPU. This page describes the
+reranker), 100 % coverage, memory budgets, the model matrix and mutation testing. GitHub's hosted runners have no GPU. This page describes the
 runner made for those checks: a GitHub Actions runner on the maintainer's GPU PC (`pcgio`), locked down. The repository is
 public and the PC has the maintainer's LAN around it, so most of this page is about what the runner is **not** allowed to do.
 
@@ -12,7 +12,7 @@ public and the PC has the maintainer's LAN around it, so most of this page is ab
 |---|---|
 | Decision | The maintainer, December 2026: the GPU PC runs the GPU checks, and the checks must be able to reach the Qdrant cluster |
 | Runner | `actions/runner` 2.338.2, registered to `Axiumine/aximem` (repository level, so it can serve no other repository), name `pcgio-gpu`, labels `self-hosted, Linux, X64, gpu` |
-| Workflow | `.github/workflows/release.yml`, the only workflow, and in it only the jobs `gpu-tests` and `gpu-mutation` |
+| Workflow | `.github/workflows/release.yml`, the only workflow, and in it only the jobs `gpu-tests`, `gpu-model-matrix` and `gpu-mutation` |
 | Installed by | `scripts/runner/install-runner.sh`, run once by the maintainer as root ([Installing](#installing)) |
 | Turned off by | `sudo systemctl disable --now aximem-ci-runner` ([Runbook](#runbook)); while it is off a release waits at `gpu-tests` |
 
@@ -21,14 +21,15 @@ public and the PC has the maintainer's LAN around it, so most of this page is ab
 The repository is public, so the rule is narrow, and tests hold each part of it
 (`tests/architecture/test_gpu_release_jobs.py`, `tests/architecture/test_workflows.py`):
 
-* exactly **one** workflow file, `release.yml`, and exactly **two** jobs of it, `gpu-tests` and `gpu-mutation`, run on a
+* exactly **one** workflow file, `release.yml`, and exactly **three** jobs of it, `gpu-tests`, `gpu-model-matrix` and `gpu-mutation`, run on a
   self-hosted runner, with the fixed labels `[self-hosted, linux, gpu]`;
 * they run only `if: github.event_name == 'push' || github.ref == 'refs/heads/main'`: a pushed tag `v*.*.*` (the only push the
   workflow listens to) or a manual run of `main`; never a pull request, and the workflow has no `pull_request`,
   `pull_request_target`, `workflow_run`, `schedule` or `repository_dispatch`;
 * a read-only token for the workflow and no `permissions` of their own, no secret anywhere, no `container`, no `services`, no
   Docker or Podman, no cluster of the LAN; every action pinned to a commit; a checkout that forgets the token;
-* they call only the gates that need the GPU (`tests`, `coverage`, `memray`, `mutation`) and a handful of fixed commands; Qodana
+* they call only the gates that need the GPU (`tests`, `coverage`, `memray`, `model-matrix`, `mutation`) and a handful of fixed
+  commands (`scripts/release/previous-release.sh`, which only reads the tags, is one); Qodana
   and the three-node cluster suite, which need Docker and a secret, run in `scripts/release.sh tag` before the tag;
 * they run strictly one after the other, after the static checks and before the build: a job never starts when an earlier one
   failed or was left out.
@@ -40,13 +41,36 @@ A change that widens any of these fails those tests, and has to change the test 
 | Job | Steps | Time limit |
 |---|---|---|
 | `gpu-tests` | the preflight (free VRAM), `uv sync --locked`, a Qdrant node of the job, `gate tests`, `gate coverage`, `gate memray`, stop the node | 240 minutes |
+| `gpu-model-matrix` | the same preflight, install and node (the whole history is fetched, for the tags), the name of the previous release, then `gate model-matrix`, which runs only when a file of the models changed since that release, stop the node | 240 minutes |
 | `gpu-mutation` | the same preflight, install and node, then `gate mutation` on the functions of `app/` that changed since the previous release, stop the node | 300 minutes |
 
-The base of the mutation run is the release tag (`vX.Y.Z`; a release candidate is no release) that comes before the one being
-built in version order; for a dry run of `main` it is the latest release tag. With no earlier release tag the job sets no
-`MUTATION_BASE`, and the gate keeps what it does without a base (`base_ref` in `scripts/quality/testing.py`: the merge base of
-`HEAD` with the remote `main`, which for a tag on `main` is `HEAD` itself), so it reports `SKIP`. The coverage gate reads the data
-of `tests` alone here: the cluster suite (`e2e-qdrant`) is not run on the runner.
+The base of the mutation run and of the model matrix is the release tag (`vX.Y.Z`; a release candidate is no release) that comes
+before the one being built in version order; for a dry run of `main` it is the latest release tag. Both jobs name it with the one
+script `scripts/release/previous-release.sh`, which writes the commit of that tag to the job's environment file as `MUTATION_BASE`
+or `MODEL_MATRIX_BASE`. With no earlier release tag the job sets no `MUTATION_BASE`, and the gate keeps what it does without a base
+(`base_ref` in `scripts/quality/testing.py`: the merge base of `HEAD` with the remote `main`, which for a tag on `main` is `HEAD`
+itself), so it reports `SKIP`; with no earlier release tag and no `MODEL_MATRIX_BASE`, the model matrix runs. The coverage gate
+reads the data of `tests` alone here: the cluster suite (`e2e-qdrant`) is not run on the runner.
+
+### The model matrix job
+
+`gpu-model-matrix` holds every supported embedder and reranker to its CPU reference (`tests/models`,
+[the gate](quality-gates.md#the-model-matrix-gate)). It needs no Docker: the Qdrant node of the job (below) is the server of the
+pairs, and the gate takes that node (`AXIMEM_TEST_QDRANT_URL` set) in place of asking Docker for one; Docker is asked only when no
+node is given.
+
+* **It is never left out by a condition.** A job that an `if` leaves out leaves out every job after it (`gpu-mutation`, `build`,
+  the release, the upload). The job has the `if` of the other GPU jobs and nothing about the models: **the gate** decides. It runs
+  the matrix when `git diff --name-only $MODEL_MATRIX_BASE HEAD` touches `MATRIX_INPUTS` (`scripts/quality/model_matrix.py`), and
+  otherwise reports `SKIP` with the reason, which is a pass.
+* **The input `model_matrix`** of a run of `main` by hand sets `MODEL_MATRIX_FORCE=1` for the gate, which then runs whatever changed:
+  `gh workflow run release.yml --ref main -f model_matrix=true`. A pushed tag has no inputs, so a release never forces it.
+* **The first run that runs the matrix is slow and big.** It downloads the files of every model from Hugging Face (the runner
+  reaches it, see below), then builds one TensorRT engine for each of the 24 models, and again after a TensorRT or model change.
+  The model files and the engines stay on the runner (the model files in `/var/lib/aximem-ci/cache`, the engines under `data`: see
+  [The disk fills up](#runbook)), so the next run that runs the matrix only builds what changed. Its time has not been measured on
+  the runner yet: 240 minutes is the limit set before the first run, to be read against the first real one. `job-started.sh` fails a
+  job when the disk has less than 20 GiB free, and the first matrix run fills the cache with all the models.
 
 What does **not** run there, and runs in `scripts/release.sh tag` on the maintainer's machine, before the tag exists:
 
@@ -83,7 +107,7 @@ start one are those that need **write access to the repository**:
 |---|---|---|
 | Push of a tag `v*.*.*` | yes | Only writers can push a tag. `scripts/release.sh tag` pushes it from the tip of `main`, after its local gates |
 | Manual run (`workflow_dispatch`) on `main` | yes | Only writers can start it: the dry run of a release. The `if` is true for `refs/heads/main` |
-| Manual run on any other branch | no | The `if` is false: the two jobs are left out, and so is every job after them |
+| Manual run on any other branch | no | The `if` is false: the three GPU jobs are left out, and so is every job after them |
 | Push to a branch, pull request (from this repository or a fork), Dependabot | no | The workflow does not listen to them; there is no other workflow |
 | `pull_request_target`, `workflow_run`, `schedule`, `repository_dispatch`, comments | not present | Nothing can start it from outside the repository or on its own |
 
@@ -275,7 +299,7 @@ them, and with the Qdrant node's answer: 200, or "refuses the key" or "cannot be
 rest of the VRAM once it runs; the host memory limit above protects the PC, and the live service keeps what it already holds.
 
 **Before a release, stop the worker LLM services of the PC** (the local model servers that share the card), and leave them stopped
-until `gpu-mutation` has ended ([release.md](release.md#before-you-tag-free-the-gpu)): the two jobs hold the card for hours, and the
+until `gpu-mutation` has ended ([release.md](release.md#before-you-tag-free-the-gpu)): the three jobs hold the card for hours, and the
 preflight is only a check at the start of each one, so a service that starts later can make a test or a mutant fail for lack of memory.
 
 ## Installing

@@ -21,7 +21,7 @@ Aximem on a Mac, send a pull request with an MLX backend:
 * Like the NVIDIA path, it runs the real models: no stub, no test-only embedder, no skipped test
   ([testing philosophy](AGENTS.md#testing-philosophy)).
 * The pull request says which Mac (chip and memory) and which macOS version it was tested on, and shows the test run.
-  Do not add a workflow, a job or a runner: the repository has one workflow, the release, whose two GPU jobs are the only use
+  Do not add a workflow, a job or a runner: the repository has one workflow, the release, whose three GPU jobs are the only use
   of the self-hosted runner, and `tests/architecture/test_workflows.py` and `tests/architecture/test_gpu_release_jobs.py` fail on anything else.
 
 The maintainer decides whether to merge it. No other platform is planned or considered.
