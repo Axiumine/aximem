@@ -13,6 +13,29 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ## [Unreleased]
 
+### Changed
+
+- **A release runs the GPU suites before it publishes, and `release.sh tag` runs Qodana and the cluster suite before it tags** (owner
+  decision 2026-12-18: all the hard checks run in the CI that makes the release, strictly one after the other, and a later job
+  never starts when an earlier one failed). `.github/workflows/release.yml` now chains `checks` (hosted), `gpu-tests`, `gpu-mutation`
+  (both on the self-hosted GPU runner of [docs/ci-runner.md](docs/ci-runner.md)), `build`, `github-release` and `publish`.
+  `gpu-tests` runs the runner preflight, `uv sync --locked`, a Qdrant node of its own and then `gate tests`, `gate coverage` and
+  `gate memray`, one step each (at most 240 minutes); `gpu-mutation` runs the same set-up and `gate mutation` on the functions of
+  `app/` that changed since the previous release tag (for a dry run of `main`, since the latest release tag; with no earlier tag the
+  gate keeps its own base and reports `SKIP`), at most 300 minutes. Both jobs start only for a pushed tag `v*.*.*` or a run of
+  `main` started by hand, never for a pull request: the workflow has no `pull_request`, `pull_request_target`, `workflow_run` or
+  `schedule`, a read-only token, no secret, no Docker or container, and every action pinned to a commit. A manual run on another
+  branch runs `checks` only. `scripts/release.sh tag X.Y.Z` now runs `uv run python -m scripts.quality gate qodana` and then
+  `gate e2e-qdrant` (both need Docker, Qodana a token, so no job of the workflow can) on the clean tip of `main`, and makes the
+  tag only when both pass: a failure leaves no tag. The dry run of `release.yml` does not cover those two. The stages `pre-commit`,
+  `pre-push` and `release` are unchanged. Before a release the worker model services of the GPU PC must be stopped
+  ([docs/release.md](docs/release.md#before-you-tag-free-the-gpu)). `.github/workflows/release.yml`, `scripts/release.sh`,
+  `.github/actionlint.yaml` (the label `gpu`), `docs/release.md`, `docs/ci-runner.md`, `docs/quality-gates.md`, `AGENTS.md`;
+  `tests/architecture/test_gpu_release_jobs.py` holds the rules of the two jobs (labels, events, the `if`, permissions, no secret,
+  no Docker, the gates, the order, the node, the base of the mutation run, run on scratch repositories),
+  `tests/architecture/test_workflows.py` the chain, and `tests/integration/test_release_script.py` the order of the local gates and
+  that a failing one stops the script before any tag exists.
+
 ## [v1.0.0] - 2026-12-17
 
 ### Added
