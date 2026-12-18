@@ -636,8 +636,8 @@ Python 3.14 is the supported version. After `uv sync --locked --all-extras --dev
 Git hooks with `uv run python -m scripts.quality install`. Commits and pushes then run the static checks as gates (lint,
 shell and workflow lint, type, security, size caps, architecture), one at a time, described in
 [docs/quality-gates.md](docs/quality-gates.md), which also explains how to run or bypass a single gate. No hook needs a
-GPU or Docker; the integration and end-to-end suites, the coverage, memory and mutation gates are run by hand until
-after 1.0.0 (`uv run python -m scripts.quality gate tests`).
+GPU or Docker; the integration and end-to-end suites, the coverage, memory and mutation gates are run by hand
+(`uv run python -m scripts.quality gate tests`) and by the release workflow on a GPU machine before it publishes.
 
 Before changing code, read the [architecture overview](architecture.md).
 

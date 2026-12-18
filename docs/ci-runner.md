@@ -1,6 +1,7 @@
 # The self-hosted CI runner on the GPU machine
 
-**No workflow uses the runner until the GPU stages come back after 1.0.0**; the scripts, this page and their tests are kept for that.
+**Two jobs of the release workflow use the runner**, `gpu-tests` and `gpu-mutation` of `.github/workflows/release.yml`, and only for
+a pushed release tag or a dry run of `main` started by hand ([release.md](release.md)). No other workflow, job or event uses it.
 
 Aximem's heavy checks need an NVIDIA GPU and a real Qdrant: the integration and end-to-end suites (real TensorRT embedder and
 reranker), 100 % coverage, memory budgets and mutation testing. GitHub's hosted runners have no GPU. This page describes the
@@ -11,8 +12,50 @@ public and the PC has the maintainer's LAN around it, so most of this page is ab
 |---|---|
 | Decision | The maintainer, December 2026: the GPU PC runs the GPU checks, and the checks must be able to reach the Qdrant cluster |
 | Runner | `actions/runner` 2.338.2, registered to `Axiumine/aximem` (repository level, so it can serve no other repository), name `pcgio-gpu`, labels `self-hosted, Linux, X64, gpu` |
+| Workflow | `.github/workflows/release.yml`, the only workflow, and in it only the jobs `gpu-tests` and `gpu-mutation` |
 | Installed by | `scripts/runner/install-runner.sh`, run once by the maintainer as root ([Installing](#installing)) |
-| Turned off by | `sudo systemctl disable --now aximem-ci-runner` ([Runbook](#runbook)); keep it off while no workflow uses it |
+| Turned off by | `sudo systemctl disable --now aximem-ci-runner` ([Runbook](#runbook)); while it is off a release waits at `gpu-tests` |
+
+## The rule
+
+The repository is public, so the rule is narrow, and tests hold each part of it
+(`tests/architecture/test_gpu_release_jobs.py`, `tests/architecture/test_workflows.py`):
+
+* exactly **one** workflow file, `release.yml`, and exactly **two** jobs of it, `gpu-tests` and `gpu-mutation`, run on a
+  self-hosted runner, with the fixed labels `[self-hosted, linux, gpu]`;
+* they run only `if: github.event_name == 'push' || github.ref == 'refs/heads/main'`: a pushed tag `v*.*.*` (the only push the
+  workflow listens to) or a manual run of `main`; never a pull request, and the workflow has no `pull_request`,
+  `pull_request_target`, `workflow_run`, `schedule` or `repository_dispatch`;
+* a read-only token for the workflow and no `permissions` of their own, no secret anywhere, no `container`, no `services`, no
+  Docker or Podman, no cluster of the LAN; every action pinned to a commit; a checkout that forgets the token;
+* they call only the gates that need the GPU (`tests`, `coverage`, `memray`, `mutation`) and a handful of fixed commands; Qodana
+  and the three-node cluster suite, which need Docker and a secret, run in `scripts/release.sh tag` before the tag;
+* they run strictly one after the other, after the static checks and before the build: a job never starts when an earlier one
+  failed or was left out.
+
+A change that widens any of these fails those tests, and has to change the test and say why in the same commit.
+
+## What runs there
+
+| Job | Steps | Time limit |
+|---|---|---|
+| `gpu-tests` | the preflight (free VRAM), `uv sync --locked`, a Qdrant node of the job, `gate tests`, `gate coverage`, `gate memray`, stop the node | 240 minutes |
+| `gpu-mutation` | the same preflight, install and node, then `gate mutation` on the functions of `app/` that changed since the previous release, stop the node | 300 minutes |
+
+The base of the mutation run is the release tag (`vX.Y.Z`; a release candidate is no release) that comes before the one being
+built in version order; for a dry run of `main` it is the latest release tag. With no earlier release tag the job sets no
+`MUTATION_BASE`, and the gate keeps what it does without a base (`base_ref` in `scripts/quality/testing.py`: the merge base of
+`HEAD` with the remote `main`, which for a tag on `main` is `HEAD` itself), so it reports `SKIP`. The coverage gate reads the data
+of `tests` alone here: the cluster suite (`e2e-qdrant`) is not run on the runner.
+
+What does **not** run there, and runs in `scripts/release.sh tag` on the maintainer's machine, before the tag exists:
+
+* **Qodana** (Docker, and a token from a secrets manager, which the runner must not reach);
+* **`e2e-qdrant`**, the three-node cluster suite (the node-control tests stop, kill and start Qdrant nodes, which needs Docker;
+  Docker for the runner user can only be rootless Docker or Podman, which needs `newuidmap`, a setuid program that a job
+  cannot use under `no_new_privs`, and the runner user must never join the `docker` group, which is root on the PC).
+
+A dry run of `release.yml` does not cover those two ([release.md](release.md)).
 
 ## The Qdrant node of a job
 
@@ -30,6 +73,28 @@ a run refuse to touch `aximem_memories*`, are the ones the suites already use). 
 whatever happened, and the runner ends any process of a job that carries its tracking id, so a cancelled job leaves no node behind.
 Raising the Qdrant version means changing `VERSION` and `SHA256` there together with `IMAGE` in `tests/qdrant_support.py`; a test
 fails when they differ.
+
+## Who can run code on the runner
+
+A job on this runner runs on the maintainer's PC, so whoever can start one can run arbitrary code there. The only events that
+start one are those that need **write access to the repository**:
+
+| Event | Runs? | Why |
+|---|---|---|
+| Push of a tag `v*.*.*` | yes | Only writers can push a tag. `scripts/release.sh tag` pushes it from the tip of `main`, after its local gates |
+| Manual run (`workflow_dispatch`) on `main` | yes | Only writers can start it: the dry run of a release. The `if` is true for `refs/heads/main` |
+| Manual run on any other branch | no | The `if` is false: the two jobs are left out, and so is every job after them |
+| Push to a branch, pull request (from this repository or a fork), Dependabot | no | The workflow does not listen to them; there is no other workflow |
+| `pull_request_target`, `workflow_run`, `schedule`, `repository_dispatch`, comments | not present | Nothing can start it from outside the repository or on its own |
+
+The concurrency group is `release-${{ github.ref }}` with `cancel-in-progress: false`: a second run of the same ref waits for
+the first. "One GPU job at a time" comes from there being **one runner**, which runs one job at a time; the preflight then waits
+for the GPU memory that the live service and other processes use.
+
+The workflow file that runs is the one **at the commit of the tag**. A writer can push a tag `v1.2.3` at any commit, including one
+whose `release.yml` was changed, and that file runs on the runner; the tests guard the file on `main`, not another commit's. That
+is why the people with write access are part of the trust base (below), why the environment `pypi` has required reviewers and
+accepts only `v*.*.*` tags, and why `main` takes changes only by pull request.
 
 ## Repository settings (checked 2026-12-09)
 
@@ -186,8 +251,8 @@ reads the file with `grep`, never sources it, and never prints the key. A second
 
 What it means, in plain words: **the key is the cluster key.** It opens every collection of the cluster, including the live
 `aximem_memories*` of this PC and the other projects' data. A job on the runner can read it (it is in the job's environment) and
-could delete collections or send it to any public host. A workflow that uses the runner must therefore be limited to people who
-can already write to the repository, and the Qdrant side has the backups it has (the live Aximem service has its own backup
+could delete collections or send it to any public host. The jobs that use the runner are therefore limited to events that people
+who can already write to the repository start, and the Qdrant side has the backups it has (the live Aximem service has its own backup
 timer and export).
 
 Hardening to do next, in this order:
@@ -208,6 +273,10 @@ it had 1.6 GiB free during a session. Every job starts with `scripts/runner/pref
 (`AXIMEM_CI_GPU_WAIT_SECONDS`) for it, and then fails with the cause, naming the processes that hold the memory when it can see
 them, and with the Qdrant node's answer: 200, or "refuses the key" or "cannot be reached". A job cannot be stopped from taking the
 rest of the VRAM once it runs; the host memory limit above protects the PC, and the live service keeps what it already holds.
+
+**Before a release, stop the worker LLM services of the PC** (the local model servers that share the card), and leave them stopped
+until `gpu-mutation` has ended ([release.md](release.md#before-you-tag-free-the-gpu)): the two jobs hold the card for hours, and the
+preflight is only a check at the start of each one, so a service that starts later can make a test or a mutant fail for lack of memory.
 
 ## Installing
 
@@ -256,8 +325,9 @@ state directory under `/home`, `/media` or `/mnt` (the unit hides them), a bad c
 sudo systemctl disable --now aximem-ci-runner
 ```
 
-The runner goes offline at GitHub; a job that is running is killed; queued jobs wait. The guard table stays loaded (it only
-restricts the runner user). To remove everything:
+The runner goes offline at GitHub; a job that is running is killed; queued jobs wait, and a release started meanwhile waits at
+`gpu-tests` (there is no way to publish without the runner short of changing `release.yml` by pull request, which the tests make
+you justify). The guard table stays loaded (it only restricts the runner user). To remove everything:
 `sudo scripts/runner/install-runner.sh rollback --all --purge` (then delete the runner at GitHub if it is still listed:
 `gh api -X DELETE repos/Axiumine/aximem/actions/runners/<id>`; `gh api repos/Axiumine/aximem/actions/runners` lists the ids).
 
@@ -303,8 +373,10 @@ Written down so that nobody has to guess what is accepted:
 * **The Qdrant key is the cluster key and a job sees it.** A malicious job, or a compromised dependency that a pull request pulls
   in, could delete or read any collection of the cluster, and send the key to any public host. Mitigations are the backups and
   the key rotation in the runbook. The fix is a scoped key (above).
-* **People with write access are trusted.** They can add a workflow to a pull request that runs on the runner. A compromised
-  account of a writer is a compromised runner. Two-factor authentication is required in the organisation.
+* **People with write access are trusted.** They can add a workflow to a branch or a pull request that asks for the runner's
+  labels, or push a tag at a commit whose `release.yml` was changed, and run it there; the tests guard the files on `main`, not
+  those of another commit. A compromised account of a writer is a compromised runner. Two-factor authentication is required in the
+  organisation.
 * **The public Internet is open to jobs.** Like a hosted runner, with the difference that the key is in the environment.
 * **It is not a virtual machine.** A job runs on the PC's kernel with unprivileged user namespaces enabled (this host's default);
   a kernel exploit from a job would be a local exploit on the PC. The unit removes what it can; a microVM would remove the class.

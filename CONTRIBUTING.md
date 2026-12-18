@@ -21,8 +21,8 @@ Aximem on a Mac, send a pull request with an MLX backend:
 * Like the NVIDIA path, it runs the real models: no stub, no test-only embedder, no skipped test
   ([testing philosophy](AGENTS.md#testing-philosophy)).
 * The pull request says which Mac (chip and memory) and which macOS version it was tested on, and shows the test run.
-  Do not add a workflow or a self-hosted runner: the repository has one workflow, the release, and
-  `tests/architecture/test_workflows.py` fails on anything else.
+  Do not add a workflow, a job or a runner: the repository has one workflow, the release, whose two GPU jobs are the only use
+  of the self-hosted runner, and `tests/architecture/test_workflows.py` and `tests/architecture/test_gpu_release_jobs.py` fail on anything else.
 
 The maintainer decides whether to merge it. No other platform is planned or considered.
 
@@ -70,9 +70,10 @@ the [contributors guide](docs/contributors.md).
    described in [Code review](#code-review).
 
 The slow gates (the full suites on a real Qdrant node and a three-node cluster, 100 % coverage, memory budgets, Qodana,
-mutation) are in no hook before 1.0.0; the maintainer runs them by hand on a machine with an NVIDIA GPU
-(`uv run python -m scripts.quality gate <name>`). A pull request must pass the `pre-push` hook and its own tests. No
-workflow runs on a pull request.
+mutation) are in no hook; the maintainer runs them by hand on a machine with an NVIDIA GPU
+(`uv run python -m scripts.quality gate <name>`), and a release runs them before it publishes
+([docs/release.md](docs/release.md)). A pull request must pass the `pre-push` hook and its own tests. No workflow runs on a
+pull request.
 
 ## Rules for code
 
@@ -89,7 +90,7 @@ These are enforced by tools, so a change that breaks them cannot be merged. The 
 * **Tests.** New functionality comes with automated tests in `tests/`, and a bug fix with a test that fails without the fix.
   They are integration or end-to-end tests on the real stack, covering the critical workflows rather than every edge case
   ([testing philosophy](AGENTS.md#testing-philosophy)). A change to code without the tests that prove it is not merged.
-* **Coverage.** Line and branch coverage of `app` and `main.py` stays at 100 % (`gate coverage`, run by hand until after 1.0.0).
+* **Coverage.** Line and branch coverage of `app` and `main.py` stays at 100 % (`gate coverage`: run by hand, and by the release before it publishes).
 * **Gates.** Do not weaken a threshold, skip a gate or bypass a hook (`--no-verify`) to make a change pass: fix the code, or
   explain the exception in the pull request.
 * **Dependencies.** Do not add or bump a dependency without agreeing it in an issue first. They are pinned in `uv.lock`
@@ -152,7 +153,7 @@ request says what changed and why, and links the issue it closes.
 
 1. the maintainer, who is not its author, has read the change and the open review comments are answered;
 2. the `pre-push` hook passes on the result, and the branch is up to date with `main`;
-3. the maintainer has run the tests of the code that changed, because no hook and no workflow runs them before 1.0.0.
+3. the maintainer has run the tests of the code that changed, because no hook and no workflow that checks a pull request runs them (a release runs them before it publishes).
 
 Aximem has one maintainer, so the reading in the first condition is the lead's, and no other maintainer reviews a
 contributor's pull request. The merge is a merge commit, made by the maintainer through GitHub.
