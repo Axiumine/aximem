@@ -30,7 +30,10 @@ from .core import (
     venv_tool,
 )
 
-SEMGREP_VERSION = "1.181.0"
+SEMGREP_VERSION = "1.190.0"
+# The Docker fallback runs the image of that version by the digest of its multi-arch manifest: a tag can be pushed again, a
+# digest cannot. To move to a newer one: `docker buildx imagetools inspect semgrep/semgrep:<version>` (the "Digest:" line)
+SEMGREP_IMAGE_DIGEST = "sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402"
 RADON_BAD_CC = "CDEF"
 # The registry packs of the semgrep gate: pre-push and release run them (they need the network); a run on staged files
 # keeps to the local rules. SEMGREP_PACKS in the environment replaces them, and empty leaves them out.
@@ -151,7 +154,7 @@ def semgrep_cmd() -> list[str]:
     if docker_ready():
         return [
             "docker", "run", "--rm", "-v", f"{ROOT}:/src", "-w", "/src",
-            f"semgrep/semgrep:{SEMGREP_VERSION}", "semgrep",
+            f"semgrep/semgrep:{SEMGREP_VERSION}@{SEMGREP_IMAGE_DIGEST}", "semgrep",
         ]
     raise MissingToolError("semgrep is not installed and neither uvx nor a Docker daemon can run it")
 
