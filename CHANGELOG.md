@@ -23,7 +23,8 @@ without the mark, with the commit that landed it, in the commit that lands it.
   tag is `Axiumine`; the Prometheus data source is the variable `Prometheus`, so the file imports or provisions on any Grafana;
   `--gpu-hostname` picks one card of a DCGM exporter shared by several hosts. `contrib/grafana/README.md` lists the jobs that
   Prometheus must scrape. The dashboard was written outside the repository for the owner's Grafana; this commit moves it in, with
-  no host name in it. It adds no setting and changes no behaviour of the server.
+  no host name in it. `contrib/grafana/screenshots/` holds three screenshots of it (1920x1080) and a README that shows them. It adds
+  no setting and changes no behaviour of the server.
 
 ### Changed
 
