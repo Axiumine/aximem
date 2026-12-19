@@ -19,7 +19,7 @@ without the mark, with the commit that landed it, in the commit that lands it.
   `make_aximem_dashboard.py` and has 29 panels in five rows: status (up, version, memories, links, GPU held, age of the last
   backup), tool calls (rate, p50 and p95 time by tool, calls that did not end `ok`, error share), how agents use it (memories refused
   by the token limit, queries cut, keyed saves and superseded versions, conflicts), search (p95 time per step and per engine batch)
-  and storage, GPU and process (memories and links, GPU memory, resident memory and CPU, backup size, Qdrant replicas). The first
+  and storage, GPU and process (memories and links, GPU memory, resident memory and CPU, backup size, Qdrant nodes down and dead replicas). The first
   tag is `Axiumine`; the Prometheus data source is the variable `Prometheus`, so the file imports or provisions on any Grafana;
   `--gpu-hostname` picks one card of a DCGM exporter shared by several hosts. `contrib/grafana/README.md` lists the jobs that
   Prometheus must scrape. The dashboard was written outside the repository for the owner's Grafana; this commit moves it in, with

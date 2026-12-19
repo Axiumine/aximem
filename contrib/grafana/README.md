@@ -16,7 +16,7 @@ python contrib/grafana/make_aximem_dashboard.py --gpu-hostname NAME  # picks one
 | Job | Series | Panels |
 |---|---|---|
 | `aximem` | the metrics endpoint of the server (`aximem_*`, `process_*`) | status, tool calls, agents, search, process |
-| `qdrant` | `collection_points`, `collection_active_replicas_min`, `collection_dead_replicas` of every node | memories, links, replicas |
+| `qdrant` | `collection_points` and `collection_dead_replicas` of every node, and `up` of the job | memories, links, nodes down, dead replicas |
 | `dcgm` | `DCGM_FI_DEV_FB_USED` and `DCGM_FI_DEV_FB_FREE` | GPU memory (card lines) |
 | `node_exporter` | `aximem_backup_*` from a textfile your nightly export writes | last backup, backup size |
 
