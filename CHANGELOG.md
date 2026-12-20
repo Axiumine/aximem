@@ -28,6 +28,10 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ### Changed
 
+- **Semgrep 1.190.0** (was 1.181.0): `SEMGREP_VERSION` in `scripts/quality/static.py`, for `uvx` and for the Docker fallback, which now
+  also names the image by the digest of its manifest (`SEMGREP_IMAGE_DIGEST`). The `semgrep` gate finds the same (nothing) with both
+  versions, with the local rules and `p/python p/security-audit`. A test pins the version of the `uvx` command and the digest of the image.
+
 - **A release runs the GPU suites before it publishes, and `release.sh tag` runs Qodana and the cluster suite before it tags** (owner
   decision 2026-12-18: all the hard checks run in the CI that makes the release, strictly one after the other, and a later job
   never starts when an earlier one failed). `.github/workflows/release.yml` now chains `checks` (hosted), `gpu-tests`, `gpu-mutation`

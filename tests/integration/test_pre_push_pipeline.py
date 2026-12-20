@@ -203,6 +203,23 @@ def test_semgrep_fails_when_nothing_can_run_it_instead_of_skipping(monkeypatch):
     assert "semgrep is not installed" in result.output
 
 
+def test_semgrep_runs_the_pinned_version_through_uvx_or_the_pinned_image_through_docker(monkeypatch):
+    version = static.SEMGREP_VERSION
+    tools = {"uvx": True}
+    monkeypatch.setattr(static.shutil, "which", lambda name: name if tools.get(name) else None)
+    monkeypatch.setattr(static, "docker_ready", lambda: True)
+
+    assert static.semgrep_cmd() == ["uvx", "--from", f"semgrep=={version}", "semgrep"]
+
+    tools["uvx"] = False
+    docker = static.semgrep_cmd()
+
+    assert docker[:2] == ["docker", "run"]
+    assert f"semgrep/semgrep:{version}@{static.SEMGREP_IMAGE_DIGEST}" in docker
+    assert docker[-1] == "semgrep"
+    assert len(static.SEMGREP_IMAGE_DIGEST) == len("sha256:") + 64
+
+
 def test_a_gate_with_nothing_to_look_at_still_skips(monkeypatch):
     result = cli.run_gate("architecture", core.Ctx(stage="pre-commit", files=["README.md"]))
 
