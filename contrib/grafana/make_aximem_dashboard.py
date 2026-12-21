@@ -27,7 +27,10 @@ DAY = 86400
 GIB = 2**30
 DS = {"type": "prometheus", "uid": "${datasource}"}
 OUTPUT = Path(__file__).resolve().parent / "aximem.json"
-POINTS = 'sum(collection_points{{job="qdrant",id=~"{0}"}}) / ' + str(REPLICAS)
+LINKS = f'sum(collection_points{{job="qdrant",id="aximem_links"}}) / {REPLICAS}'
+# A re-embedding leaves the old generation of the memories collection beside the live one until it is discarded, and the live
+# one normally holds at least as many points, so the larger of the two on each node is the live one.
+MEMORIES = f'sum(max by (instance) (collection_points{{job="qdrant",id=~"aximem_memories_.*"}})) / {REPLICAS}'
 
 Target = dict[str, Any]
 
@@ -103,7 +106,8 @@ class Board:
         )
 
     def ts(self, title: str, targets: list[Target], pos: tuple[int, int], **opts: Any) -> None:
-        """A time series panel at (x, y); ``w`` and ``h`` default to 8, ``bars`` draws bars, ``stack`` stacks the series."""
+        """A time series panel at (x, y); ``w`` and ``h`` default to 8, ``bars`` draws bars, ``stack`` stacks the series,
+        ``soft_max`` keeps the axis at least that high (without it Grafana draws a series of zeros up to 100)."""
         custom: dict[str, Any] = {"lineWidth": 2, "fillOpacity": 10, "showPoints": "never", "spanNulls": True}
         if opts.get("stack"):
             custom["stacking"] = {"mode": "normal", "group": "A"}
@@ -112,6 +116,8 @@ class Board:
         defaults: dict[str, Any] = {"unit": opts.get("unit", "short"), "custom": custom, "min": 0}
         if "novalue" in opts:
             defaults["noValue"] = opts["novalue"]
+        if "soft_max" in opts:
+            custom["axisSoftMax"] = opts["soft_max"]
         self.panels.append(
             {
                 "type": "timeseries",
@@ -135,10 +141,10 @@ def status(b: Board) -> None:
            desc="Prometheus reaches the metrics endpoint of Aximem (no data: the server or its host is off)")
     b.stat("Version", [tgt(f"aximem_build_info{{{JOB}}}", "{{version}}")], (4, 1), text="name", color="none",
            desc="Version of the running server")
-    b.stat("Memories", [tgt(POINTS.format("aximem_memories_.*"))], (8, 1), color="none", decimals=0,
-           desc=f"Points of the aximem memories collection on the Qdrant cluster, divided by the {REPLICAS} replicas; "
-                "includes obsolete and superseded versions")
-    b.stat("Links", [tgt(POINTS.format("aximem_links"))], (12, 1), color="none", decimals=0,
+    b.stat("Memories", [tgt(MEMORIES)], (8, 1), color="none", decimals=0,
+           desc=f"Points of the live memories collection on the Qdrant cluster, divided by the {REPLICAS} replicas; includes obsolete "
+                "and superseded versions. The old generation that a re-embedding leaves behind is not counted")
+    b.stat("Links", [tgt(LINKS)], (12, 1), color="none", decimals=0,
            desc=f"Points of aximem_links on the Qdrant cluster, divided by the {REPLICAS} replicas")
     b.stat("GPU held by Aximem", [tgt(f'aximem_gpu_memory_bytes{{{JOB},kind="process"}}')], (16, 1), unit="bytes",
            th=steps((None, "green"), (2 * GIB, "orange"), (4 * GIB, "red")),
@@ -164,7 +170,7 @@ def tool_calls(b: Board) -> None:
          overrides=fixed_colors(("rejected", "yellow"), ("conflict", "orange"), ("error", "red")))
     share = (f'(sum(rate(aximem_tool_calls_total{{{JOB},outcome="error"}}[10m])) or vector(0)) / '
              f"sum(rate(aximem_tool_calls_total{{{JOB}}}[10m]))")
-    b.ts("Error share", [tgt(share, "errors")], (12, 14), w=12, unit="percentunit",
+    b.ts("Error share", [tgt(share, "errors")], (12, 14), w=12, unit="percentunit", soft_max=0.05,
          desc="Suggested alert: above 5% for 10 minutes, with at least 5 calls")
 
 
@@ -203,7 +209,7 @@ def storage(b: Board, gpu_hostname: str) -> None:
     sel = f'{{hostname="{gpu_hostname}"}}' if gpu_hostname else ""
     b.row("Storage, GPU, process", 40)
     b.ts("Memories and links",
-         [tgt(POINTS.format("aximem_memories_.*"), "memories", "A"), tgt(POINTS.format("aximem_links"), "links", "B")], (0, 41))
+         [tgt(MEMORIES, "memories", "A"), tgt(LINKS, "links", "B")], (0, 41))
     b.ts("GPU memory",
          [tgt(f'aximem_gpu_memory_bytes{{{JOB},kind="process"}}', "Aximem (at load)", "A"),
           tgt(f"max(DCGM_FI_DEV_FB_USED{sel}) * 1048576", "card in use (live)", "B"),
@@ -217,9 +223,10 @@ def storage(b: Board, gpu_hostname: str) -> None:
           tgt(f"rate(process_cpu_seconds_total{{{JOB}}}[5m])", "CPU cores", "B")], (16, 41), unit="bytes", overrides=cpu)
     b.ts("Backup size", [tgt("max(aximem_backup_last_size_bytes)", "last export")], (0, 49), w=12, unit="bytes")
     b.stat("Backup files kept", [tgt("30")], (12, 49), h=8, color="none", desc="The nightly export keeps the 30 newest files")
-    b.stat("Qdrant replicas (cluster)", [tgt('min(collection_active_replicas_min{job="qdrant"})')], (16, 49), h=8,
-           th=steps((None, "red"), (REPLICAS, "green")),
-           desc="Fewest active replicas of any shard on the cluster, every collection (Qdrant gives no per-collection value)")
+    b.stat("Qdrant nodes down", [tgt('count(up{job="qdrant"} == 0) or vector(0)')], (16, 49), h=8,
+           th=steps((None, "green"), (1, "orange"), (REPLICAS, "red")),
+           desc="Qdrant nodes that Prometheus cannot scrape. One down: the cluster still serves, with a replica fewer. As many "
+                "as the replication factor: some shards have no replica left")
     b.stat("Dead replicas (cluster)", [tgt('sum(collection_dead_replicas{job="qdrant"})')], (20, 49), h=8,
            th=steps((None, "green"), (1, "red")), desc="Dead shard replicas on the cluster, every collection")
 

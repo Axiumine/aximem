@@ -14,4 +14,4 @@ The Aximem dashboard ([`aximem.json`](../aximem.json)) in Grafana, dark theme, l
 
 ## Storage, GPU, process
 
-![Search, then storage, GPU and process (memories and links, GPU memory, resident memory and CPU, backup size, backup files kept, Qdrant replicas, dead replicas)](03-storage-gpu-process.png)
+![Search, then storage, GPU and process (memories and links, GPU memory, resident memory and CPU, backup size, backup files kept, Qdrant nodes down, dead replicas)](03-storage-gpu-process.png)

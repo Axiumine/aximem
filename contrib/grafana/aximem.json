@@ -187,7 +187,7 @@
     "type": "prometheus",
     "uid": "${datasource}"
    },
-   "description": "Points of the aximem memories collection on the Qdrant cluster, divided by the 2 replicas; includes obsolete and superseded versions",
+   "description": "Points of the live memories collection on the Qdrant cluster, divided by the 2 replicas; includes obsolete and superseded versions. The old generation that a re-embedding leaves behind is not counted",
    "gridPos": {
     "h": 4,
     "w": 4,
@@ -200,7 +200,7 @@
       "type": "prometheus",
       "uid": "${datasource}"
      },
-     "expr": "sum(collection_points{job=\"qdrant\",id=~\"aximem_memories_.*\"}) / 2",
+     "expr": "sum(max by (instance) (collection_points{job=\"qdrant\",id=~\"aximem_memories_.*\"})) / 2",
      "refId": "A",
      "legendFormat": ""
     }
@@ -257,7 +257,7 @@
       "type": "prometheus",
       "uid": "${datasource}"
      },
-     "expr": "sum(collection_points{job=\"qdrant\",id=~\"aximem_links\"}) / 2",
+     "expr": "sum(collection_points{job=\"qdrant\",id=\"aximem_links\"}) / 2",
      "refId": "A",
      "legendFormat": ""
     }
@@ -734,7 +734,8 @@
       "lineWidth": 2,
       "fillOpacity": 10,
       "showPoints": "never",
-      "spanNulls": true
+      "spanNulls": true,
+      "axisSoftMax": 0.05
      },
      "min": 0
     },
@@ -1129,7 +1130,7 @@
       "type": "prometheus",
       "uid": "${datasource}"
      },
-     "expr": "sum(collection_points{job=\"qdrant\",id=~\"aximem_memories_.*\"}) / 2",
+     "expr": "sum(max by (instance) (collection_points{job=\"qdrant\",id=~\"aximem_memories_.*\"})) / 2",
      "refId": "A",
      "legendFormat": "memories"
     },
@@ -1138,7 +1139,7 @@
       "type": "prometheus",
       "uid": "${datasource}"
      },
-     "expr": "sum(collection_points{job=\"qdrant\",id=~\"aximem_links\"}) / 2",
+     "expr": "sum(collection_points{job=\"qdrant\",id=\"aximem_links\"}) / 2",
      "refId": "B",
      "legendFormat": "links"
     }
@@ -1423,13 +1424,13 @@
   },
   {
    "type": "stat",
-   "title": "Qdrant replicas (cluster)",
+   "title": "Qdrant nodes down",
    "id": 28,
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
    },
-   "description": "Fewest active replicas of any shard on the cluster, every collection (Qdrant gives no per-collection value)",
+   "description": "Qdrant nodes that Prometheus cannot scrape. One down: the cluster still serves, with a replica fewer. As many as the replication factor: some shards have no replica left",
    "gridPos": {
     "h": 8,
     "w": 4,
@@ -1442,7 +1443,7 @@
       "type": "prometheus",
       "uid": "${datasource}"
      },
-     "expr": "min(collection_active_replicas_min{job=\"qdrant\"})",
+     "expr": "count(up{job=\"qdrant\"} == 0) or vector(0)",
      "refId": "A",
      "legendFormat": ""
     }
@@ -1468,11 +1469,15 @@
       "mode": "absolute",
       "steps": [
        {
-        "color": "red",
+        "color": "green",
         "value": null
        },
        {
-        "color": "green",
+        "color": "orange",
+        "value": 1
+       },
+       {
+        "color": "red",
         "value": 2
        }
       ]
