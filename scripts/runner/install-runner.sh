@@ -7,7 +7,8 @@ umask 022
 
 # Installs the self-hosted GitHub Actions runner of Axiumine/aximem on the GPU machine, locked down. Run it as root, from a
 # checkout of the repository (it copies its helper files from beside itself). Everything it does is described in
-# docs/ci-runner.md: the user, the sandbox of the unit, the egress guard, what a job can reach, how to turn it off.
+# docs/ci-runner.md: the user, the sandbox of the unit, what a job can reach, how to turn it off. It creates no network guard, and
+# "install" removes the one that an older version of this script made.
 #
 #   install-runner.sh install  [options]   install or update; safe to run again
 #   install-runner.sh rollback [--all] [--purge] [--token-file FILE]
@@ -24,7 +25,7 @@ umask 022
 #                          --jq .token); the file is deleted after it is read. Also --token-stdin, or the variable
 #                          AXIMEM_CI_REGISTRATION_TOKEN. The token is never put on a command line, never written to a disk
 #                          (only to a root-only file in /run for the seconds the registration takes) and never logged.
-#   --no-register          install and start the guard but do not register the runner (run again with a token later)
+#   --no-register          install but do not register the runner (run again with a token later)
 #   --no-start             write everything, enable nothing
 #   --reregister           register again although the runner is registered (replaces it at GitHub)
 #   --repo OWNER/REPO      default Axiumine/aximem
@@ -32,8 +33,7 @@ umask 022
 #   --label LABEL          the one label added to the default ones (self-hosted, Linux, X64); default gpu
 #   --state-dir DIR        default /var/lib/aximem-ci (the runner, its work directory and the caches: about 25 GiB)
 #   --memory-max SIZE      MemoryMax of the unit, default 24G (this PC has 59 GiB and the live services come first)
-#   --qdrant-ip IP         default: what the host of the Qdrant URL resolves to
-#   --dns IP               default: the first nameserver of /etc/resolv.conf (must not be a loopback address)
+#   --qdrant-ip IP, --dns IP   accepted and ignored: they only fed the network guard of older installs
 #   --runner-tarball FILE  use this file instead of downloading the pinned release (its sha256 is still checked)
 #   --root DIR             test mode: write under DIR instead of /, and skip everything that needs the real system
 
@@ -59,8 +59,6 @@ LABEL="gpu"
 STATE_DIR="/var/lib/aximem-ci"
 MEMORY_MAX="24G"
 QDRANT_ENV_FILE=""
-QDRANT_IP=""
-DNS_IP=""
 TOKEN_FILE=""
 TOKEN_STDIN=0
 REGISTER=1
@@ -130,8 +128,7 @@ parse_arguments() {
                     --label) LABEL="$2" ;;
                     --state-dir) STATE_DIR="$2" ;;
                     --memory-max) MEMORY_MAX="$2" ;;
-                    --qdrant-ip) QDRANT_IP="$2" ;;
-                    --dns) DNS_IP="$2" ;;
+                    --qdrant-ip | --dns) say "install-runner.sh: $1 is ignored: there is no network guard any more" ;;
                     --runner-tarball) TARBALL="$2" ;;
                     --root) ROOT="${2%/}" ;;
                     *) ;;
@@ -206,6 +203,24 @@ write_file() {
     say "  wrote      $destination"
 }
 
+# remove_file DESTINATION: saved first, so that rollback brings it back.
+remove_file() {
+    local destination="$1" target saved
+    target="$(p "$destination")"
+    [ -e "$target" ] || return 0
+    if [ "$DRY_RUN" -eq 1 ]; then
+        say "  would remove $destination"
+        return
+    fi
+    ensure_backup_dir
+    saved="$BACKUP_DIR/files$destination"
+    mkdir -p "$(dirname "$saved")"
+    cp -p -- "$target" "$saved"
+    record "replaced $destination $saved"
+    rm -f -- "${target:?}"
+    say "  removed    $destination"
+}
+
 make_dir() {
     local destination="$1" mode="$2" owner="$3"
     if [ "$DRY_RUN" -eq 1 ]; then
@@ -249,8 +264,6 @@ read_token() {
     fi
 }
 
-ipv4() { [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; }
-
 # ---- preconditions ----------------------------------------------------------------------------------------------------------
 need_command() {
     command -v "$1" >/dev/null 2>&1 || [ -x "/usr/sbin/$1" ] || problem "the command '$1' is missing ($2)"
@@ -270,7 +283,6 @@ check_system() {
     for tool in curl setpriv pasta ip git; do
         need_command "$tool" "apt install curl util-linux passt iproute2 git"
     done
-    need_command nft "apt install nftables"
     need_command systemctl "systemd"
     need_command systemd-analyze "systemd"
     [ -x /usr/bin/pasta ] || problem "/usr/bin/pasta is missing: the units start it by that path (apt install passt)"
@@ -293,7 +305,7 @@ check_system() {
 }
 
 check_secrets_and_network() {
-    local url host
+    local url resolver
     if [ -n "$QDRANT_ENV_FILE" ]; then
         [ -r "$QDRANT_ENV_FILE" ] || problem "cannot read $QDRANT_ENV_FILE"
     elif [ ! -e "$(p "$CONF_DIR/runner.env")" ]; then
@@ -302,29 +314,14 @@ check_secrets_and_network() {
     url="$(qdrant_value AXIMEM_TEST_QDRANT_URL)"
     if [ -n "$url" ]; then
         [[ "$url" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]] || problem "AXIMEM_TEST_QDRANT_URL must be an https URL with a host name, got '$url'"
-        host="${url#https://}"
-        host="${host%%/*}"
-        host="${host%%:*}"
-        if [ -z "$QDRANT_IP" ]; then
-            QDRANT_IP="$(getent ahostsv4 "$host" 2>/dev/null | awk 'NR==1 {print $1}' || true)"
-        fi
-        [ -n "$QDRANT_IP" ] || problem "the host of the Qdrant URL ($host) does not resolve: pass --qdrant-ip"
     else
         problem "AXIMEM_TEST_QDRANT_URL is not set in the Qdrant settings"
     fi
-    [ -z "$QDRANT_IP" ] || ipv4 "$QDRANT_IP" || problem "the Qdrant address '$QDRANT_IP' is not an IPv4 address"
     [ -n "$(qdrant_value AXIMEM_TEST_QDRANT_API_KEY)" ] || problem "AXIMEM_TEST_QDRANT_API_KEY is not set in the Qdrant settings"
-    if [ -z "$DNS_IP" ]; then
-        DNS_IP="$(awk '$1 == "nameserver" && $2 !~ /^127\./ && $2 ~ /^[0-9.]+$/ {print $2; exit}' "${AXIMEM_CI_RESOLV_CONF:-/etc/resolv.conf}" 2>/dev/null || true)"
-    fi
-    if [ -z "$DNS_IP" ]; then
-        problem "/etc/resolv.conf names no resolver outside loopback (a stub on 127.0.0.53 is not reachable from the namespace): pass --dns IP"
-    fi
-    [ -z "$DNS_IP" ] || ipv4 "$DNS_IP" || problem "the resolver '$DNS_IP' is not an IPv4 address"
-    case "$DNS_IP" in
-        127.*) problem "the resolver $DNS_IP is on loopback: the namespace of the runner has a loopback of its own and cannot reach it" ;;
-        *) ;;
-    esac
+    # Not a guard: the namespace of pasta shares /etc/resolv.conf but has a loopback of its own, so a stub resolver is not in it.
+    resolver="$(awk '$1 == "nameserver" && $2 !~ /^127\./ && $2 != "::1" {print $2; exit}' "${AXIMEM_CI_RESOLV_CONF:-/etc/resolv.conf}" 2>/dev/null || true)"
+    [ -n "$resolver" ] ||
+        problem "/etc/resolv.conf names no resolver outside loopback: a job cannot reach a stub on 127.0.0.53 from its namespace"
 }
 
 # The value of a Qdrant setting: from the file that was handed over, else from the installed runner.env.
@@ -365,8 +362,8 @@ check_disk() {
 
 check_sources() {
     local file
-    for file in guard.sh run-runner.sh register.sh job-started.sh job-completed.sh check-runner.sh \
-        units/sandbox.conf units/aximem-ci-guard.service units/aximem-ci-runner.service.in \
+    for file in run-runner.sh register.sh job-started.sh job-completed.sh check-runner.sh \
+        units/sandbox.conf units/aximem-ci-runner.service.in \
         units/aximem-ci-register.service.in units/aximem-ci-check.service.in; do
         [ -r "$HERE/$file" ] || problem "$HERE/$file is missing: run the installer from a complete checkout"
     done
@@ -402,8 +399,6 @@ render_unit() {
     text="${text//@SANDBOX@/$sandbox}"
     text="${text//@DEVICE_ALLOW@/$(device_allow_lines)}"
     text="${text//@STATE@/$STATE_DIR}"
-    text="${text//@QDRANT_IP@/$QDRANT_IP}"
-    text="${text//@DNS_IP@/$DNS_IP}"
     text="${text//@MEMORY_MAX@/$MEMORY_MAX}"
     printf '%s\n' "$text"
 }
@@ -481,23 +476,12 @@ write_manifest() {
 
 install_helpers() {
     local file
-    for file in guard.sh run-runner.sh register.sh job-started.sh job-completed.sh check-runner.sh; do
+    for file in run-runner.sh register.sh job-started.sh job-completed.sh check-runner.sh; do
         write_file "$LIBEXEC/$file" 0755 root:root <"$HERE/$file"
     done
 }
 
 write_settings() {
-    local port url
-    url="$(qdrant_value AXIMEM_TEST_QDRANT_URL)"
-    port="${url##*:}"
-    [[ "$port" =~ ^[0-9]+$ ]] || port=443
-    write_file "$CONF_DIR/net.conf" 0644 root:root <<EOF
-# Read by guard.sh (aximem-ci-guard.service). Written by install-runner.sh.
-RUNNER_USER=$RUNNER_USER
-QDRANT_IP=$QDRANT_IP
-QDRANT_PORT=$port
-DNS_IP=$DNS_IP
-EOF
     # The key: copied from the file that was handed over (or kept from the installed file), never printed.
     write_file "$CONF_DIR/runner.env" 0640 "root:$RUNNER_USER" <<EOF
 # Environment of every job on the runner (EnvironmentFile of the units). Root-owned, group-readable, never in a repository.
@@ -509,7 +493,6 @@ EOF
 
 write_units() {
     local unit
-    write_file "$UNIT_DIR/aximem-ci-guard.service" 0644 root:root <"$HERE/units/aximem-ci-guard.service"
     for unit in runner register check; do
         write_file "$UNIT_DIR/aximem-ci-$unit.service" 0644 root:root <<<"$(render_unit "aximem-ci-$unit.service.in")"
     done
@@ -518,9 +501,39 @@ write_units() {
 verify_units() {
     real || return 0
     local unit
-    for unit in guard runner register check; do
+    for unit in runner register check; do
         systemd-analyze verify "$UNIT_DIR/aximem-ci-$unit.service" 2>&1 | sed 's/^/  systemd-analyze: /' || true
     done
+}
+
+# ---- the network guard of older installs ------------------------------------------------------------------------------------
+# Older versions of this script installed an nft table keyed on the runner's uid (aximem-ci-guard.service, guard.sh, net.conf) and
+# units that required it and denied the private ranges. There is no guard any more. The order below matters: the units are already
+# written without Requires= (write_units), systemd reads them, the running runner gets its addresses back, and only then the guard
+# stops. Stopping it while a unit still required it would stop the runner. The runner is not restarted.
+guard_present() {
+    [ -e "$(p "$UNIT_DIR/aximem-ci-guard.service")" ] || [ -e "$(p "$LIBEXEC/guard.sh")" ] ||
+        [ -e "$(p "$CONF_DIR/net.conf")" ] || { real && nft list table inet aximem_ci_guard >/dev/null 2>&1; }
+}
+
+remove_guard() {
+    guard_present || return 0
+    say "removing the network guard of an older install"
+    sys systemctl daemon-reload
+    if mock || systemctl is-active --quiet aximem-ci-runner.service; then
+        sys systemctl set-property --runtime aximem-ci-runner.service IPAddressAllow=any
+    fi
+    if [ -e "$(p "$UNIT_DIR/aximem-ci-guard.service")" ]; then
+        sys systemctl disable --now aximem-ci-guard.service
+    fi
+    # Stopping the unit deletes the table; this is for a table that is loaded while the unit is not active.
+    if ! real || nft list table inet aximem_ci_guard >/dev/null 2>&1; then
+        sys nft delete table inet aximem_ci_guard
+    fi
+    remove_file "$UNIT_DIR/aximem-ci-guard.service"
+    remove_file "$LIBEXEC/guard.sh"
+    remove_file "$CONF_DIR/net.conf"
+    sys systemctl daemon-reload
 }
 
 register_runner() {
@@ -562,15 +575,13 @@ start_units() {
         return
     fi
     sys systemctl daemon-reload
-    sys systemctl enable --now aximem-ci-guard.service
-    real && { /usr/local/libexec/aximem-ci/guard.sh check && say "  the egress guard is loaded"; }
     register_runner
     if real && [ ! -e "$(p "$STATE_DIR/runner/.runner")" ]; then
         say "  not started: the runner is not registered yet"
         return
     fi
     sys systemctl enable --now aximem-ci-runner.service
-    record "enabled aximem-ci-guard.service aximem-ci-runner.service"
+    record "enabled aximem-ci-runner.service"
 }
 
 do_install() {
@@ -582,7 +593,7 @@ do_install() {
     report_problems
     read_token
     say "installing the CI runner $RUNNER_VERSION for $REPO (state $STATE_DIR)"
-    say "  the runner will reach: Qdrant at $QDRANT_IP (TCP $(qdrant_value AXIMEM_TEST_QDRANT_URL | sed 's/.*://; s#/.*##')), the resolver $DNS_IP (port 53), the public Internet; nothing else"
+    say "  a job reaches the LAN and the Internet over IPv4 (no network guard), not the loopback services of this PC"
     make_account
     make_directories
     fetch_runner
@@ -590,6 +601,7 @@ do_install() {
     install_helpers
     write_settings
     write_units
+    remove_guard
     verify_units
     start_units
     if real && [ "$START" -eq 1 ] && [ -e "$STATE_DIR/runner/.runner" ]; then
@@ -612,7 +624,9 @@ do_rollback() {
     [ "$ALL" -eq 1 ] && run_start=1
     say "rolling back from line $run_start of $manifest"
     if real; then
-        systemctl disable --now aximem-ci-runner.service aximem-ci-guard.service 2>/dev/null || true
+        systemctl disable --now aximem-ci-runner.service 2>/dev/null || true
+        # Only an install from before the guard was removed has this one.
+        systemctl disable --now aximem-ci-guard.service 2>/dev/null || true
         if [ "$PURGE" -eq 1 ] && [ -n "$TOKEN_FILE" ] && [ -e "$STATE_DIR/runner/.runner" ]; then
             read_token
             install -d -m 0755 /run/aximem-ci
@@ -666,11 +680,10 @@ do_status() {
     fi
     if [ -e "$(p "$STATE_DIR/runner/.runner")" ]; then say "registered:    yes"; else say "registered:    no"; fi
     if ! mock; then
-        local unit
-        for unit in aximem-ci-guard aximem-ci-runner; do
-            say "$unit: $(systemctl is-active "$unit.service" 2>/dev/null || true), $(systemctl is-enabled "$unit.service" 2>/dev/null || true)"
-        done
-        "$LIBEXEC/guard.sh" check 2>&1 && say "egress guard:  loaded" || true
+        say "aximem-ci-runner: $(systemctl is-active aximem-ci-runner.service 2>/dev/null || true), $(systemctl is-enabled aximem-ci-runner.service 2>/dev/null || true)"
+    fi
+    if [ -e "$(p "$UNIT_DIR/aximem-ci-guard.service")" ]; then
+        say "network guard: left by an older install; \"install\" removes it"
     fi
 }
 

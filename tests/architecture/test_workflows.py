@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""The rules of the pipeline: one workflow, ``release.yml``, and hooks that run one gate at a time without a GPU.
+"""The rules of the pipeline: ``release.yml``, the PR-Agent review, and hooks that run one gate at a time without a GPU.
 
-No workflow runs on a branch or a pull request. ``release.yml`` runs on a release tag, or by hand as a dry run that publishes
+The only workflow that runs on a pull request is ``pr-agent.yml``, a call of the shared review workflow with no step of its own.
+``release.yml`` runs on a release tag, or by hand as a dry run that publishes
 nothing, its jobs strictly one after the other: four on hosted runners and exactly three (``gpu-tests``, ``gpu-model-matrix``,
 ``gpu-mutation``) on the self-hosted GPU runner (docs/ci-runner.md), whose rules are in ``test_gpu_release_jobs.py``.
 """
@@ -21,6 +22,7 @@ from scripts.quality import registry, security
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS_DIR = ROOT / ".github" / "workflows"
 RELEASE = WORKFLOWS_DIR / "release.yml"
+PR_AGENT = WORKFLOWS_DIR / "pr-agent.yml"
 TEXT = RELEASE.read_text(encoding="utf-8")
 DOCUMENT = yaml.safe_load(TEXT)
 TRIGGERS = DOCUMENT.get("on", DOCUMENT.get(True))  # YAML reads a bare `on` as the boolean True
@@ -43,9 +45,18 @@ def _runs(job):
     return [step.get("run", "") for step in JOBS[job]["steps"]]
 
 
-def test_release_yml_is_the_only_workflow_and_there_is_no_dependabot():
-    assert [path.name for path in WORKFLOWS_DIR.iterdir()] == ["release.yml"]
+def test_the_workflows_are_release_yml_and_pr_agent_yml_and_there_is_no_dependabot():
+    assert sorted(path.name for path in WORKFLOWS_DIR.iterdir()) == ["pr-agent.yml", "release.yml"]
     assert not (ROOT / ".github" / "dependabot.yml").exists()
+
+
+def test_pr_agent_only_calls_the_shared_review_workflow_at_a_commit():
+    jobs = yaml.safe_load(PR_AGENT.read_text(encoding="utf-8"))["jobs"]
+
+    assert list(jobs) == ["pr-agent"]
+    assert not {"steps", "runs-on"} & set(jobs["pr-agent"])
+    assert jobs["pr-agent"]["uses"].startswith("Axiumine/qodo-stack/.github/workflows/pr-agent-review.yml@")
+    assert PINNED_ACTION.fullmatch(jobs["pr-agent"]["uses"])
 
 
 def test_it_runs_on_a_version_tag_or_by_hand_and_on_nothing_else():
