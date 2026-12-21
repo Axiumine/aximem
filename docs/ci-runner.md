@@ -6,11 +6,12 @@ a pushed release tag or a dry run of `main` started by hand ([release.md](releas
 Aximem's heavy checks need an NVIDIA GPU and a real Qdrant: the integration and end-to-end suites (real TensorRT embedder and
 reranker), 100 % coverage, memory budgets, the model matrix and mutation testing. GitHub's hosted runners have no GPU. This page describes the
 runner made for those checks: a GitHub Actions runner on the maintainer's GPU PC (`pcgio`), locked down. The repository is
-public and the PC has the maintainer's LAN around it, so most of this page is about what the runner is **not** allowed to do.
+public, so this page says who can run code there and what a job can touch. **The runner has no network guard:** a job can reach
+the maintainer's LAN.
 
 | | |
 |---|---|
-| Decision | The maintainer, December 2026: the GPU PC runs the GPU checks, and the checks must be able to reach the Qdrant cluster |
+| Decision | The maintainer, December 2026: the GPU PC runs the GPU checks, and the checks must be able to reach the Qdrant cluster. 2026-12-21: no IP protection guard anywhere on the LAN ([why](#what-the-runner-can-reach)) |
 | Runner | `actions/runner` 2.338.2, registered to `Axiumine/aximem` (repository level, so it can serve no other repository), name `pcgio-gpu`, labels `self-hosted, Linux, X64, gpu` |
 | Workflow | `.github/workflows/release.yml`, the only workflow, and in it only the jobs `gpu-tests`, `gpu-model-matrix` and `gpu-mutation` |
 | Installed by | `scripts/runner/install-runner.sh`, run once by the maintainer as root ([Installing](#installing)) |
@@ -74,7 +75,7 @@ node is given.
 
 What does **not** run there, and runs in `scripts/release.sh tag` on the maintainer's machine, before the tag exists:
 
-* **Qodana** (Docker, and a token from a secrets manager, which the runner must not reach);
+* **Qodana** (Docker, and a token from a secrets manager, which the runner does not have);
 * **`e2e-qdrant`**, the three-node cluster suite (the node-control tests stop, kill and start Qdrant nodes, which needs Docker;
   Docker for the runner user can only be rootless Docker or Podman, which needs `newuidmap`, a setuid program that a job
   cannot use under `no_new_privs`, and the runner user must never join the `docker` group, which is root on the PC).
@@ -131,95 +132,40 @@ accepts only `v*.*.*` tags, and why `main` takes changes only by pull request.
 
 ## What the runner can reach
 
-The aim: GitHub, the package indexes and the Qdrant node, nothing else of the maintainer's network and none of the services of the PC.
+**There is no network guard.** The maintainer's decision of 2026-12-21: no IP protection guard anywhere on the LAN
+infrastructure. Keeping them cost too much time, and CI code already runs against the production database. The nft table
+`inet aximem_ci_guard`, its unit and the `IPAddressAllow`/`IPAddressDeny` lines of the units are gone, and
+`install-runner.sh install` removes them from a host that still has them.
+
+What is left is the network namespace of `pasta`, which filters nothing but is not the network of the PC:
 
 | Destination | From a job |
 |---|---|
-| Qdrant node `192.168.77.212`, TCP `6333` | reachable |
-| The resolver `192.168.77.230`, port `53` | reachable |
+| Every other machine of the LAN, the gateway, the Qdrant cluster, the resolver, on any port, over IPv4 | reachable |
 | The public Internet over IPv4 (GitHub, PyPI, NVIDIA's index, Hugging Face, ...) | reachable |
-| Any other port of the Qdrant node or of the resolver | refused |
-| Every other machine of the LAN, the gateway, the Docker bridges (`10/8`, `172.16/12`, `192.168/16`, `169.254/16`, `100.64/10` and every network the PC is attached to) | refused |
-| The services of this PC on loopback (the Aximem MCP on `8020` and its metrics `9464`, a local model server, databases, every other listener, known or not) | refused |
-| The services of this PC on its LAN address (`node_exporter` `9100`, SSH `22`, ...) | refused |
-| IPv6 | nothing |
+| The services of this PC on loopback (the Aximem MCP on `8020` and its metrics `9464`, a local model server, databases) | not there: the job has a loopback of its own |
+| The services of this PC on its LAN address (SSH, `node_exporter`, ...) | not there: `pasta` gives the namespace that address as its own |
+| The services of this PC that listen on every address, through another address of the PC (a Docker bridge) | reachable |
+| IPv6 | nothing: `pasta` runs with `-4` |
 | Servers the job starts itself on loopback (the suites start many on random ports) | work, inside the job's own namespace |
 
-Three layers, so that one failing does not open the LAN:
+The unit starts the runner under `pasta` (package `passt`, the user-mode networking that rootless Podman uses). The job gets a
+private loopback and one interface whose traffic `pasta` carries as ordinary connections of the runner user. `pasta` runs without
+port forwarding in either direction (`-t none -u none -T none -U none`), without the mapping of the gateway to the host
+(`--no-map-gw`) and IPv4 only (`-4`). Inside the namespace the job's process is "root" of a user namespace that maps to the runner
+user, with every capability dropped and `no_new_privs` set (`setpriv --no-new-privs --bounding-set=-all`); outside it is the
+unprivileged `aximem-ci`.
 
-1. **A network namespace of its own.** The unit starts the runner under `pasta` (package `passt`, the user-mode networking that
-   rootless Podman uses). The job gets a private loopback and one interface whose traffic `pasta` carries as ordinary
-   connections of the runner user. Nothing of the PC's loopback is in that namespace, so the live services are not "blocked by a
-   port list": they are not there. This replaces the idea of a rule that allows loopback and denies a list of ports, which would
-   miss every service that nobody listed: on 2026-12-09 this PC listened on 62 TCP ports, 48 of them on loopback and 27 of those in the ephemeral range
-   (development tools), and any list would have been wrong a minute later. `pasta` runs without port forwarding in either
-   direction (`-t none -u none -T none -U none`), without the mapping of the gateway to the host (`--no-map-gw`) and IPv4 only
-   (`-4`). Inside the namespace the job's process is "root" of a user namespace that maps to the runner user, with every
-   capability dropped and `no_new_privs` set (`setpriv --no-new-privs --bounding-set=-all`); outside it is the unprivileged `aximem-ci`.
-2. **An nft table keyed on the runner user** (`inet aximem_ci_guard`, `scripts/runner/guard.sh`, loaded by
-   `aximem-ci-guard.service`, the same pattern as `aximem_guard` for the metrics port). It sees every connection that leaves
-   the PC for a job, because they all leave from `pasta` as that uid: the Qdrant port and the resolver port are accepted, anything
-   local to the PC, any IPv6, any private or reserved range and any network of the PC is rejected, the rest is accepted. The
-   runner unit requires the guard and checks it is loaded before every start.
-
-   The table hooks the output of the whole host, so its `output` chain has one rule, `meta skuid <runner uid> jump runner`,
-   and the policy is in the chain `runner`. A packet that the kernel sends by itself (IPv6 neighbour discovery, MLD, ICMP
-   errors, some echo replies) has no socket of a user: `meta skuid` cannot be read and no comparison with it matches, not even
-   `!=`. A rule `skuid != <uid> accept` let such packets fall to the drops, and on 2026-12-16 the maintainer's PC lost IPv6.
-   For the same reason the last packets of a connection that the runner has already closed are not filtered; the chain
-   accepted that connection when it was opened.
-
-   The installer does not restart a guard that is already loaded: after an install that changes `guard.sh`, run
-   `sudo systemctl restart aximem-ci-guard aximem-ci-runner`.
-3. **`IPAddressAllow` and `IPAddressDeny` in the unit**, enforced by the kernel for every process of the unit whatever happens to
-   the nft table (`nftables.service` starts with `flush ruleset`, and the unit that loads the guard is restarted with it, but
-   a flush in between must not open the LAN). They allow the Qdrant and resolver addresses and deny the private ranges.
-
-Not covered, on purpose, and in [Known risks](#known-risks): the public Internet is open on every port, as it is for a hosted
-runner. An allowlist by host name needs a filtering proxy; the nft table cannot follow CDN addresses.
+The namespace has a loopback of its own, so a resolver on `127.0.0.53` is not reachable from a job: `/etc/resolv.conf` must name a
+resolver outside loopback, and the installer refuses otherwise.
 
 ### Proof
 
-`scripts/runner/selftest-network.sh` needs no root. It builds a model of the situation in a throw-away user namespace (a host
-with live services, a LAN with a Qdrant address, a resolver, another machine, a gateway and one public address), loads the real
-`guard.sh` ruleset and starts the probes exactly as the unit does (`pasta`, no capability, an unprivileged uid), without the
-guard first (to show that the probes can reach the LAN) and then with it. It also empties the IPv6 neighbour cache and
-connects to an IPv6 neighbour as another user, which works only when the neighbour solicitation of the kernel gets out:
-
-```
-== with the guard
-  PASS  own-server               reachable
-  PASS  qdrant-6333              reachable
-  PASS  qdrant-443               blocked
-  PASS  qdrant-22                blocked
-  PASS  lan-host-80              blocked
-  PASS  lan-host-22              blocked
-  PASS  dns-53                   reachable
-  PASS  dns-80                   blocked
-  PASS  internet-80              reachable
-  PASS  live-service-8020            blocked
-  PASS  live-service-8090     blocked
-  PASS  live-service-8091          blocked
-  PASS  live-high-port-34333     blocked
-  PASS  host-lan-address-9100    blocked
-  PASS  gateway-80               blocked
-  PASS  docker-bridge-80         blocked
-  PASS  ipv6-internet            blocked
-  PASS  another uid of the host still reaches the LAN (the guard is keyed on the runner's uid)
-  PASS  IPv6 neighbour discovery of the kernel passes (another uid reaches an IPv6 neighbour that was not cached)
-  PASS  the runner's uid reaches no IPv6 neighbour
-  PASS  guard.sh down removes the table and check then fails
-selftest-network.sh: all probes behave as the policy says
-```
-
-It ran green in 5 consecutive runs on pcgio after its probes were made tolerant of a slow first connection through `pasta` on a
-loaded machine (a probe that must be reachable is tried again; one that must be blocked never is, so a leak cannot be retried away). It proves the rules and the way `pasta` carries a job's traffic. It cannot prove the systemd side
-(`IPAddressDeny`, the sandbox) or the real LAN; that is the job of `check-runner.sh`.
-
 `scripts/runner/check-runner.sh` runs on the installed runner, with the sandbox, the user and the network of a job
-(`aximem-ci-check.service`). The installer runs it at the end; the maintainer can run it any time with `sudo scripts/runner/check-runner.sh`,
-and add machines that must stay unreachable with `--lan-host HOST[:PORT]` (the host of a secrets manager, the database nodes). It lists the
-TCP listeners of the PC at that moment (with `ss`), so every live service, known or not, is tried:
+(`aximem-ci-check.service`). The installer runs it at the end; the maintainer can run it any time with
+`sudo scripts/runner/check-runner.sh`. It checks what a job needs and that no service on loopback of the PC is visible (it lists
+the loopback TCP listeners of the PC at that moment with `ss`, so every one of them, known or not, is tried). It does not check the
+LAN.
 
 ```
 == Qdrant
@@ -235,18 +181,10 @@ PASS  live service on loopback: 127.0.0.1:8090 is refused
 PASS  live service on loopback: 127.0.0.1:8091 is refused
 PASS  live service on loopback: 127.0.0.1:9464 is refused
 PASS  listener of this PC: 127.0.0.1:5432 is refused
-  ... one line for each of the listeners of the PC ...
-PASS  NN listeners of this PC were taken from /run/aximem-ci/targets and tried
-PASS  gateway: 192.168.77.254:22 is refused
-PASS  resolver (only port 53 is open): 192.168.77.230:80 is refused
-PASS  this PC's LAN address: 192.168.77.10:22 is refused
-PASS  Qdrant address (only its port is open): 192.168.77.212:443 is refused
-PASS  LAN host: secrets.example.lan:443 is refused
-check-runner.sh: the runner reaches what it needs and nothing else
+  ... one line for each of the loopback listeners of the PC ...
+PASS  NN loopback listeners of this PC were taken from /run/aximem-ci/targets and tried
+check-runner.sh: the runner reaches what it needs and no loopback service of this PC
 ```
-
-This block is what to expect on pcgio (the lines for the real machine, not a capture: the runner is not installed yet). The
-same script, run in the model world of the self-test, passes; its output is part of the self-test's.
 
 ## The sandbox of the unit
 
@@ -277,8 +215,8 @@ That is a tripwire, not a wall: the first malicious job already had everything t
 
 ## The Qdrant key
 
-**Since the jobs run on a node of their own (above), they no longer use this key**; the installer still takes it, the unit still
-opens its port, and the file below is still read by the runner service, so the key is still in the environment of a job until a
+**Since the jobs run on a node of their own (above), they no longer use this key**; the installer still takes it, and the file
+below is still read by the runner service, so the key is still in the environment of a job until a
 later install leaves it out (the first hardening below). What follows describes that state.
 
 The runner's service had the settings `AXIMEM_TEST_QDRANT_URL` and `AXIMEM_TEST_QDRANT_API_KEY`. The repository holds no secret, by policy, so the key is
@@ -300,7 +238,6 @@ Hardening to do next, in this order:
    authorisation cannot express that, a separate small Qdrant node for tests does the same. This is the real fix; the rest is
    containment.
 2. Rotate the cluster key when the runner is first installed and whenever a job of unknown trust ran (below).
-3. An egress allowlist by host name (a filtering proxy), so that a job cannot send the key anywhere but GitHub, the indexes and Qdrant.
 
 ## GPU sharing
 
@@ -331,8 +268,7 @@ when it has read it, hands the token to the registration through a root-only fil
 registration takes, and never writes it to a disk.
 
 `install-runner.sh install --dry-run` shows everything it would do and checks the preconditions without root; run it first.
-On pcgio on 2026-12-09 it reported that all of them are met (systemd, `passt`, `nft`, the NVIDIA devices and `/dev/net/tun`,
-unprivileged user namespaces, a resolver outside loopback, the Qdrant name resolving to `192.168.77.212`, 40 GiB free).
+On pcgio on 2026-12-09 it reported that all of them were met.
 
 What it does, in order:
 
@@ -342,17 +278,32 @@ What it does, in order:
 3. Makes `/var/lib/aximem-ci` (0750) and the directories of the runner, the caches and the home, `/etc/aximem-ci` and
    `/usr/local/libexec/aximem-ci`.
 4. Downloads the pinned runner release, checks its SHA-256 and unpacks it; writes the manifest that `job-started.sh` uses.
-5. Installs the helper scripts (root-owned, not writable by the runner), `net.conf` and `runner.env`.
-6. Writes the four units (`aximem-ci-guard`, `-runner`, `-register`, `-check`), runs `systemd-analyze verify` on them, enables the
-   guard, registers the runner (`--disableupdate`, label `gpu`), enables the runner, and runs `check-runner.sh`.
+5. Installs the helper scripts (root-owned, not writable by the runner) and `runner.env`.
+6. Writes the three units (`aximem-ci-runner`, `-register`, `-check`).
+7. On a host that still has the network guard of an older install, [removes it](#removing-the-old-network-guard).
+8. Runs `systemd-analyze verify` on the units, registers the runner (`--disableupdate`, label `gpu`), enables the runner, and runs
+   `check-runner.sh`.
 
 Every file it replaces is copied first to `/var/backups/aximem-ci/<run>/files/...`, with a manifest. It is safe to run again: a
 file that did not change is left alone (`unchanged`), a second run with a new token and `--reregister` replaces the registration.
 `install-runner.sh rollback` undoes the last run (`--all`: every run), `install-runner.sh status` says what is installed.
 
 The preconditions it refuses on (so the maintainer is not surprised): a missing tool, no NVIDIA device, user namespaces disabled or
-restricted by AppArmor, a resolver on loopback, a Qdrant URL that is not `https` or does not resolve, less than 40 GiB free, a
-state directory under `/home`, `/media` or `/mnt` (the unit hides them), a bad checksum.
+restricted by AppArmor, no resolver outside loopback in `/etc/resolv.conf`, a Qdrant URL that is not `https`, less than 40 GiB
+free, a state directory under `/home`, `/media` or `/mnt` (the unit hides them), a bad checksum.
+
+The options `--dns` and `--qdrant-ip` of older versions are accepted and ignored (they only fed the guard), and so is
+`check-runner.sh --lan-host`.
+
+### Removing the old network guard
+
+`install` does it by itself, in an order that keeps the runner running, and does not restart the runner:
+
+1. the units are written without `Requires=aximem-ci-guard.service`, and `systemctl daemon-reload` reads them;
+2. a running runner gets its addresses back: `systemctl set-property --runtime aximem-ci-runner.service IPAddressAllow=any`;
+3. only now `systemctl disable --now aximem-ci-guard.service` (stopped while a unit still required it, it would stop the runner);
+4. the table `inet aximem_ci_guard` is deleted, if it is still loaded;
+5. the unit file, `guard.sh` and `net.conf` are removed (saved first, like every file the installer changes).
 
 ## Runbook
 
@@ -364,12 +315,11 @@ sudo systemctl disable --now aximem-ci-runner
 
 The runner goes offline at GitHub; a job that is running is killed; queued jobs wait, and a release started meanwhile waits at
 `gpu-tests` (there is no way to publish without the runner short of changing `release.yml` by pull request, which the tests make
-you justify). The guard table stays loaded (it only restricts the runner user). To remove everything:
+you justify). To remove everything:
 `sudo scripts/runner/install-runner.sh rollback --all --purge` (then delete the runner at GitHub if it is still listed:
 `gh api -X DELETE repos/Axiumine/aximem/actions/runners/<id>`; `gh api repos/Axiumine/aximem/actions/runners` lists the ids).
 
-**The runner shows offline.** `systemctl status aximem-ci-runner`, then `journalctl -u aximem-ci-runner -e`. Common causes: the guard
-table was flushed (`systemctl restart aximem-ci-guard aximem-ci-runner`; `nft list table inet aximem_ci_guard` shows the counters);
+**The runner shows offline.** `systemctl status aximem-ci-runner`, then `journalctl -u aximem-ci-runner -e`. Common causes:
 `pasta` could not start (user namespaces disabled or restricted); the PC has no network; the runner is not registered (exit
 status 78 stops the restarts) or was removed at GitHub. Run `sudo scripts/runner/check-runner.sh` to see what a job can reach.
 
@@ -397,11 +347,7 @@ use it, run `install-runner.sh install --qdrant-env-file <file>` (the changed `r
 `sudo systemctl restart aximem-ci-runner`. Rotate it whenever a job of unknown trust may have run, and once when the runner is first installed.
 
 **After a suspicious job.** Stop the runner, rotate the Qdrant key, delete the state directory's `runner/` and `home/`
-(`rollback --purge`, then install again), and read `journalctl -u aximem-ci-runner` and `nft list table inet aximem_ci_guard` (the
-counters show what the guard stopped).
-
-**The PC's firewall is flushed.** `systemctl restart nftables` flushes every table; the guard unit is `PartOf` it and loads the
-table again. The unit-level `IPAddressDeny` keeps the LAN closed meanwhile.
+(`rollback --purge`, then install again), and read `journalctl -u aximem-ci-runner`.
 
 ## Known risks
 
@@ -414,7 +360,8 @@ Written down so that nobody has to guess what is accepted:
   labels, or push a tag at a commit whose `release.yml` was changed, and run it there; the tests guard the files on `main`, not
   those of another commit. A compromised account of a writer is a compromised runner. Two-factor authentication is required in the
   organisation.
-* **The public Internet is open to jobs.** Like a hosted runner, with the difference that the key is in the environment.
+* **The LAN and the public Internet are open to jobs.** A malicious job can reach every other machine of the maintainer's network
+  and any host of the Internet, with the key in its environment. Accepted by the maintainer on 2026-12-21.
 * **It is not a virtual machine.** A job runs on the PC's kernel with unprivileged user namespaces enabled (this host's default);
   a kernel exploit from a job would be a local exploit on the PC. The unit removes what it can; a microVM would remove the class.
 * **A job can use all of the VRAM.** The preflight is a courtesy at the start, not a limit. The live service keeps what it holds,
@@ -423,8 +370,7 @@ Written down so that nobody has to guess what is accepted:
   that checks it could itself have been replaced. The assumption is that a malicious job already had the key; the response is the
   runbook above, not the manifest.
 * **Nothing here was run as root.** The units, the user and the real LAN could not be exercised by the session that wrote this.
-  What was proved without root: every rule and every probe in a model world with the real `nft` and `pasta`
-  (`selftest-network.sh`); the installer with all its files, modes, backup, rollback and secret handling in a scratch root; the
-  hooks and the preflight; `systemd-analyze security` and `verify` on the rendered units (only "file does not exist" for the
+  What was proved without root: the installer with all its files, modes, backup, rollback and secret handling in a scratch root;
+  the hooks and the preflight; `systemd-analyze security` and `verify` on the rendered units (only "file does not exist" for the
   scratch root). The first install on the PC is the first run of the units: the installer runs `check-runner.sh` at the end and
   stops the runner from being relied on when it fails, and the first `check-runner.sh` output is the proof to read.
