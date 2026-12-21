@@ -161,6 +161,16 @@ Three layers, so that one failing does not open the LAN:
    the PC for a job, because they all leave from `pasta` as that uid: the Qdrant port and the resolver port are accepted, anything
    local to the PC, any IPv6, any private or reserved range and any network of the PC is rejected, the rest is accepted. The
    runner unit requires the guard and checks it is loaded before every start.
+
+   The table hooks the output of the whole host, so its `output` chain has one rule, `meta skuid <runner uid> jump runner`,
+   and the policy is in the chain `runner`. A packet that the kernel sends by itself (IPv6 neighbour discovery, MLD, ICMP
+   errors, some echo replies) has no socket of a user: `meta skuid` cannot be read and no comparison with it matches, not even
+   `!=`. A rule `skuid != <uid> accept` let such packets fall to the drops, and on 2026-12-16 the maintainer's PC lost IPv6.
+   For the same reason the last packets of a connection that the runner has already closed are not filtered; the chain
+   accepted that connection when it was opened.
+
+   The installer does not restart a guard that is already loaded: after an install that changes `guard.sh`, run
+   `sudo systemctl restart aximem-ci-guard aximem-ci-runner`.
 3. **`IPAddressAllow` and `IPAddressDeny` in the unit**, enforced by the kernel for every process of the unit whatever happens to
    the nft table (`nftables.service` starts with `flush ruleset`, and the unit that loads the guard is restarted with it, but
    a flush in between must not open the LAN). They allow the Qdrant and resolver addresses and deny the private ranges.
@@ -173,7 +183,8 @@ runner. An allowlist by host name needs a filtering proxy; the nft table cannot 
 `scripts/runner/selftest-network.sh` needs no root. It builds a model of the situation in a throw-away user namespace (a host
 with live services, a LAN with a Qdrant address, a resolver, another machine, a gateway and one public address), loads the real
 `guard.sh` ruleset and starts the probes exactly as the unit does (`pasta`, no capability, an unprivileged uid), without the
-guard first (to show that the probes can reach the LAN) and then with it:
+guard first (to show that the probes can reach the LAN) and then with it. It also empties the IPv6 neighbour cache and
+connects to an IPv6 neighbour as another user, which works only when the neighbour solicitation of the kernel gets out:
 
 ```
 == with the guard
@@ -195,6 +206,8 @@ guard first (to show that the probes can reach the LAN) and then with it:
   PASS  docker-bridge-80         blocked
   PASS  ipv6-internet            blocked
   PASS  another uid of the host still reaches the LAN (the guard is keyed on the runner's uid)
+  PASS  IPv6 neighbour discovery of the kernel passes (another uid reaches an IPv6 neighbour that was not cached)
+  PASS  the runner's uid reaches no IPv6 neighbour
   PASS  guard.sh down removes the table and check then fails
 selftest-network.sh: all probes behave as the policy says
 ```
