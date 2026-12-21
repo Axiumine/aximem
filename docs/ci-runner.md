@@ -13,7 +13,7 @@ the maintainer's LAN.
 |---|---|
 | Decision | The maintainer, December 2026: the GPU PC runs the GPU checks, and the checks must be able to reach the Qdrant cluster. 2026-12-21: no IP protection guard anywhere on the LAN ([why](#what-the-runner-can-reach)) |
 | Runner | `actions/runner` 2.338.2, registered to `Axiumine/aximem` (repository level, so it can serve no other repository), name `pcgio-gpu`, labels `self-hosted, Linux, X64, gpu` |
-| Workflow | `.github/workflows/release.yml`, the only workflow, and in it only the jobs `gpu-tests`, `gpu-model-matrix` and `gpu-mutation` |
+| Workflow | `.github/workflows/release.yml`, the only workflow that uses this runner, and in it only the jobs `gpu-tests`, `gpu-model-matrix` and `gpu-mutation` |
 | Installed by | `scripts/runner/install-runner.sh`, run once by the maintainer as root ([Installing](#installing)) |
 | Turned off by | `sudo systemctl disable --now aximem-ci-runner` ([Runbook](#runbook)); while it is off a release waits at `gpu-tests` |
 
@@ -109,7 +109,7 @@ start one are those that need **write access to the repository**:
 | Push of a tag `v*.*.*` | yes | Only writers can push a tag. `scripts/release.sh tag` pushes it from the tip of `main`, after its local gates |
 | Manual run (`workflow_dispatch`) on `main` | yes | Only writers can start it: the dry run of a release. The `if` is true for `refs/heads/main` |
 | Manual run on any other branch | no | The `if` is false: the three GPU jobs are left out, and so is every job after them |
-| Push to a branch, pull request (from this repository or a fork), Dependabot | no | The workflow does not listen to them; there is no other workflow |
+| Push to a branch, pull request (from this repository or a fork), Dependabot | no | The workflow does not listen to them. The other workflow, `pr-agent.yml`, only calls the shared PR-Agent review and names no job of this runner |
 | `pull_request_target`, `workflow_run`, `schedule`, `repository_dispatch`, comments | not present | Nothing can start it from outside the repository or on its own |
 
 The concurrency group is `release-${{ github.ref }}` with `cancel-in-progress: false`: a second run of the same ref waits for
