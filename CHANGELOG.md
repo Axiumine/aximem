@@ -76,6 +76,18 @@ without the mark, with the commit that landed it, in the commit that lands it.
   job, its place in the chain, its `if`, the lack of a secret or Docker step and the input; `tests/integration/test_model_matrix_gate.py`
   runs the gate against a real scratch repository (base set, unset, forced, a bad base) and with a fake `docker` on the `PATH`.
 
+### Fixed
+
+- **The egress guard of the CI runner took IPv6 away from the whole host.** The `output` chain of `inet aximem_ci_guard`
+  began with `meta skuid != <runner uid> accept`. A packet that the kernel sends by itself (IPv6 neighbour discovery, MLD,
+  ICMP errors, some echo replies) has no socket of a user, so no comparison of `skuid` matches it: it fell through to the
+  drops of multicast and IPv6 (seen on the maintainer's PC on 2026-12-16: neighbour solicitations dropped, neighbour
+  advertisements to the router rejected). The chain now holds only `meta skuid <runner uid> jump runner`, and the policy,
+  unchanged, is in the chain `runner`. `scripts/runner/guard.sh`, `docs/ci-runner.md`;
+  `tests/architecture/test_gpu_runner.py` holds the shape, and `scripts/runner/selftest-network.sh` proves that an IPv6
+  neighbour that is not cached is still reached while the runner's uid stays blocked. An installed runner needs
+  `install-runner.sh install` again and then `systemctl restart aximem-ci-guard aximem-ci-runner`.
+
 ## [v1.0.0] - 2026-12-17
 
 ### Added

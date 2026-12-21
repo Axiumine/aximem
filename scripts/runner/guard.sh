@@ -11,6 +11,9 @@ set -euo pipefail
 # connect. It is the same pattern as the `aximem_guard` table that protects the metrics port, and it is loaded by a
 # oneshot unit (aximem-ci-guard.service) that this script serves.
 #
+# The table hooks the output of the whole host, so it has two chains: `output` sends the packets of the runner uid to
+# `runner`, which holds the policy, and leaves every other packet alone.
+#
 #   guard.sh render   print the ruleset
 #   guard.sh up       load it, replacing the table when it is already loaded
 #   guard.sh down     remove the table
@@ -149,10 +152,16 @@ render() {
     else
         printf '\tset attached4 {\n\t\ttype ipv4_addr\n\t\tflags interval\n\t\tauto-merge\n\t}\n'
     fi
+    # Jump on a match, never accept on a mismatch. A packet that the kernel sends by itself (IPv6 neighbour discovery,
+    # MLD, ICMP errors, some echo replies) has no socket that belongs to a user: `meta skuid` cannot be read, so no
+    # comparison with it matches, `!=` included. A rule `skuid != runner, accept` would let such a packet fall through to
+    # the drops below, and the whole host would lose IPv6.
     cat <<EOF
 	chain output {
 		type filter hook output priority -10; policy accept;
-		meta skuid != $uid accept
+		meta skuid $uid jump runner
+	}
+	chain runner {
 		ct state established,related accept
 		ip daddr $qdrant_ip tcp dport $qdrant_port counter accept comment "Qdrant"
 		ip daddr $dns_ip udp dport 53 counter accept comment "DNS"

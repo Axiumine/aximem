@@ -14,7 +14,8 @@ set -euo pipefail
 #   - "the runner": a process of an unprivileged uid that runs under `pasta`, exactly as aximem-ci-runner.service starts it,
 #     with the real ruleset of guard.sh loaded for that uid.
 # Then it tries to connect from the runner to every address and port that matters and compares the answer with the policy.
-# The same probes run first without the guard (to show that the probes can reach the LAN) and then with it.
+# The same probes run first without the guard (to show that the probes can reach the LAN) and then with it. It also proves
+# that a packet the kernel makes by itself (IPv6 neighbour discovery) still leaves the host.
 #
 #   selftest-network.sh            run it; exit 0 when every probe behaves as the policy says
 #   selftest-network.sh --verbose  also print the ruleset and the counters of the guard
@@ -33,6 +34,8 @@ QDRANT_IP=192.168.77.212
 OTHER_IP=192.168.77.50
 DNS_IP=192.168.77.230
 PUBLIC_IP=203.0.113.7
+HOST_IP6=fd00:77::10
+OTHER_IP6=fd00:77::50
 RUNNER_UID=1001
 OTHER_USER_UID=1002
 
@@ -78,12 +81,15 @@ for address in "$GATEWAY_IP" "$QDRANT_IP" "$OTHER_IP" "$DNS_IP" "$PUBLIC_IP"; do
 done
 ip -n lan link set lan-r up
 ip -n lan route add 192.168.77.0/24 dev lan-r
+# IPv6 on the same link. No duplicate address detection, so both addresses can be used at once.
+ip addr add "$HOST_IP6/64" dev lan-h nodad
+ip -n lan addr add "$OTHER_IP6/64" dev lan-r nodad
 
 cat >"$WORK/listen.py" <<'PY'
 import socket, sys, threading, time
 
 def serve(address, port):
-    server = socket.socket()
+    server = socket.socket(socket.AF_INET6 if ":" in address else socket.AF_INET)
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     server.bind((address, port))
     server.listen(16)
@@ -104,7 +110,8 @@ time.sleep(3600)
 PY
 
 ip netns exec lan /usr/bin/python3 -I "$WORK/listen.py" \
-    "$QDRANT_IP:6333" "$QDRANT_IP:443" "$QDRANT_IP:22" "$OTHER_IP:80" "$OTHER_IP:22" "$DNS_IP:53" "$DNS_IP:80" "$PUBLIC_IP:80" &
+    "$QDRANT_IP:6333" "$QDRANT_IP:443" "$QDRANT_IP:22" "$OTHER_IP:80" "$OTHER_IP:22" "$DNS_IP:53" "$DNS_IP:80" "$PUBLIC_IP:80" \
+    "$OTHER_IP6:80" &
 # The live services of the host: the Aximem MCP server, other local services, the metrics port, a node exporter on the LAN
 # address, and one on a high port that nobody lists (the reason the runner has a namespace of its own instead of a port list).
 /usr/bin/python3 -I "$WORK/listen.py" \
@@ -291,6 +298,26 @@ if echo "$other" | grep -q '^lan-host-80 reachable$'; then
     echo "  PASS  another uid of the host still reaches the LAN (the guard is keyed on the runner's uid)"
 else
     echo "  FAIL  another uid of the host lost the LAN: the guard is not keyed on the runner's uid"
+    failures=$((failures + 1))
+fi
+
+# 3b. A packet that the kernel makes by itself belongs to no user. Over IPv6 the host sends nothing to a neighbour it does not
+#     know before it has asked for its link address (a neighbour solicitation, multicast), so the cache is emptied first and
+#     the connection of another user works only when the guard lets the kernel's question out.
+ip -6 neigh flush dev lan-h
+other="$(setpriv --reuid="$OTHER_USER_UID" --regid="$OTHER_USER_UID" --clear-groups -- /usr/bin/python3 -I -c "$PROBE" "lan-host-ipv6 $OTHER_IP6 80" 2>&1 || true)"
+if echo "$other" | grep -q '^lan-host-ipv6 reachable$'; then
+    echo "  PASS  IPv6 neighbour discovery of the kernel passes (another uid reaches an IPv6 neighbour that was not cached)"
+else
+    echo "  FAIL  the guard stopped a packet of the kernel: the host lost IPv6 neighbour discovery"
+    failures=$((failures + 1))
+fi
+# The runner's uid stays without IPv6, also outside pasta (which carries IPv4 only) and with the neighbour now known.
+own="$(setpriv --reuid="$RUNNER_UID" --regid="$RUNNER_UID" --clear-groups -- /usr/bin/python3 -I -c "$PROBE" "lan-host-ipv6 $OTHER_IP6 80" 2>&1 || true)"
+if echo "$own" | grep -q '^lan-host-ipv6 blocked$'; then
+    echo "  PASS  the runner's uid reaches no IPv6 neighbour"
+else
+    echo "  FAIL  the runner's uid reaches an IPv6 neighbour, or the probe printed nothing"
     failures=$((failures + 1))
 fi
 

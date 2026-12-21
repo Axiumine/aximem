@@ -166,26 +166,34 @@ def _render(tmp_path, **environment):
     )
 
 
-def _rules(tmp_path):
-    """The rules of the output chain of the rendered table, one string each."""
+def _rules(tmp_path, chain):
+    """The rules of one chain of the rendered table, one string each."""
     result = _render(tmp_path)
     assert result.returncode == 0, result.stderr
-    chain = result.stdout.split("chain output {", 1)[1]
-    return result.stdout, [line.strip() for line in chain.splitlines() if line.strip() and line.strip() != "}"]
+    body = result.stdout.split(f"chain {chain} {{", 1)[1].split("\n\t}", 1)[0]
+    return result.stdout, [line.strip() for line in body.splitlines() if line.strip()]
 
 
 def test_the_guard_table_hooks_the_output_of_the_host_before_the_other_tables(tmp_path):
-    text, rules = _rules(tmp_path)
+    text, rules = _rules(tmp_path, "output")
 
     assert "table inet aximem_ci_guard {" in text
-    assert rules[0].startswith("type filter hook output priority -10;")
-    assert rules[1] == "meta skuid != 993 accept"  # every other user of the host is left alone
+    assert rules[0].startswith("type filter hook output priority -10; policy accept;")
+    assert rules[1:] == ["meta skuid 993 jump runner"]  # only the runner's packets meet the policy
+
+
+def test_the_guard_never_decides_by_a_uid_that_a_packet_of_the_kernel_does_not_have(tmp_path):
+    """A packet without a socket of a user (IPv6 neighbour discovery) matches no comparison of ``skuid``, ``!=`` included."""
+    result = _render(tmp_path)
+
+    assert result.returncode == 0, result.stderr
+    assert "skuid !=" not in result.stdout
+    assert "jump runner" in result.stdout
 
 
 def test_the_guard_ruleset_reads_in_the_order_of_the_policy(tmp_path):
-    _, rules = _rules(tmp_path)
+    _, rules = _rules(tmp_path, "runner")
     order = [
-        "meta skuid != 993 accept",
         "ct state established,related accept",
         "ip daddr 192.168.77.212 tcp dport 6333 counter accept",
         "ip daddr 192.168.77.230 udp dport 53 counter accept",
