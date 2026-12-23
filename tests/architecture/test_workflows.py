@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""The rules of the pipeline: ``release.yml``, the PR-Agent review, and hooks that run one gate at a time without a GPU.
+"""The rules of the pipeline: ``release.yml``, ``ci.yml``, the PR-Agent review, and hooks that run one quick gate at a time.
 
-The only workflow that runs on a pull request is ``pr-agent.yml``, a call of the shared review workflow with no step of its own.
+Two workflows run on a pull request: ``pr-agent.yml``, a call of the shared review workflow with no step of its own, and
+``ci.yml``, the gates that are too slow for a hook (semgrep, pylint, architecture), which can never reach the GPU runner.
 ``release.yml`` runs on a release tag, or by hand as a dry run that publishes
 nothing, its jobs strictly one after the other: four on hosted runners and exactly three (``gpu-tests``, ``gpu-model-matrix``,
 ``gpu-mutation``) on the self-hosted GPU runner (docs/ci-runner.md), whose rules are in ``test_gpu_release_jobs.py``.
@@ -23,6 +24,17 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS_DIR = ROOT / ".github" / "workflows"
 RELEASE = WORKFLOWS_DIR / "release.yml"
 PR_AGENT = WORKFLOWS_DIR / "pr-agent.yml"
+CI = WORKFLOWS_DIR / "ci.yml"
+CI_TEXT = CI.read_text(encoding="utf-8")
+CI_DOCUMENT = yaml.safe_load(CI_TEXT)
+CI_JOB = CI_DOCUMENT["jobs"]["static"]
+CI_GATES = ["semgrep", "pylint", "architecture"]
+# A fork gets a hosted runner and Dependabot its own. `podman` is a label that the GPU runner does not have: it runs no container.
+CI_RUNS_ON = (
+    "${{ github.event.pull_request.head.repo.fork && fromJSON('[\"ubuntu-latest\"]') "
+    "|| github.event.pull_request.user.login == 'dependabot[bot]' && 'dependabot-ci' "
+    "|| fromJSON('[\"self-hosted\",\"Linux\",\"X64\",\"podman\"]') }}"
+)
 TEXT = RELEASE.read_text(encoding="utf-8")
 DOCUMENT = yaml.safe_load(TEXT)
 TRIGGERS = DOCUMENT.get("on", DOCUMENT.get(True))  # YAML reads a bare `on` as the boolean True
@@ -37,16 +49,16 @@ PINNED_ACTION = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
 COMMIT_GATES = [
     "ruff", "imports", "bandit", "vulture", "radon-cc", "radon-mi", "code-caps", "shellcheck", "actionlint", "reuse",
 ]
-PUSH_GATES = [*COMMIT_GATES, "semgrep", "mypy", "pylint", "architecture"]
-RELEASE_GATES = [*PUSH_GATES, "package", "wheel", "sbom", "trivy", "malware", "vex"]
+PUSH_GATES = [*COMMIT_GATES, "mypy"]
+RELEASE_GATES = [*COMMIT_GATES, "semgrep", "mypy", "pylint", "architecture", "package", "wheel", "sbom", "trivy", "malware", "vex"]
 
 
 def _runs(job):
     return [step.get("run", "") for step in JOBS[job]["steps"]]
 
 
-def test_the_workflows_are_release_yml_and_pr_agent_yml_and_there_is_no_dependabot():
-    assert sorted(path.name for path in WORKFLOWS_DIR.iterdir()) == ["pr-agent.yml", "release.yml"]
+def test_the_workflows_are_ci_yml_release_yml_and_pr_agent_yml_and_there_is_no_dependabot():
+    assert sorted(path.name for path in WORKFLOWS_DIR.iterdir()) == ["ci.yml", "pr-agent.yml", "release.yml"]
     assert not (ROOT / ".github" / "dependabot.yml").exists()
 
 
@@ -57,6 +69,40 @@ def test_pr_agent_only_calls_the_shared_review_workflow_at_a_commit():
     assert not {"steps", "runs-on"} & set(jobs["pr-agent"])
     assert jobs["pr-agent"]["uses"].startswith("Axiumine/qodo-stack/.github/workflows/pr-agent-review.yml@")
     assert PINNED_ACTION.fullmatch(jobs["pr-agent"]["uses"])
+
+
+def test_ci_runs_on_a_pull_request_into_main_and_on_nothing_else():
+    assert CI_DOCUMENT.get("on", CI_DOCUMENT.get(True)) == {"pull_request": {"branches": ["main"]}}
+    assert CI_DOCUMENT["concurrency"] == {"group": "ci-${{ github.ref }}", "cancel-in-progress": True}
+    assert list(CI_DOCUMENT["jobs"]) == ["static"]
+
+
+def test_ci_has_a_read_only_token_no_secret_and_pinned_actions():
+    assert CI_DOCUMENT["permissions"] == {"contents": "read"}
+    assert "permissions" not in CI_JOB
+    assert "secrets." not in CI_TEXT
+    assert not {"container", "services", "strategy", "environment", "if"} & set(CI_JOB)
+    assert CI_JOB["timeout-minutes"] in range(1, 31)
+    for step in CI_JOB["steps"]:
+        assert "uses" not in step or PINNED_ACTION.fullmatch(step["uses"]), step
+    assert CI_JOB["steps"][0]["with"]["persist-credentials"] is False
+
+
+def test_ci_sends_a_fork_to_a_hosted_runner_and_no_pull_request_to_the_gpu_runner():
+    assert CI_JOB["runs-on"] == CI_RUNS_ON
+    # GitHub gives a job to a runner that has every label of the job: `podman` is one that pcgio-gpu (scripts/runner) has not
+    assert "podman" not in {"self-hosted", "linux", "x64", "gpu"}
+    installer = (ROOT / "scripts" / "runner" / "install-runner.sh").read_text(encoding="utf-8")
+    assert 'LABEL="gpu"' in installer
+
+
+def test_ci_runs_the_gates_that_the_hooks_leave_out():
+    runs = [step["run"] for step in CI_JOB["steps"] if "run" in step]
+
+    assert runs[1:] == [f"uv run --frozen --no-sync python -m scripts.quality gate {name}" for name in CI_GATES]
+    assert set(CI_GATES) | set(PUSH_GATES) == set(RELEASE_GATES[: RELEASE_GATES.index("package")])
+    assert not set(CI_GATES) & set(PUSH_GATES)
+    assert not any("continue-on-error" in step or "if" in step for step in CI_JOB["steps"])
 
 
 def test_it_runs_on_a_version_tag_or_by_hand_and_on_nothing_else():

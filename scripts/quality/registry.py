@@ -80,12 +80,14 @@ GPU_PROCESSES: dict[str, int] = {
 # The hooks and the release run gates that need neither a GPU nor Docker, one at a time: the first failure stops the stage.
 # The other gates of GATES (snapshots, tests-fast, tests, e2e-qdrant, coverage, memray, model-matrix, qodana, mutation)
 # join the pipeline after 1.0.0; until then `gate <name>` runs them.
+# The hooks hold only quick gates (about a minute each). semgrep, pylint and the architecture tests take longer: every pull
+# request runs them (.github/workflows/ci.yml), and so does the release.
 _COMMIT = [
     "ruff", "imports", "bandit", "vulture", "radon-cc", "radon-mi", "code-caps", "shellcheck", "actionlint", "reuse",
 ]
-_PUSH = [*_COMMIT, "semgrep", "mypy", "pylint", "architecture"]
+_PUSH = [*_COMMIT, "mypy"]
 # `release` is what release.yml runs before it builds anything.
-_RELEASE = [*_PUSH, "package", "wheel", "sbom", "trivy", "malware", "vex"]
+_RELEASE = [*_COMMIT, "semgrep", "mypy", "pylint", "architecture", "package", "wheel", "sbom", "trivy", "malware", "vex"]
 
 # Groups run in order and a failed group stops the stage; each group holds one gate.
 STAGES: dict[str, list[list[str]]] = {

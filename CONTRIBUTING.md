@@ -21,8 +21,8 @@ Aximem on a Mac, send a pull request with an MLX backend:
 * Like the NVIDIA path, it runs the real models: no stub, no test-only embedder, no skipped test
   ([testing philosophy](AGENTS.md#testing-philosophy)).
 * The pull request says which Mac (chip and memory) and which macOS version it was tested on, and shows the test run.
-  Do not add a workflow, a job or a runner: the repository has one workflow, the release, whose three GPU jobs are the only use
-  of the self-hosted runner, and `tests/architecture/test_workflows.py` and `tests/architecture/test_gpu_release_jobs.py` fail on anything else.
+  Do not add a workflow, a job or a runner: the repository has the release, whose three GPU jobs are the only use of the
+  self-hosted GPU runner, the pull-request checks (`ci.yml`) and the review (`pr-agent.yml`), and `tests/architecture/test_workflows.py` and `tests/architecture/test_gpu_release_jobs.py` fail on anything else.
 
 The maintainer decides whether to merge it. No other platform is planned or considered.
 
@@ -72,8 +72,8 @@ the [contributors guide](docs/contributors.md).
 The slow gates (the full suites on a real Qdrant node and a three-node cluster, 100 % coverage, memory budgets, Qodana,
 mutation) are in no hook; the maintainer runs them by hand on a machine with an NVIDIA GPU
 (`uv run python -m scripts.quality gate <name>`), and a release runs them before it publishes
-([docs/release.md](docs/release.md)). A pull request must pass the `pre-push` hook and its own tests. No workflow runs on a
-pull request.
+([docs/release.md](docs/release.md)). A pull request must pass the `pre-push` hook, the job `static` of `ci.yml`
+(semgrep, pylint, architecture tests) and its own tests. No workflow runs the test suites on a pull request.
 
 ## Rules for code
 
@@ -152,8 +152,9 @@ request says what changed and why, and links the issue it closes.
 **Merge conditions.** The maintainer merges a contributor's pull request only when all of these hold:
 
 1. the maintainer, who is not its author, has read the change and the open review comments are answered;
-2. the `pre-push` hook passes on the result, and the branch is up to date with `main`;
-3. the maintainer has run the tests of the code that changed, because no hook and no workflow that checks a pull request runs them (a release runs them before it publishes).
+2. the `pre-push` hook and the job `static` of `ci.yml` pass on the result, and the branch is up to date with `main`;
+3. the maintainer has run the tests of the code that changed, because no hook and no workflow that checks a pull request runs the integration or end-to-end suites (a release runs them
+   before it publishes).
 
 Aximem has one maintainer, so the reading in the first condition is the lead's, and no other maintainer reviews a
 contributor's pull request. The merge is a merge commit, made by the maintainer through GitHub.

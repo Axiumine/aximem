@@ -35,11 +35,13 @@ def test_every_stage_gate_is_registered():
 
 
 def test_required_tools_are_gated_before_push():
+    """semgrep, pylint and the architecture tests are not: they are too slow for a hook, so every pull request runs them."""
     pre_push = {name for group in registry.STAGES["pre-push"] for name in group}
     assert {
-        "ruff", "mypy", "pylint", "bandit", "vulture", "semgrep", "radon-cc", "radon-mi", "code-caps",
-        "shellcheck", "actionlint", "reuse", "architecture",
+        "ruff", "mypy", "bandit", "vulture", "radon-cc", "radon-mi", "code-caps", "shellcheck", "actionlint", "reuse",
     } <= pre_push
+    assert not pre_push & {"semgrep", "pylint", "architecture"}
+    assert {"semgrep", "pylint", "architecture"} <= {name for group in registry.STAGES["release"] for name in group}
 
 
 def test_the_package_that_a_build_of_this_checkout_makes_holds_the_source_only():

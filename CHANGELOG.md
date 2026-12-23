@@ -13,6 +13,12 @@ without the mark, with the commit that landed it, in the commit that lands it.
 
 ## [Unreleased]
 
+### Changed
+
+- **The Git hooks hold only quick gates.** `semgrep`, `pylint` and the architecture tests left the `pre-push` hook: the new
+  workflow `ci.yml` runs them on every pull request into `main`, with the same commands and thresholds, and the `release`
+  stage still runs them too. `.github/workflows/pr-agent.yml` got the licence header that the `reuse` gate asks for.
+
 ### Removed
 
 - **The network guard of the CI runner** (the maintainer's decision of 2026-12-21: no IP protection guard anywhere on the LAN; it

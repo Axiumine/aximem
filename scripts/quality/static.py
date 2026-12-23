@@ -35,7 +35,7 @@ SEMGREP_VERSION = "1.190.0"
 # digest cannot. To move to a newer one: `docker buildx imagetools inspect semgrep/semgrep:<version>` (the "Digest:" line)
 SEMGREP_IMAGE_DIGEST = "sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402"
 RADON_BAD_CC = "CDEF"
-# The registry packs of the semgrep gate: pre-push and release run them (they need the network); a run on staged files
+# The registry packs of the semgrep gate: a pull request and the release run them (they need the network); a run on staged files
 # keeps to the local rules. SEMGREP_PACKS in the environment replaces them, and empty leaves them out.
 SEMGREP_PACKS = "p/python p/security-audit"
 SHELL_INTERPRETERS = frozenset({"sh", "bash", "dash", "ksh"})

@@ -12,7 +12,7 @@ snapshot of an older revision (last exported 2026-10-08, before the graph, repos
 restructuring); use the overview's advisories to read relevant sections rather than the whole file,
 and trust the overview and the source where they differ.
 
-Run `uv run pytest tests/architecture/` before submitting code changes; the `pre-push` hook runs the same check.
+Run `uv run pytest tests/architecture/` before submitting code changes; `ci.yml` runs the same check on every pull request.
 It checks imports, verifies that every `app` module is scanned, and proves each rule rejects
 forbidden dependencies; see [the rules and validation notes](dev/architecture-tests.md).
 
@@ -47,10 +47,11 @@ The `commit-msg` hook enforces the commit message format (`[🤖 ]<type>(<scope>
 Hooks table in [docs/quality-gates.md](quality-gates.md#hooks).
 
 `pre-commit` checks staged files (lint, import boundaries, security, dead code, complexity, size caps, shell scripts and
-workflows, license notices); `pre-push` runs those over the whole project, then semgrep, types, pylint and the architecture
-tests. Gates run one at a time and the first failure stops the hook. No hook needs a GPU or Docker.
+workflows, license notices); `pre-push` runs those over the whole project, then the type check. Gates run one at a time and
+the first failure stops the hook. No hook needs a GPU or Docker. semgrep, pylint and the architecture tests are too slow for
+a hook: `ci.yml` runs them on every pull request.
 
-**No hook and no pull request workflow runs the tests; only a release does, before it publishes.** Run the suites of the code you touched yourself (see
+**No hook and no pull request workflow runs the integration or end-to-end suites; only a release does, before it publishes.** Run the suites of the code you touched yourself (see
 [Testing Philosophy](#testing-philosophy)); the coverage, memory, model-matrix, Qodana and mutation gates run by
 `uv run python -m scripts.quality gate <name>` (to add a model see [Adding a model](quality-gates.md#adding-a-model)).
 Commit before you push: the gates test the working tree. The details are in [quality-gates.md](quality-gates.md).
@@ -65,7 +66,7 @@ Everyday commands:
 ```bash
 uv run python -m scripts.quality stage pre-commit            # what the commit hook runs
 uv run python -m scripts.quality gate mypy                   # one gate, whole project
-SKIP=semgrep git push                                        # skip named gates once; say so in the PR
+SKIP=mypy git push                                           # skip named gates once; say so in the PR
 ONLY=mypy uv run python -m scripts.quality stage pre-commit  # only these gates
 QUALITY_FULL=1 git commit                                    # pre-commit over the whole project
 MUTATION_TARGETS='app.utils.*' uv run python -m scripts.quality gate mutation   # mutate these modules alone
@@ -292,9 +293,10 @@ uv run python -m scripts.quality gate ruff
 
 ## CI/CD Workflows
 
-There is one workflow, `release.yml`. It runs on a release tag `v<version>`, and by hand as a dry run that publishes
-nothing; no workflow runs on a branch or a pull request. What its jobs do is in [Releasing Aximem](release.md), and its
-rules are held by `tests/architecture/test_workflows.py`.
+`release.yml` runs on a release tag `v<version>`, and by hand as a dry run that publishes nothing. What its jobs do is in
+[Releasing Aximem](release.md). `ci.yml` runs on every pull request into `main`: one job, `static`, with the gates `semgrep`,
+`pylint` and `architecture`; a pull request of a fork runs on a hosted runner, and no pull request on the GPU runner.
+`pr-agent.yml` calls the shared review. The rules of the workflows are held by `tests/architecture/test_workflows.py`.
 
 ## Creating a Release
 

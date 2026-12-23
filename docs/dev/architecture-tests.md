@@ -22,7 +22,7 @@ uv run --frozen pytest tests/architecture/ -v
 
 The pytest command includes the real repository check, source-file coverage, and rule proofs.
 It needs no Qdrant, model downloads, or service credentials after dependencies are installed.
-It runs in the `pre-push` hook and in the `release` stage (no GPU).
+It runs on every pull request (`ci.yml`) and in the `release` stage (no GPU).
 Branch protection must separately require that job to block merges.
 
 ## How the rules are tested
