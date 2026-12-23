@@ -4,7 +4,7 @@
 """The rules of the pipeline: ``release.yml``, ``ci.yml``, the PR-Agent review, and hooks that run one quick gate at a time.
 
 Two workflows run on a pull request: ``pr-agent.yml``, a call of the shared review workflow with no step of its own, and
-``ci.yml``, the gates that are too slow for a hook (semgrep, pylint, architecture), on a hosted runner.
+``ci.yml``, the gates that are too slow for a hook (pylint, semgrep, architecture), on a hosted runner.
 ``release.yml`` runs on a release tag, or by hand as a dry run that publishes
 nothing, its jobs strictly one after the other: four on hosted runners and exactly three (``gpu-tests``, ``gpu-model-matrix``,
 ``gpu-mutation``) on the self-hosted GPU runner (docs/ci-runner.md), whose rules are in ``test_gpu_release_jobs.py``.
@@ -28,7 +28,7 @@ CI = WORKFLOWS_DIR / "ci.yml"
 CI_TEXT = CI.read_text(encoding="utf-8")
 CI_DOCUMENT = yaml.safe_load(CI_TEXT)
 CI_JOB = CI_DOCUMENT["jobs"]["static"]
-CI_GATES = ["semgrep", "pylint", "architecture"]
+CI_GATES = ["pylint", "semgrep", "architecture"]
 TEXT = RELEASE.read_text(encoding="utf-8")
 DOCUMENT = yaml.safe_load(TEXT)
 TRIGGERS = DOCUMENT.get("on", DOCUMENT.get(True))  # YAML reads a bare `on` as the boolean True

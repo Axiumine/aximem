@@ -34,9 +34,9 @@ jobs:
           enable-cache: false
       # No gate here loads TensorRT: its 3.8 GB libraries are left out (and `--no-sync` below keeps them out).
       - run: uv sync --locked --all-extras --dev --no-install-package tensorrt-cu13-libs
-      - name: semgrep
-        run: uv run --frozen --no-sync python -m scripts.quality gate semgrep
       - name: pylint
         run: uv run --frozen --no-sync python -m scripts.quality gate pylint
+      - name: semgrep
+        run: uv run --frozen --no-sync python -m scripts.quality gate semgrep
       - name: Architecture tests
         run: uv run --frozen --no-sync python -m scripts.quality gate architecture
