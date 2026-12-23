@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 # The checks that are too slow for the Git hooks (docs/quality-gates.md), on every pull request into main: the semgrep rules,
-# the pylint score and the architecture tests. No secret and no GPU. A pull request of a fork runs on a GitHub-hosted runner.
-# The self-hosted labels include `podman`, which the GPU runner does not have, so no job of this file can be given to it
+# the pylint score and the architecture tests. No secret and no GPU. Every pull request, a fork's too, runs on a GitHub-hosted
+# runner: the GPU runner carries the default labels of a runner of one's own, so a job that asks for those could be given to it
 # (docs/ci-runner.md; tests/architecture/test_workflows.py holds it).
 
 name: CI
@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   static:
-    runs-on: ${{ github.event.pull_request.head.repo.fork && fromJSON('["ubuntu-latest"]') || github.event.pull_request.user.login == 'dependabot[bot]' && 'dependabot-ci' || fromJSON('["self-hosted","Linux","X64","podman"]') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

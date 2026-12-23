@@ -163,7 +163,7 @@ whole project.
 |---|---|
 | `git commit` | stage `pre-commit` |
 | `git push` | stage `pre-push` |
-| `ci.yml`, job `static`, on a pull request into `main` | gates `semgrep`, `pylint`, `architecture`, on a self-hosted runner that is not the GPU runner (a fork: a GitHub-hosted Ubuntu runner) |
+| `ci.yml`, job `static`, on a pull request into `main` | gates `semgrep`, `pylint`, `architecture`, on a GitHub-hosted Ubuntu runner |
 | `scripts/release.sh tag`, before the tag exists | gates `qodana`, then `e2e-qdrant`, on the machine of whoever releases (Docker, and the Qodana token) |
 | `release.yml`, job `checks`, on a tag `v<version>` or started by hand | stage `release`, on a GitHub-hosted Ubuntu runner ([release.md](release.md)) |
 | `release.yml`, jobs `gpu-tests`, then `gpu-model-matrix`, then `gpu-mutation`, on a tag or a run of `main` by hand | the GPU preflight, a Qdrant node of the job, then gates `tests`, `coverage`, `memray`; then gate `model-matrix` (it runs only when a file of the models changed since the previous release, else it reports `SKIP`); then gate `mutation`, on the self-hosted GPU runner ([ci-runner.md](ci-runner.md)) |

@@ -295,7 +295,7 @@ uv run python -m scripts.quality gate ruff
 
 `release.yml` runs on a release tag `v<version>`, and by hand as a dry run that publishes nothing. What its jobs do is in
 [Releasing Aximem](release.md). `ci.yml` runs on every pull request into `main`: one job, `static`, with the gates `semgrep`,
-`pylint` and `architecture`; a pull request of a fork runs on a hosted runner, and no pull request on the GPU runner.
+`pylint` and `architecture`, on a hosted runner; no pull request runs on the GPU runner.
 `pr-agent.yml` calls the shared review. The rules of the workflows are held by `tests/architecture/test_workflows.py`.
 
 ## Creating a Release

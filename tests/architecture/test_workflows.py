@@ -4,7 +4,7 @@
 """The rules of the pipeline: ``release.yml``, ``ci.yml``, the PR-Agent review, and hooks that run one quick gate at a time.
 
 Two workflows run on a pull request: ``pr-agent.yml``, a call of the shared review workflow with no step of its own, and
-``ci.yml``, the gates that are too slow for a hook (semgrep, pylint, architecture), which can never reach the GPU runner.
+``ci.yml``, the gates that are too slow for a hook (semgrep, pylint, architecture), on a hosted runner.
 ``release.yml`` runs on a release tag, or by hand as a dry run that publishes
 nothing, its jobs strictly one after the other: four on hosted runners and exactly three (``gpu-tests``, ``gpu-model-matrix``,
 ``gpu-mutation``) on the self-hosted GPU runner (docs/ci-runner.md), whose rules are in ``test_gpu_release_jobs.py``.
@@ -29,12 +29,6 @@ CI_TEXT = CI.read_text(encoding="utf-8")
 CI_DOCUMENT = yaml.safe_load(CI_TEXT)
 CI_JOB = CI_DOCUMENT["jobs"]["static"]
 CI_GATES = ["semgrep", "pylint", "architecture"]
-# A fork gets a hosted runner and Dependabot its own. `podman` is a label that the GPU runner does not have: it runs no container.
-CI_RUNS_ON = (
-    "${{ github.event.pull_request.head.repo.fork && fromJSON('[\"ubuntu-latest\"]') "
-    "|| github.event.pull_request.user.login == 'dependabot[bot]' && 'dependabot-ci' "
-    "|| fromJSON('[\"self-hosted\",\"Linux\",\"X64\",\"podman\"]') }}"
-)
 TEXT = RELEASE.read_text(encoding="utf-8")
 DOCUMENT = yaml.safe_load(TEXT)
 TRIGGERS = DOCUMENT.get("on", DOCUMENT.get(True))  # YAML reads a bare `on` as the boolean True
@@ -88,12 +82,10 @@ def test_ci_has_a_read_only_token_no_secret_and_pinned_actions():
     assert CI_JOB["steps"][0]["with"]["persist-credentials"] is False
 
 
-def test_ci_sends_a_fork_to_a_hosted_runner_and_no_pull_request_to_the_gpu_runner():
-    assert CI_JOB["runs-on"] == CI_RUNS_ON
-    # GitHub gives a job to a runner that has every label of the job: `podman` is one that pcgio-gpu (scripts/runner) has not
-    assert "podman" not in {"self-hosted", "linux", "x64", "gpu"}
-    installer = (ROOT / "scripts" / "runner" / "install-runner.sh").read_text(encoding="utf-8")
-    assert 'LABEL="gpu"' in installer
+def test_ci_runs_every_pull_request_on_a_hosted_runner():
+    """The GPU runner has the default labels of a self-hosted runner, so no job of a pull request asks for them."""
+    assert CI_JOB["runs-on"] == "ubuntu-latest"
+    assert "self-hosted" not in CI_TEXT
 
 
 def test_ci_runs_the_gates_that_the_hooks_leave_out():

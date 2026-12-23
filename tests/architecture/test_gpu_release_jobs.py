@@ -86,9 +86,7 @@ def test_exactly_three_jobs_of_the_release_workflow_run_on_a_self_hosted_runner(
 
     assert sorted(path.name for path in WORKFLOWS_DIR.iterdir()) == ["ci.yml", "pr-agent.yml", "release.yml"]
     assert on_self_hosted == GPU_JOBS
-    # ci.yml names other self-hosted runners, never this one: test_workflows.py holds its labels
-    assert sorted(mentioning) == ["ci.yml", "release.yml"]
-    assert "gpu" not in yaml.safe_load((WORKFLOWS_DIR / "ci.yml").read_text(encoding="utf-8"))["jobs"]["static"]["runs-on"]
+    assert mentioning == ["release.yml"]
 
 
 @pytest.mark.parametrize("name", GPU_JOBS)

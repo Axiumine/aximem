@@ -109,7 +109,7 @@ start one are those that need **write access to the repository**:
 | Push of a tag `v*.*.*` | yes | Only writers can push a tag. `scripts/release.sh tag` pushes it from the tip of `main`, after its local gates |
 | Manual run (`workflow_dispatch`) on `main` | yes | Only writers can start it: the dry run of a release. The `if` is true for `refs/heads/main` |
 | Manual run on any other branch | no | The `if` is false: the three GPU jobs are left out, and so is every job after them |
-| Push to a branch, pull request (from this repository or a fork), Dependabot | no | The workflow does not listen to them. Of the other workflows, `pr-agent.yml` only calls the shared PR-Agent review, and `ci.yml` asks for the label `podman`, which this runner does not have, so none of its jobs can be given to it |
+| Push to a branch, pull request (from this repository or a fork), Dependabot | no | The workflow does not listen to them. Of the other workflows, `pr-agent.yml` only calls the shared PR-Agent review, and `ci.yml` runs on GitHub-hosted runners only. No job of a pull request may ask for `self-hosted, Linux, X64`: this runner has those labels too |
 | `pull_request_target`, `workflow_run`, `schedule`, `repository_dispatch`, comments | not present | Nothing can start it from outside the repository or on its own |
 
 The concurrency group is `release-${{ github.ref }}` with `cancel-in-progress: false`: a second run of the same ref waits for

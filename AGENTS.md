@@ -101,7 +101,7 @@ step of the workflow.
 the other, `checks` on a hosted runner, `gpu-tests`, `gpu-model-matrix` and `gpu-mutation` on the self-hosted GPU runner
 ([docs/ci-runner.md](docs/ci-runner.md)), then the build, the GitHub release and the upload to PyPI
 ([docs/release.md](docs/release.md)). On a pull request into `main`, `ci.yml` runs the
-gates `semgrep`, `pylint` and `architecture` (never on the GPU runner), and `pr-agent.yml` the review; there is no Dependabot. Exactly those
+gates `semgrep`, `pylint` and `architecture` on a hosted runner, and `pr-agent.yml` the review; there is no Dependabot. Exactly those
 three jobs use the runner, and only for a tag push or a run of `main` by hand: with a read-only token, no secret, no Docker or
 container, and every action pinned to a commit. `gpu-model-matrix` is never left out by a condition (that would leave out every
 job after it): its gate reports `SKIP` when no file of the models changed since the previous release, and the job passes.
