@@ -39,6 +39,9 @@ GPU_JOBS = ["gpu-tests", "gpu-model-matrix", "gpu-mutation"]
 HOSTED_JOBS = [name for name in CHAIN if name not in GPU_JOBS]
 PUBLISHING_JOBS = ["github-release", "publish"]
 PINNED_ACTION = re.compile(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}")
+# The one reference that is not a commit: the shared review, at its version tag. The runners of the review accept only
+# `@refs/tags/v1`, so a commit SHA would leave the job without one. The exemption is this exact workflow at this exact ref.
+REVIEW_WORKFLOW = "Axiumine/qodo-stack/.github/workflows/pr-agent-review.yml@v1"
 
 COMMIT_GATES = [
     "ruff", "imports", "bandit", "vulture", "radon-cc", "radon-mi", "code-caps", "shellcheck", "actionlint", "reuse",
@@ -56,13 +59,12 @@ def test_the_workflows_are_ci_yml_release_yml_and_pr_agent_yml_and_there_is_no_d
     assert not (ROOT / ".github" / "dependabot.yml").exists()
 
 
-def test_pr_agent_only_calls_the_shared_review_workflow_at_a_commit():
+def test_pr_agent_only_calls_the_shared_review_workflow_at_its_version_tag():
     jobs = yaml.safe_load(PR_AGENT.read_text(encoding="utf-8"))["jobs"]
 
     assert list(jobs) == ["pr-agent"]
     assert not {"steps", "runs-on"} & set(jobs["pr-agent"])
-    assert jobs["pr-agent"]["uses"].startswith("Axiumine/qodo-stack/.github/workflows/pr-agent-review.yml@")
-    assert PINNED_ACTION.fullmatch(jobs["pr-agent"]["uses"])
+    assert jobs["pr-agent"]["uses"] == REVIEW_WORKFLOW
 
 
 def test_ci_runs_on_a_pull_request_into_main_and_on_nothing_else():
