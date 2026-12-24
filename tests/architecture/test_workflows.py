@@ -91,9 +91,9 @@ def test_ci_runs_every_pull_request_on_a_hosted_runner():
 
 
 def test_ci_runs_the_gates_that_the_hooks_leave_out():
-    runs = [step["run"] for step in CI_JOB["steps"] if "run" in step]
+    gates = [step["run"] for step in CI_JOB["steps"] if "scripts.quality gate" in step.get("run", "")]
 
-    assert runs[1:] == [f"uv run --frozen --no-sync python -m scripts.quality gate {name}" for name in CI_GATES]
+    assert gates == [f"uv run --frozen --no-sync python -m scripts.quality gate {name}" for name in CI_GATES]
     assert set(CI_GATES) | set(PUSH_GATES) == set(RELEASE_GATES[: RELEASE_GATES.index("package")])
     assert not set(CI_GATES) & set(PUSH_GATES)
     assert not any("continue-on-error" in step or "if" in step for step in CI_JOB["steps"])

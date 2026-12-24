@@ -70,7 +70,7 @@
   "tests_documented_added_status": "Met",
   "tests_documented_added_justification": "https://github.com/Axiumine/aximem/blob/main/CONTRIBUTING.md#making-a-change, step 2 (make the change, with tests), and https://github.com/Axiumine/aximem/blob/main/CONTRIBUTING.md#code-review.",
   "warnings_status": "Met",
-  "warnings_justification": "ruff, mypy and pylint look for code quality errors, and pytest turns warnings into errors: https://github.com/Axiumine/aximem/blob/main/ruff.toml, [tool.mypy] and [tool.pylint] in https://github.com/Axiumine/aximem/blob/main/pyproject.toml, and https://github.com/Axiumine/aximem/blob/main/pytest.ini. ruff runs as a gate in the pre-commit hook, mypy and pylint in the pre-push hook, and all of them again before a release.",
+  "warnings_justification": "ruff, mypy and pylint look for code quality errors, and pytest turns warnings into errors: https://github.com/Axiumine/aximem/blob/main/ruff.toml, [tool.mypy] and [tool.pylint] in https://github.com/Axiumine/aximem/blob/main/pyproject.toml, and https://github.com/Axiumine/aximem/blob/main/pytest.ini. ruff runs as a gate in the pre-commit hook, mypy in the pre-push hook, pylint on every pull request into main (.github/workflows/ci.yml), and all of them again before a release.",
   "warnings_fixed_status": "Met",
   "warnings_fixed_justification": "The pre-commit and pre-push hooks, the pull-request workflow (ci.yml) and the release fail on any finding of these tools; an exception is explained in the code.",
   "crypto_published_status": "Met",

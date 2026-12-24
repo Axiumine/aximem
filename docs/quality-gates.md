@@ -169,8 +169,8 @@ whole project.
 | `release.yml`, jobs `gpu-tests`, then `gpu-model-matrix`, then `gpu-mutation`, on a tag or a run of `main` by hand | the GPU preflight, a Qdrant node of the job, then gates `tests`, `coverage`, `memray`; then gate `model-matrix` (it runs only when a file of the models changed since the previous release, else it reports `SKIP`); then gate `mutation`, on the self-hosted GPU runner ([ci-runner.md](ci-runner.md)) |
 
 The other gates of `pre-push` run on the machine that pushes only, so a push made with `git push --no-verify` or with `SKIP=`
-skipped them until the release. No hook runs the test suites, and a pull request runs only the architecture tests; a
-release runs them all, before it builds anything: each job and each gate starts only when the one before it passed, so the first failure
+skipped them until the release. No hook runs the test suites; of those, a pull request runs only the architecture tests
+(`ci.yml` runs them after `pylint` and `semgrep`), and a release runs them all, before it builds anything: each job and each gate starts only when the one before it passed, so the first failure
 stops the release. The dry run of `release.yml` does not run `qodana` or `e2e-qdrant`.
 
 `release.yml` installs the environment of `checks` with `--locked` and without `tensorrt-cu13-libs`, and downloads the trivy
