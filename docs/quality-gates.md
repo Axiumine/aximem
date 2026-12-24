@@ -142,8 +142,11 @@ they fail. See
 | Stage | Gates, in order |
 |---|---|
 | `pre-commit` (staged files) | ruff, imports, bandit, vulture, radon-cc, radon-mi, code-caps, shellcheck, actionlint, reuse |
-| `pre-push` (whole project) | the gates of `pre-commit`, then semgrep, mypy, pylint, architecture |
-| `release` (whole project) | the gates of `pre-push`, then package, wheel, sbom, trivy, malware, vex |
+| `pre-push` (whole project) | the gates of `pre-commit`, then mypy |
+| `release` (whole project) | the gates of `pre-commit`, then semgrep, mypy, pylint, architecture, package, wheel, sbom, trivy, malware, vex |
+
+The hooks hold only gates that are quick (each hook takes about a minute at most). `semgrep`, `pylint` and `architecture` are
+too slow for them: every pull request runs them, and so does a release.
 
 `pre-commit` scopes ruff, bandit and radon to the staged files, `shellcheck` and `actionlint` to the shell scripts and
 the workflows (they lint every one of them when one is staged). `reuse` checks every file that git sees on every run.
@@ -160,19 +163,21 @@ whole project.
 |---|---|
 | `git commit` | stage `pre-commit` |
 | `git push` | stage `pre-push` |
+| `ci.yml`, job `static`, on a pull request into `main` | gates `semgrep`, `pylint`, `architecture`, on a GitHub-hosted Ubuntu runner |
 | `scripts/release.sh tag`, before the tag exists | gates `qodana`, then `e2e-qdrant`, on the machine of whoever releases (Docker, and the Qodana token) |
 | `release.yml`, job `checks`, on a tag `v<version>` or started by hand | stage `release`, on a GitHub-hosted Ubuntu runner ([release.md](release.md)) |
 | `release.yml`, jobs `gpu-tests`, then `gpu-model-matrix`, then `gpu-mutation`, on a tag or a run of `main` by hand | the GPU preflight, a Qdrant node of the job, then gates `tests`, `coverage`, `memray`; then gate `model-matrix` (it runs only when a file of the models changed since the previous release, else it reports `SKIP`); then gate `mutation`, on the self-hosted GPU runner ([ci-runner.md](ci-runner.md)) |
 
-No workflow runs on a branch or a pull request, so a merge into `main` is checked only by the hooks of the machine that
-pushed, and a push made with `git push --no-verify` or with `SKIP=` skipped that check. No hook runs the test suites; a
-release does, before it builds anything: each job and each gate starts only when the one before it passed, so the first failure
+The other gates of `pre-push` run on the machine that pushes only, so a push made with `git push --no-verify` or with `SKIP=`
+skipped them until the release. No hook runs the test suites; of those, a pull request runs only the architecture tests
+(`ci.yml` runs them after `pylint` and `semgrep`), and a release runs them all, before it builds anything: each job and each gate starts only when the one before it passed, so the first failure
 stops the release. The dry run of `release.yml` does not run `qodana` or `e2e-qdrant`.
 
 `release.yml` installs the environment of `checks` with `--locked` and without `tensorrt-cu13-libs`, and downloads the trivy
 binary pinned by version and SHA-256; the GPU jobs install the whole environment, TensorRT libraries included.
-`tests/architecture/test_workflows.py` and `tests/architecture/test_gpu_release_jobs.py` hold the rules of the workflow: it is
-the only one, it runs on a release tag or by hand only, its jobs one after the other, every action pinned to a commit, a
+`tests/architecture/test_workflows.py` and `tests/architecture/test_gpu_release_jobs.py` hold the rules of the workflows.
+`ci.yml` runs on a pull request into `main` only, with a read-only token and no secret. `release.yml` runs on a release tag or
+by hand only, its jobs one after the other, every action pinned to a commit, a
 read-only token except in the two jobs that publish, and no secret. Exactly three jobs use the self-hosted GPU runner, only for a
 tag push or a run of `main` by hand, with no container or Docker and the gates `tests`, `coverage`, `memray`, `model-matrix` and
 `mutation` alone.
@@ -183,7 +188,7 @@ tag push or a run of `main` by hand, with no container or Docker and the gates `
 is refused (the hook exits non-zero, git sends nothing) when:
 
 * any gate of the stage fails, and the gates after it do not run;
-* semgrep cannot run because its tool is missing, or `uv` is missing;
+* `uv` is missing;
 * the pushed commit is not the checked-out `HEAD`: the gates check the working tree, so they cannot vouch for another
   commit. Check the branch out and push it from there. Annotated tags are looked through to their commit.
 
@@ -293,7 +298,7 @@ No rule or threshold that was on before was loosened: the findings were fixed in
   its findings, or a single rule of it is in `ignore` with its reason. Ruff enforces 140 columns (`E501`, set in
   `[lint.pycodestyle]`) and pylint 100 under `fail-under` 8.0 (see below), so a line of 101 to 140 columns costs pylint score
   and fails no gate; a run of pylint on staged files leaves out the convention checks (`--disable=C,R`), so the 100
-  columns are counted only by the project-wide run in the `pre-push` and `release` stages. Four lines over 140 columns carry a
+  columns are counted only by the project-wide run of a pull request and of the `release` stage. Four lines over 140 columns carry a
   `# noqa: E501 - reason` (two tool descriptions and an expected CLI help text, which tests pin, and one embedded script). Off
   inside the groups, each with its reason in the file: `TRY003` (356), `PT011` (87, all in tests), `G004` (28; the log
   masking filter treats a message and its arguments apart) and `PLC0415` (207; the lazy imports are deliberate).
@@ -1032,7 +1037,7 @@ the token in `qodana.yaml`.
 ## Bypassing, deliberately
 
 ```bash
-SKIP=semgrep git push                 # skip named gates once
+SKIP=mypy git push                    # skip named gates once
 ONLY=mypy uv run python -m scripts.quality stage pre-push
 QUALITY_FULL=1 git commit             # pre-commit over the whole project, not just staged files
 MUTATION_TARGETS='app.utils.*' uv run python -m scripts.quality gate mutation   # one scoped gate
@@ -1081,7 +1086,7 @@ A gate left out with `SKIP` is a decision to record in the PR description, not a
   actionlint finding is fixed in the workflow. Both tools are pinned in the `dev` group: bump `shellcheck-py` or
   `actionlint-py` there (`uv lock --upgrade-package <name>`) and fix what the new version reports in the same change.
 * A new check of the project is a new gate: register it in `scripts/quality/registry.py`, put it in the stages that
-  reach it (`pre-commit` or `pre-push` when it is quick and needs no GPU and no Docker, and `release`), pin its tool in
+  reach it (`pre-commit` or `pre-push` when it is quick and needs no GPU and no Docker, else a step of `ci.yml`; and `release`), pin its tool in
   the `dev` group and add a row to the tables above. A check that only a workflow, a script or a person runs is not
   accepted.
 * The same convention applies to the other linters: `# noqa: <code> - reason` for ruff,

@@ -76,9 +76,12 @@ Docker is only a test dependency. The project has no container deployment: it ru
 Commits and pushes are gated by `.githooks/` (enable with `uv run python -m scripts.quality install`). Gates run one at
 a time and the first failure stops the stage; no stage needs a GPU or Docker:
 - `pre-commit`: ruff, import-linter, bandit, vulture, radon cc/mi, code-caps, shellcheck, actionlint, reuse.
-- `pre-push`: the same, then semgrep, mypy, pylint and the architecture tests.
-- `release` (what `release.yml` runs before it builds): the same as `pre-push`, then package, wheel, sbom, trivy,
-  malware, vex.
+- `pre-push`: the same over the whole project, then mypy.
+- `release` (what `release.yml` runs before it builds): the same as `pre-commit`, then semgrep, mypy, pylint,
+  architecture, package, wheel, sbom, trivy, malware, vex.
+
+The hooks hold only quick gates. semgrep, pylint and the architecture tests are too slow for them: `ci.yml` runs them on
+every pull request into `main`.
 
 The other gates (snapshots, tests-fast, tests, e2e-qdrant, coverage, memray, model-matrix, qodana, mutation) are in no hook
 stage: run them with `uv run python -m scripts.quality gate <name>` on a machine with a GPU. A release runs the heavy ones
@@ -94,10 +97,11 @@ Every check that guards this project is a named gate in `scripts/quality/registr
 to a stage or to a job of `release.yml`, with its tool pinned in the `dev` group; it is never only a manual command or a
 step of the workflow.
 
-`.github/workflows/release.yml` is the only workflow: a tag `v<version>` (or a manual dry run of `main`) runs, one job after
+`.github/workflows/release.yml` is the release workflow: a tag `v<version>` (or a manual dry run of `main`) runs, one job after
 the other, `checks` on a hosted runner, `gpu-tests`, `gpu-model-matrix` and `gpu-mutation` on the self-hosted GPU runner
 ([docs/ci-runner.md](docs/ci-runner.md)), then the build, the GitHub release and the upload to PyPI
-([docs/release.md](docs/release.md)). No workflow runs on a branch or a pull request and there is no Dependabot. Exactly those
+([docs/release.md](docs/release.md)). On a pull request into `main`, `ci.yml` runs the
+gates `semgrep`, `pylint` and `architecture` on a hosted runner, and `pr-agent.yml` the review; there is no Dependabot. Exactly those
 three jobs use the runner, and only for a tag push or a run of `main` by hand: with a read-only token, no secret, no Docker or
 container, and every action pinned to a commit. `gpu-model-matrix` is never left out by a condition (that would leave out every
 job after it): its gate reports `SKIP` when no file of the models changed since the previous release, and the job passes.

@@ -1,7 +1,7 @@
 # Releasing Aximem
 
-A release is one tag, `v<version>`, on `main`. The tag starts [release.yml](../.github/workflows/release.yml), the only workflow
-of the repository, and everything that is published is built there. No PyPI token or password exists: PyPI takes the upload
+A release is one tag, `v<version>`, on `main`. The tag starts [release.yml](../.github/workflows/release.yml), the release
+workflow of the repository, and everything that is published is built there. No PyPI token or password exists: PyPI takes the upload
 from that workflow by trusted publishing.
 
 ## What runs where

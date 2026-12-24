@@ -406,7 +406,7 @@ The external-library list is explicit, not a complete ban on every possible inte
 
 Run `uv run lint-imports --no-cache` for the rules alone, or
 `uv run pytest tests/architecture/` for the rules, source coverage, and deliberate-violation proofs.
-The `pre-push` hook and the `release` stage run the latter without a GPU; [validation notes](docs/dev/architecture-tests.md) describe the proofs.
+`ci.yml` (every pull request) and the `release` stage run the latter without a GPU; [validation notes](docs/dev/architecture-tests.md) describe the proofs.
 
 ## Tests and validation entry points
 
@@ -421,8 +421,8 @@ The `pre-push` hook and the `release` stage run the latter without a GPU; [valid
 | Memory budgets | [test_memory_budget_e2e.py](tests/e2e/test_memory_budget_e2e.py) (embedder and reranker engines loaded before the measured section) holds `limit_memory` budgets for bulk create and query; they are enforced only under `--memray` (Linux/macOS) and otherwise run as smoke tests. |
 | Agent walkthroughs | [test_harness/walkthrough.py:231](test_harness/walkthrough.py#L231) orchestrates agent sessions; this is evaluation infrastructure, not a production request path. Generated run workspaces are excluded from the map. |
 
-The one workflow, `release.yml`, runs on a release tag only and needs neither a GPU nor Docker ([release](docs/release.md);
-[tests/architecture/test_workflows.py](tests/architecture/test_workflows.py) holds its rules). The hooks run the static gates
+`release.yml` runs on a release tag, or by hand as a dry run ([release](docs/release.md)); `ci.yml` runs semgrep, pylint and the
+architecture tests on a pull request ([tests/architecture/test_workflows.py](tests/architecture/test_workflows.py) holds their rules). The hooks run the static gates
 only; the suites above are run by hand until after 1.0.0 (`uv run python -m scripts.quality gate tests`). Storage-sensitive changes should exercise the end-to-end and cluster suites; contract/business-rule changes
 should first use the focused integration tests. Source links identify tests, not evidence that those
 suites have passed for any particular revision. Repository lint command: `uv run python -m scripts.quality gate ruff`;

@@ -91,7 +91,7 @@ flowchart TD
     G4["G4: A web page or a remote party cannot drive the server beyond its limits"]
     G5["G5: Secrets do not leak through settings, logs or files"]
     G6["G6: What users install is what the maintainer built, from locked inputs"]
-    G7["G7: Known classes of weakness are looked for before every push, and again on GitHub"]
+    G7["G7: Known classes of weakness are looked for before a change is merged, and again on GitHub"]
     G0 --> G1
     G0 --> G2
     G0 --> G3
@@ -170,7 +170,7 @@ other loopback origin.
 | In remote mode the CLI sends its token only to a server the person named, not to one that a cloned repository's settings file names (in local mode no token is sent; see the weak points) | `app/config/settings.py` `_TrustedDotEnvSource`, `ignored_server_notice`; `tests/integration/test_cli_server_origin.py` (SEC-7) |
 | Backups and exports are private files | `app/utils/private_files.py`; `tests/e2e/test_storage_backup_and_permissions_e2e.py` (SEC-4) |
 | The password of the TLS key is a secret value and no refusal repeats it | `app/config/settings.py` `SERVER_SSL_KEYFILE_PASSWORD`; `app/config/tls.py`; `tests/integration/test_tls_settings.py`, `tests/e2e/test_tls_serve_e2e.py` (SEC-6) |
-| No credential is committed | the `secret` scanner of `trivy` and the S105/S106 rules of Ruff and Bandit, on every push (SUP-4) |
+| No credential is committed | the S105/S106 rules of Ruff and Bandit on every push, and the `secret` scanner of `trivy` before a release (SUP-4) |
 
 Weak points: five credentials are plain strings, not secret values (the four provider keys and the introspection client
 secret; masking is by pattern, and the filter has no pattern for `secret=`); a static token is hashed with a plain SHA-256;
@@ -195,7 +195,7 @@ maintainer, and self-review is allowed (read from GitHub on 2026-10-29), so the 
 Nothing proposes newer versions of the dependencies and the actions: Dependabot alerts and security updates, settings of the
 repository, cover known vulnerabilities only.
 
-### G7: static analysis before every push, scanning before every release
+### G7: static analysis before every push and pull request, scanning before every release
 
 | Sub-claim | Evidence |
 |---|---|
