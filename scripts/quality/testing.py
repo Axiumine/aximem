@@ -39,7 +39,7 @@ ARCHITECTURE_INPUTS = (
     "main.py", "pyproject.toml", "uv.lock", "architecture.md", ".python-version", "flake.nix", "tests/integration/",
     # test_licensing_headers.py reads the notice of every source file and the license texts. A staged test of tests/e2e or
     # tests/cluster is not listed, and the reuse gate (always the whole project) sees its missing notice; the form of the
-    # notice is checked in the next push.
+    # notice is checked by the next pull request (ci.yml).
     "fuzz/", "test_harness/", "REUSE.toml", "LICENSE", "LICENSES/",
 )
 # The cluster suite starts real Qdrant nodes (three, four, and a second three) and waits for replicas to settle; it

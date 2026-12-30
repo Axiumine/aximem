@@ -84,7 +84,7 @@ def test_exactly_three_jobs_of_the_release_workflow_run_on_a_self_hosted_runner(
     on_self_hosted = [name for name, job in ALL_JOBS.items() if _self_hosted(job.get("runs-on"))]
     mentioning = [path.name for path in WORKFLOWS_DIR.glob("*") if "self-hosted" in path.read_text(encoding="utf-8")]
 
-    assert sorted(path.name for path in WORKFLOWS_DIR.iterdir()) == ["pr-agent.yml", "release.yml"]
+    assert sorted(path.name for path in WORKFLOWS_DIR.iterdir()) == ["ci.yml", "pr-agent.yml", "release.yml"]
     assert on_self_hosted == GPU_JOBS
     assert mentioning == ["release.yml"]
 

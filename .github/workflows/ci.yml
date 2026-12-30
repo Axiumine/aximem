@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: 2026 Giovanni Manzoni
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# The checks that are too slow for the Git hooks (docs/quality-gates.md), on every pull request into main: the semgrep rules,
+# the pylint score and the architecture tests. No secret and no GPU. Every pull request, a fork's too, runs on a GitHub-hosted
+# runner: the GPU runner carries the default labels of a runner of one's own, so a job that asks for those could be given to it
+# (docs/ci-runner.md; tests/architecture/test_workflows.py holds it).
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+          enable-cache: false
+      # No gate here loads TensorRT: its 3.8 GB libraries are left out (and `--no-sync` below keeps them out).
+      - run: uv sync --locked --all-extras --dev --no-install-package tensorrt-cu13-libs
+      - name: pylint
+        run: uv run --frozen --no-sync python -m scripts.quality gate pylint
+      - name: semgrep
+        run: uv run --frozen --no-sync python -m scripts.quality gate semgrep
+      - name: Architecture tests
+        run: uv run --frozen --no-sync python -m scripts.quality gate architecture

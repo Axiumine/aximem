@@ -2,9 +2,10 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# The static gates, semgrep, the type checks and the architecture tests, one at a time: the first failure refuses the push.
+# The static gates over the whole project and the type check, one at a time: the first failure refuses the push. semgrep,
+# pylint and the architecture tests are too slow for a hook: every pull request runs them (.github/workflows/ci.yml).
 # No GPU and no Docker. A failing gate and a tool that is missing refuse the push; bypass a gate on purpose with
-# SKIP=semgrep git push ...   (see docs/quality-gates.md)
+# SKIP=mypy git push ...   (see docs/quality-gates.md)
 #
 # The gates check the working tree, so they only prove the commit being pushed when it is the checked-out HEAD. A push
 # of any other commit (for example `git push origin fix/some-branch` from another branch) is refused instead of passing

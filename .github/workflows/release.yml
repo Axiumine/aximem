@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Giovanni Manzoni
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# The only workflow of the repository (docs/release.md). A pushed tag v<version> runs, strictly one job after the other, the
+# The release workflow of the repository (docs/release.md). A pushed tag v<version> runs, strictly one job after the other, the
 # static checks, the GPU suites, the model matrix, the mutation run, the build, the GitHub release and the upload to PyPI. A job
 # never starts when an earlier one failed or was left out. A run started by hand on main is a dry run: everything up to the
 # build, and no release. A run started by hand on another branch runs the checks only: the GPU jobs are left out, and so is
